@@ -1,9 +1,9 @@
 /* SkillFormFields — name, directive description (with its hint), type and,
-   optionally, the Markdown body. Shared by the create modal, the editor's
+   optionally, the Markdown body. Shared by the create modals, the editor's
    Config tab and the import preview; the parent owns the values. */
 "use client";
 
-import { useId } from "react";
+import { useId, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { FormField, SelectInput, TextInput } from "@devdigest/ui";
 import type { SkillType } from "@devdigest/shared";
@@ -28,6 +28,8 @@ interface ISkillFormFieldsProps {
   isBodyUnsaved?: boolean;
   /** Body editor height in px; the design's editor is 460. */
   bodyHeight?: number;
+  /** Extra fields, shown between the type and the body. */
+  children?: ReactNode;
 }
 
 interface IFieldErrorProps {
@@ -60,6 +62,7 @@ export function SkillFormFields({
   isBodyEditable = true,
   isBodyUnsaved = false,
   bodyHeight,
+  children,
 }: ISkillFormFieldsProps) {
   const t = useTranslations("skills");
   const fieldId = useId();
@@ -124,6 +127,8 @@ export function SkillFormFields({
           aria-label={t("form.type")}
         />
       </FormField>
+
+      {children}
 
       {isBodyEditable && (
         <FormField label={t("form.body")} required hint={t("form.bodyHint")}>

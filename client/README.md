@@ -27,6 +27,8 @@ flowchart TD
   ONB["/onboarding<br/>add repo"] -->|"POST /repos"| API[("Fastify API")]
   PULLS --> PR["/pulls/:number<br/>review detail<br/>(overview · diff · findings)"]
 
+  CONV["/repos/:repoId/conventions<br/>extracted conventions · create skill"] --> SKILL
+
   AGENTS["/agents"] --> AGENT["/agents/:id<br/>editor (config · skills)"]
   SKILLS["/skills<br/>skill cards · create · import"] --> SKILL["/skills/:id<br/>editor (config · preview)"]
   SETTINGS["/settings/:section<br/>API keys · models"]
@@ -35,6 +37,7 @@ flowchart TD
   PR -->|"GET /pulls/:id · /reviews · /pulls/:id/comments<br/>POST /pulls/:id/review · /findings/:id/(accept|dismiss)"| API
   AGENTS -->|"/agents · /agents/:id · /agents/:id/skills"| API
   SKILLS -->|"/skills · /skills/:id · /skills/import/preview"| API
+  CONV -->|"/repos/:id/conventions · /repos/:id/conventions/extract<br/>/conventions/:id · POST /skills"| API
   SETTINGS -->|"/settings · /providers"| API
 ```
 

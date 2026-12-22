@@ -1,4 +1,5 @@
-import { pgTable, uuid, text, jsonb, timestamp, doublePrecision, boolean, vector, index } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
+import { pgTable, uuid, text, jsonb, timestamp, doublePrecision, integer, vector, index, check } from 'drizzle-orm/pg-core';
 import { now } from './_shared';
 import { workspaces } from './core';
 import { repos } from './repos';
@@ -28,15 +29,35 @@ export const memory = pgTable(
   (t) => ({ wsIdx: index('memory_ws_idx').on(t.workspaceId) }),
 );
 
-export const conventions = pgTable('conventions', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  workspaceId: uuid('workspace_id')
-    .notNull()
-    .references(() => workspaces.id, { onDelete: 'cascade' }),
-  repoId: uuid('repo_id').references(() => repos.id, { onDelete: 'cascade' }),
-  rule: text('rule').notNull(),
-  evidencePath: text('evidence_path'),
-  evidenceSnippet: text('evidence_snippet'),
-  confidence: doublePrecision('confidence'),
-  accepted: boolean('accepted').notNull().default(false),
-});
+export const conventions = pgTable(
+  'conventions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    repoId: uuid('repo_id').references(() => repos.id, { onDelete: 'cascade' }),
+    rule: text('rule').notNull(),
+    evidencePath: text('evidence_path').notNull(),
+    evidenceSnippet: text('evidence_snippet').notNull(),
+    // 1-based lines of the snippet in the file, as it was when scanned.
+    evidenceStartLine: integer('evidence_start_line').notNull(),
+    evidenceEndLine: integer('evidence_end_line').notNull(),
+    category: text('category').notNull(),
+    confidence: doublePrecision('confidence').notNull(),
+    status: text('status', { enum: ['pending', 'accepted', 'rejected'] })
+      .notNull()
+      .default('pending'),
+  },
+  (t) => ({
+    // Every query filters by repo and workspace. repo_id comes first so the repo delete
+    // cascade (repo_id alone) can use it as well: Postgres 16 can't skip a leading column.
+    repoWsIdx: index('conventions_repo_ws_idx').on(t.repoId, t.workspaceId),
+    statusCheck: check('conventions_status_check', sql`${t.status} in ('pending', 'accepted', 'rejected')`),
+    confidenceCheck: check('conventions_confidence_check', sql`${t.confidence} between 0 and 1`),
+    linesCheck: check(
+      'conventions_lines_check',
+      sql`${t.evidenceStartLine} >= 1 and ${t.evidenceEndLine} >= ${t.evidenceStartLine}`,
+    ),
+  }),
+);

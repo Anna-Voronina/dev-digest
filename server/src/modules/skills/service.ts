@@ -45,6 +45,7 @@ export class SkillsService {
       body: input.body,
       source: input.source ?? 'manual',
       enabled: resolveInitialEnabled(input),
+      evidenceFiles: input.source === 'extracted' ? (input.evidence_files ?? null) : null,
     });
   }
 

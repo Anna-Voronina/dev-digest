@@ -53,7 +53,8 @@ flowchart LR
   (`fastify-type-provider-zod`); invalid input is rejected with a `422` **before**
   the handler runs — handlers no longer hand-roll `Schema.parse(req.body)`.
 - **Rate limiting:** a global 120/min limit (disabled under `NODE_ENV=test`), with
-  tighter per-route caps on expensive endpoints (e.g. `POST /pulls/:id/review`);
+  tighter per-route caps on expensive endpoints (e.g. `POST /pulls/:id/review`,
+  `POST /repos/:id/conventions/extract`);
   SSE and `/health*` are exempt.
 - Modules are registered statically in `src/modules/index.ts` (one import + one
   `app.register` each); the engine reaps orphaned `running` runs on boot.
@@ -75,6 +76,7 @@ flowchart TB
   subgraph Agents["Agents & skills"]
     agents["agents<br/>/agents · /agents/:id · /agents/:id/skills"]
     skills["skills<br/>/skills · /skills/:id · /skills/import/preview"]
+    conventions["conventions<br/>/repos/:id/conventions · /repos/:id/conventions/extract<br/>/conventions/:id"]
   end
   subgraph Intel["Repo intelligence"]
     repoIntel["repo-intel<br/>/repos/:id/index-state · /resync"]

@@ -18,7 +18,7 @@ import {
 } from "@/domains/skills/utils";
 import { useInvalidateAgentSkills } from "@/domains/agents/queries";
 import { useToast } from "@/lib/toast";
-import { SkillFormFields } from "../../../../../_components/SkillFormFields";
+import { SkillFormFields } from "@/app/_components/SkillFormFields";
 
 interface IConfigTabProps {
   skill: Skill;

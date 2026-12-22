@@ -47,6 +47,7 @@ export class SkillsRepository implements SkillStore {
         source: values.source,
         body: values.body,
         enabled: values.enabled,
+        evidenceFiles: values.evidenceFiles,
         version: INITIAL_SKILL_VERSION,
       })
       .returning();

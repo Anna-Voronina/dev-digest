@@ -20,8 +20,9 @@ The `LLMProvider` type is in `@devdigest/shared`.
 | OpenAI, Anthropic | 60 seconds | the whole call |
 | OpenRouter | 90 seconds | only until the response starts |
 
-- **OpenRouter:** once the response has started, nothing limits its total time. A slow model can keep a run waiting for many minutes. Details: [`../INSIGHTS.md`](../INSIGHTS.md).
-- **OpenAI, Anthropic:** after 60 seconds the run fails, but the request itself isn't stopped. The provider may still finish it and charge for it.
+- **`timeoutMs` in the request** replaces these limits. It covers the whole attempt for every provider. With OpenRouter it also stops the request, and a timed-out request isn't sent again. Reviews don't set it; the conventions scan does.
+- **OpenRouter without `timeoutMs`:** once the response has started, nothing limits its total time. A slow model can keep a run waiting for many minutes. Details: [`../INSIGHTS.md`](../INSIGHTS.md).
+- **OpenAI, Anthropic:** after the limit the run fails, but the request itself isn't stopped. The provider may still finish it and charge for it.
 
 ## Retries
 

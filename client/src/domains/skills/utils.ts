@@ -24,7 +24,7 @@ export function filterSkills<TSkill extends Skill>(skills: TSkill[], searchText:
   });
 }
 
-/** True when someone else wrote the skill's body (imported or community). */
+/** True when the user did not write the skill body: imported, extracted from a repo, or community. */
 export function isUntrustedSource(source: SkillSource): boolean {
   return UNTRUSTED_SKILL_SOURCES.includes(source);
 }

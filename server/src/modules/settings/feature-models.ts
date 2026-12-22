@@ -1,12 +1,5 @@
-import { eq } from 'drizzle-orm';
-import {
-  FEATURE_MODELS,
-  FeatureModelChoice,
-  type FeatureModelId,
-} from '@devdigest/shared';
+import type { FeatureModelChoice, FeatureModelId } from '@devdigest/shared';
 import type { Container } from '../../platform/container.js';
-import * as t from '../../db/schema.js';
-import { rowsToSettings } from './helpers.js';
 
 /**
  * Per-feature model configuration.
@@ -16,35 +9,24 @@ import { rowsToSettings } from './helpers.js';
  * module constant. When the workspace hasn't chosen one, we fall back to the
  * registry default in `FEATURE_MODELS` — which mirrors each module's old
  * constant, so behaviour is unchanged until a model is explicitly picked.
+ *
+ * The queries are in `./repository.ts`. Other modules can't import this folder:
+ * they take `container.featureModels` through a port in their `wiring.ts`.
  */
 
-const DEFAULTS = Object.fromEntries(
-  FEATURE_MODELS.map((f) => [f.id, { provider: f.defaultProvider, model: f.defaultModel }]),
-) as Record<FeatureModelId, FeatureModelChoice>;
-
-/** The registry default (provider+model) for a feature — no DB read. */
-export function defaultFeatureModel(id: FeatureModelId): FeatureModelChoice {
-  return DEFAULTS[id];
-}
+export { defaultFeatureModel } from './helpers.js';
 
 /**
  * The workspace's override for `id`, or `undefined` when unset/invalid. Callers
- * that keep their own dynamic default (e.g. conventions) use this directly so
- * that default is preserved; callers with a static default use
- * `resolveFeatureModel` instead.
+ * that keep their own dynamic default use this directly so that default is
+ * preserved; callers with a static default use `resolveFeatureModel` instead.
  */
 export async function getFeatureModelOverride(
   container: Container,
   workspaceId: string,
   id: FeatureModelId,
 ): Promise<FeatureModelChoice | undefined> {
-  const rows = await container.db
-    .select({ key: t.settings.key, value: t.settings.value })
-    .from(t.settings)
-    .where(eq(t.settings.workspaceId, workspaceId));
-  const fm = (rowsToSettings(rows) as { feature_models?: Record<string, unknown> }).feature_models;
-  const parsed = FeatureModelChoice.safeParse(fm?.[id]);
-  return parsed.success ? parsed.data : undefined;
+  return container.featureModels.getOverride(workspaceId, id);
 }
 
 /** Resolve `id` to a concrete provider+model: workspace override, else registry default. */
@@ -53,5 +35,5 @@ export async function resolveFeatureModel(
   workspaceId: string,
   id: FeatureModelId,
 ): Promise<FeatureModelChoice> {
-  return (await getFeatureModelOverride(container, workspaceId, id)) ?? DEFAULTS[id];
+  return container.featureModels.resolve(workspaceId, id);
 }

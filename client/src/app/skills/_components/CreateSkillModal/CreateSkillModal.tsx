@@ -10,7 +10,7 @@ import { DEFAULT_SKILL_TYPE } from "@/domains/skills/constants";
 import { useCreateSkill } from "@/domains/skills/mutations";
 import { skillFormSchema, type SkillFormValues } from "@/domains/skills/schemas";
 import { getSkillFormErrorKeys } from "@/domains/skills/utils";
-import { SkillFormFields } from "../SkillFormFields";
+import { SkillFormFields } from "@/app/_components/SkillFormFields";
 
 const EMPTY_VALUES: SkillFormValues = { name: "", description: "", type: DEFAULT_SKILL_TYPE, body: "" };
 

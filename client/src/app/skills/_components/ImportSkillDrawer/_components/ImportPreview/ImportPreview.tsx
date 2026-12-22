@@ -8,8 +8,8 @@ import { useTranslations } from "next-intl";
 import { Button, Card, Icon, Markdown } from "@devdigest/ui";
 import { SKILL_BODY_MAX } from "@/domains/skills/constants";
 import type { SkillFormErrorKeysType, SkillFormValues } from "@/domains/skills/schemas";
-import { SkillBodyEditor } from "../../../SkillBodyEditor";
-import { SkillFormFields } from "../../../SkillFormFields";
+import { SkillBodyEditor } from "@/app/_components/SkillBodyEditor";
+import { SkillFormFields } from "@/app/_components/SkillFormFields";
 
 type BodyViewType = "rendered" | "raw";
 

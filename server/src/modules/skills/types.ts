@@ -9,6 +9,8 @@ export interface NewSkill {
   source: SkillSource;
   body: string;
   enabled: boolean;
+  /** Repo files the skill was extracted from; null for any other source. */
+  evidenceFiles: string[] | null;
 }
 
 /** Any subset of the editable fields of a skill. */

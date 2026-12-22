@@ -22,6 +22,9 @@ import { toJsonSchema, parseWithRepair } from './structured.js';
  * free of a pricing table — the server passes its own, the runner passes none.
  */
 
+/** Keeps the SDK's timeout behind the caller's limit, so the limit always ends the request first. */
+const SDK_TIMEOUT_MARGIN_MS = 5_000;
+
 const NOT_SUPPORTED = 'OpenRouterProvider only implements completeStructured';
 
 export interface OpenRouterProviderOptions {
@@ -66,13 +69,13 @@ export class OpenRouterProvider implements LLMProvider {
     let lastRaw = '';
 
     for (let attempt = 1; attempt <= maxRetries + 1; attempt++) {
-      const res = await this.client.chat.completions.create({
+      const body = {
         model: req.model,
         messages,
         temperature: req.temperature ?? 0,
         ...(req.maxTokens ? { max_tokens: req.maxTokens } : {}),
         response_format: {
-          type: 'json_schema',
+          type: 'json_schema' as const,
           json_schema: { name: req.schemaName, schema: jsonSchema.schema, strict: true },
         },
         // OpenRouter session grouping — extra body field (spread is exempt from
@@ -81,7 +84,16 @@ export class OpenRouterProvider implements LLMProvider {
         // OpenRouter usage accounting — ask it to return the REAL generation
         // cost (USD) in `usage.cost`, instead of estimating from a price book.
         ...(this.id === 'openrouter' ? { usage: { include: true } } : {}),
-      });
+      };
+      // The SDK's own timeout covers only the wait for the response to start, and
+      // it resends on timeout. A caller's `timeoutMs` is a limit on the whole
+      // attempt: the signal stops the request, and the SDK doesn't resend it.
+      const res = await this.client.chat.completions.create(
+        body,
+        req.timeoutMs
+          ? { signal: AbortSignal.timeout(req.timeoutMs), timeout: req.timeoutMs + SDK_TIMEOUT_MARGIN_MS }
+          : undefined,
+      );
 
       // OpenRouter can return HTTP 200 with no `choices` (an upstream provider
       // error / moderation / free-tier limit in the body) — surface it.

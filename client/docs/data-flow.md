@@ -25,6 +25,7 @@ Requests with a new query key use `src/domains/<domain>/` instead of `src/lib/ho
 | `["skills"]` | skill list, with agent counts | no |
 | `["skill", skillId]` | one skill | no |
 | `["agent-skills", agentId]` | an agent's skills, in prompt order | no |
+| `["conventions", repoId]` | convention candidates and the last scan | no |
 
 ## What an action refreshes
 
@@ -38,6 +39,7 @@ Requests with a new query key use `src/domains/<domain>/` instead of `src/lib/ho
 | Refresh a repo | `repos`, `pulls` |
 | Create a skill | `skills` |
 | Update or delete a skill | `skills`, every `agent-skills`, `agents`; `skill` is set from the response, or removed on delete |
+| Scan conventions, or change one | `conventions` (set from the response; reloaded when it fails) |
 | Save an agent's skills | `agent-skills` (set from the response), `agents`, `skills` |
 
 None of the review actions refresh `pulls`. After a review, the PR list can show old values until its next reload.

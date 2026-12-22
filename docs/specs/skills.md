@@ -12,6 +12,7 @@ Reusable review instructions that can be linked to many agents. A skill is text 
 - **Skill blocks aren't wrapped in `<untrusted>`,** because they're meant to be instructions. Trust is checked at import instead.
 - **Counts aren't stored.** A skill's agent count and an agent's skill count are counted from `agent_skills` when the list is read. Both include disabled links.
 - **Versions:** saving a changed body bumps `version` and keeps the old body in `skill_versions`. Changing the name, description, type or Enabled doesn't.
+- **A skill starts switched off if the user didn't write its text** (imported or extracted from a repo), unless the request says otherwise.
 - **Deleting a skill removes it from every agent.** The UI asks to confirm first.
 
 ## Import

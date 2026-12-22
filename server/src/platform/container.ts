@@ -25,6 +25,8 @@ import { PriceBook } from './price-book.js';
 import { ConfigError } from './errors.js';
 import { AgentsRepository } from '../modules/agents/repository.js';
 import { ReviewRepository } from '../modules/reviews/repository.js';
+import { FeatureModelRepository } from '../modules/settings/repository.js';
+import { readContainedFile } from './contained-read.js';
 import type { RepoIntel } from '../modules/repo-intel/types.js';
 import { RepoIntelService } from '../modules/repo-intel/service.js';
 import { type DepGraph, DepCruiseGraph } from '../adapters/depgraph/index.js';
@@ -48,6 +50,8 @@ export interface ContainerOverrides {
   llm?: Partial<Record<'openai' | 'anthropic' | 'openrouter', LLMProvider>>;
   /** repo-intel facade (T1.1+) — tests inject mock RepoIntel implementations. */
   repoIntel?: RepoIntel;
+  /** Reads one file of a clone, or null when it can't be read safely. */
+  readCloneFile?: (clonePath: string, path: string) => Promise<string | null>;
   /** repo-intel T3 adapters — only the indexer pipeline reads these. */
   depgraph?: DepGraph;
   tokenizer?: Tokenizer;
@@ -72,6 +76,7 @@ export class Container {
   // `container.agentsRepo` instead of reaching into another module's folder.
   private _agentsRepo?: AgentsRepository;
   private _reviewRepo?: ReviewRepository;
+  private _featureModels?: FeatureModelRepository;
   private _repoIntel?: RepoIntel;
   private _depgraph?: DepGraph;
   private _tokenizer?: Tokenizer;
@@ -102,10 +107,23 @@ export class Container {
     return (this._reviewRepo ??= new ReviewRepository(this.db));
   }
 
+  /** Which provider and model each system LLM feature uses in a workspace. */
+  get featureModels(): FeatureModelRepository {
+    return (this._featureModels ??= new FeatureModelRepository(this.db));
+  }
+
   get codeIndex(): CodeIndex {
     if (this.overrides.codeIndex) return this.overrides.codeIndex;
     this._codeIndex ??= new RipgrepCodeIndex(this.git);
     return this._codeIndex;
+  }
+
+  /**
+   * Reads one file of a clone; refuses paths outside it, symlinks out of it,
+   * directories and files over the size limit (see `readContainedFile`).
+   */
+  get readCloneFile(): (clonePath: string, path: string) => Promise<string | null> {
+    return this.overrides.readCloneFile ?? readContainedFile;
   }
 
   /**

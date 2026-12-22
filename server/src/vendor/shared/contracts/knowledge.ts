@@ -148,13 +148,15 @@ export const CreateSkillInput = z.object({
   description: z.string().trim().min(1).max(SKILL_DESCRIPTION_MAX),
   type: SkillType,
   body: z.string().min(1).max(SKILL_BODY_MAX),
-  source: z.enum(['manual', 'imported_file']).optional(),
+  source: z.enum(['manual', 'imported_file', 'extracted']).optional(),
   enabled: z.boolean().optional(),
+  /** Repo files the skill was extracted from. Set on create only. */
+  evidence_files: z.array(z.string().min(1).max(500)).max(100).optional(),
 });
 export type CreateSkillInput = z.infer<typeof CreateSkillInput>;
 
 /** PUT /skills/:id — any subset of the editable fields, with the same rules as create. */
-export const UpdateSkillInput = CreateSkillInput.omit({ source: true }).partial();
+export const UpdateSkillInput = CreateSkillInput.omit({ source: true, evidence_files: true }).partial();
 export type UpdateSkillInput = z.infer<typeof UpdateSkillInput>;
 
 /** POST /skills/import/preview — a .md or .zip file, base64-encoded. Nothing is saved. */
@@ -186,15 +188,53 @@ export const CommunitySkill = z.object({
 export type CommunitySkill = z.infer<typeof CommunitySkill>;
 
 // ---- Conventions ----
+export const CONVENTION_RULE_MAX = 300;
+
+/** The user's decision. A re-scan replaces only pending candidates. */
+export const ConventionStatus = z.enum(['pending', 'accepted', 'rejected']);
+export type ConventionStatus = z.infer<typeof ConventionStatus>;
+
 export const ConventionCandidate = z.object({
   id: z.string(),
   rule: z.string(),
+  /** Short topic label, e.g. "error handling". */
+  category: z.string(),
   evidence_path: z.string(),
   evidence_snippet: z.string(),
+  /** 1-based lines of the snippet in the file, found by the server at scan time. */
+  evidence_start_line: z.number().int().positive(),
+  evidence_end_line: z.number().int().positive(),
   confidence: z.number().min(0).max(1),
-  accepted: z.boolean(),
+  status: ConventionStatus,
 });
 export type ConventionCandidate = z.infer<typeof ConventionCandidate>;
+
+export const ConventionScan = z.object({
+  /** Source files sent to the model (config files not counted). */
+  sample_count: z.number().int(),
+  scanned_at: z.string(),
+});
+export type ConventionScan = z.infer<typeof ConventionScan>;
+
+/** GET /repos/:id/conventions and POST /repos/:id/conventions/extract. */
+export const ConventionsOverview = z.object({
+  /** Highest confidence first. */
+  candidates: z.array(ConventionCandidate),
+  /** The last scan, or null when the repo was never scanned. */
+  last_scan: ConventionScan.nullable(),
+});
+export type ConventionsOverview = z.infer<typeof ConventionsOverview>;
+
+/** PUT /conventions/:id — edit the rule, decide on it, or both. */
+export const UpdateConventionInput = z
+  .object({
+    rule: z.string().trim().min(1).max(CONVENTION_RULE_MAX).optional(),
+    status: ConventionStatus.optional(),
+  })
+  .refine((input) => input.rule !== undefined || input.status !== undefined, {
+    message: 'Provide rule, status or both',
+  });
+export type UpdateConventionInput = z.infer<typeof UpdateConventionInput>;
 
 // ---- Agents ----
 // 'openrouter' routes through the OpenAI-compatible API (OpenAIProvider with a

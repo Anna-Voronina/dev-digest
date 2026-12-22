@@ -80,6 +80,12 @@ describe("SkillCard", () => {
     expect(openButton).toHaveAttribute("aria-current", "true");
   });
 
+  it("asks to review a skill extracted from a repo that is still disabled", () => {
+    renderWithProviders(<SkillCard skill={{ ...SKILL, source: "extracted", enabled: false }} onOpen={() => {}} />);
+
+    expect(screen.getByText("review before enabling")).toBeInTheDocument();
+  });
+
   it("asks to review an imported skill that is still disabled", () => {
     renderWithProviders(<SkillCard skill={{ ...SKILL, source: "imported_file", enabled: false }} onOpen={() => {}} />);
 

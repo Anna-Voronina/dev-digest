@@ -163,6 +163,18 @@ describeIfDocker('skills (Testcontainers pg)', () => {
     expect(imported).toMatchObject({ source: 'imported_file', enabled: false });
   });
 
+  it('keeps an extracted skill’s evidence files and starts it disabled', async () => {
+    const evidenceFiles = ['src/api.ts', 'src/store.ts'];
+    const extractedId = await createSkill('repo-conventions', { source: 'extracted', evidence_files: evidenceFiles });
+
+    const extracted = (await app.inject({ method: 'GET', url: `/skills/${extractedId}` })).json();
+    expect(extracted).toMatchObject({ source: 'extracted', evidence_files: evidenceFiles, enabled: false });
+
+    const manualId = await createSkill('hand-written', { evidence_files: evidenceFiles });
+    const manual = (await app.inject({ method: 'GET', url: `/skills/${manualId}` })).json();
+    expect(manual.evidence_files).toBeNull();
+  });
+
   it('keeps another workspace’s skills out of reach', async () => {
     const foreignId = await insertForeignSkill();
 

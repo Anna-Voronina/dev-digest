@@ -39,8 +39,13 @@ export const SKILL_SOURCE_LABEL_KEYS: Record<SkillSource, string> = {
   community: "listItem.source.community",
 };
 
-/** Sources whose body someone else wrote: the UI asks for a review before enabling. */
-export const UNTRUSTED_SKILL_SOURCES: readonly SkillSource[] = ["imported_url", "imported_file", "community"];
+/** Sources whose body the user did not write: the UI asks for a review before enabling. */
+export const UNTRUSTED_SKILL_SOURCES: readonly SkillSource[] = [
+  "imported_url",
+  "imported_file",
+  "extracted",
+  "community",
+];
 
 /** Largest file the import accepts, checked before anything is uploaded. */
 export const SKILL_IMPORT_MAX_BYTES = 1024 * 1024;

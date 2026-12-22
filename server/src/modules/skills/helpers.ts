@@ -48,16 +48,16 @@ export function isBodyChange(currentBody: string, patch: SkillPatch): boolean {
 }
 
 /**
- * A skill starts enabled unless it came from an import: someone else's
- * instructions stay out of every prompt until the user turns them on.
- * An explicit `enabled` always wins.
+ * A skill starts enabled unless its text came from an import or was extracted
+ * from a repo: text the user didn't write stays out of every prompt until they
+ * turn it on. An explicit `enabled` always wins.
  */
 export function resolveInitialEnabled(input: { source?: SkillSource; enabled?: boolean }): boolean {
   if (input.enabled !== undefined) {
     return input.enabled;
   }
 
-  return input.source !== 'imported_file';
+  return input.source !== 'imported_file' && input.source !== 'extracted';
 }
 
 /** Decide how to read an upload from its filename. Anything but .md/.markdown/.zip is refused. */
