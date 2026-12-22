@@ -113,7 +113,8 @@
     "emptyBody": "Add a skill below. Enabled skills go into the prompt in this order.",
     "noSkillsTitle": "No skills yet",
     "noSkillsBody": "Create or import a skill on the Skills page first.",
-    "noSkillsCta": "Go to Skills"
+    "noSkillsCta": "Go to Skills",
+    "version": "v{version}"
   },
   "mount": {
     "body": "Mount point for {owner}. The Agent Editor shell + tab routing are wired by A2 — {owner} renders this tab."

@@ -1,5 +1,5 @@
 import type { Skill, SkillSummary } from '@devdigest/shared';
-import type { NewSkill, SkillPatch } from './types.js';
+import type { NewSkill, SkillPatch, SkillVersionHistory } from './types.js';
 
 /** Storage for a workspace's skills. Every method is scoped by workspace. */
 export interface SkillStore {
@@ -11,10 +11,16 @@ export interface SkillStore {
   insertSkill(values: NewSkill): Promise<Skill>;
 
   /**
-   * Apply the patch. When the body changes, the old body and version are saved
-   * to the version history and the version goes up, all in one transaction.
+   * Apply the patch. When the body changes, the old body, version and note are
+   * saved to the version history and the version goes up, all in one transaction.
    */
   updateSkill(workspaceId: string, skillId: string, patch: SkillPatch): Promise<Skill | undefined>;
+
+  /** The current version and every replaced one. */
+  getVersionHistory(workspaceId: string, skillId: string): Promise<SkillVersionHistory | undefined>;
+
+  /** The body of one version, current or replaced; undefined when there is no such version. */
+  getVersionBody(workspaceId: string, skillId: string, version: number): Promise<string | undefined>;
 
   /** Delete the skill; its agent links and versions go with it. False when it didn't exist. */
   deleteSkill(workspaceId: string, skillId: string): Promise<boolean>;

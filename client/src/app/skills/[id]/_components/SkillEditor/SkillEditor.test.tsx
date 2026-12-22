@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
 import type { ReactNode } from "react";
-import { screen, cleanup, fireEvent } from "@testing-library/react";
+import { screen, cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { renderWithProviders } from "@/test/render";
 import type { Skill, SkillSummary } from "@devdigest/shared";
 import { ToastProvider } from "@/lib/toast";
@@ -68,7 +68,11 @@ beforeEach(() => {
   searchString = "";
   skillResponses = [OK_SKILL];
   listResponses = [OK_LIST];
-  fetchMock.mockImplementation(async (url: string) => {
+  fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+    if (init?.method === "DELETE") {
+      return new Response(JSON.stringify({ ok: true }), { status: 200 });
+    }
+
     if (url.endsWith("/skills/sk1")) {
       return takeResponse(skillResponses);
     }
@@ -142,6 +146,33 @@ describe("SkillEditor", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "Search skills…" }), { target: { value: "no-such-skill" } });
 
     expect(screen.getByText("No matching skills")).toBeInTheDocument();
+  });
+
+  it("leaves the page only when the open skill is deleted from the list", async () => {
+    renderEditor();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Delete flaky-tests" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete skill" }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+    expect(push).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Delete edge-cases" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete skill" }));
+
+    await waitFor(() => {
+      expect(push).toHaveBeenCalledWith("/skills");
+    });
+  });
+
+  it("opens the Versions tab from the version in the header", async () => {
+    renderEditor();
+
+    fireEvent.click(await screen.findByRole("button", { name: "v2 - show version history" }));
+
+    expect(replace).toHaveBeenCalledWith("/skills/sk1?tab=versions");
   });
 
   it("shows the skill when only the left list fails, with a retry for the list", async () => {

@@ -16,6 +16,8 @@ export const skills = pgTable('skills', {
   body: text('body').notNull(),
   enabled: boolean('enabled').notNull().default(true),
   version: integer('version').notNull().default(1),
+  /** What changed in the current version; moves to `skill_versions.note` when the body is replaced. */
+  versionNote: text('version_note'),
   evidenceFiles: jsonb('evidence_files').$type<string[]>(),
   createdAt: now(),
 });
@@ -28,6 +30,8 @@ export const skillVersions = pgTable(
       .references(() => skills.id, { onDelete: 'cascade' }),
     version: integer('version').notNull(),
     body: text('body').notNull(),
+    note: text('note'),
+    /** When this version was replaced, not when it was written. */
     createdAt: now(),
   },
   (t) => ({ pk: primaryKey({ columns: [t.skillId, t.version] }) }),

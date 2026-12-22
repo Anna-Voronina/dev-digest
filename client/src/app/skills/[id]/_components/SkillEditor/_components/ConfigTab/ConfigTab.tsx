@@ -6,9 +6,10 @@
 import { useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { Badge, Button, Modal, Toggle } from "@devdigest/ui";
-import type { Skill } from "@devdigest/shared";
-import { useDeleteSkill, useUpdateSkill } from "@/domains/skills/mutations";
+import { Badge, Button, FormField, TextInput, Toggle } from "@devdigest/ui";
+import type { Skill, UpdateSkillInput } from "@devdigest/shared";
+import { SKILL_VERSION_NOTE_MAX } from "@/domains/skills/constants";
+import { useUpdateSkill } from "@/domains/skills/mutations";
 import { skillFormSchema, type SkillFormValues } from "@/domains/skills/schemas";
 import {
   getChangedSkillFields,
@@ -19,6 +20,7 @@ import {
 import { useInvalidateAgentSkills } from "@/domains/agents/queries";
 import { useToast } from "@/lib/toast";
 import { SkillFormFields } from "@/app/_components/SkillFormFields";
+import { DeleteSkillModal } from "@/app/skills/_components/DeleteSkillModal";
 
 interface IConfigTabProps {
   skill: Skill;
@@ -31,12 +33,13 @@ export function ConfigTab({ skill }: IConfigTabProps) {
   const invalidateAgentSkills = useInvalidateAgentSkills();
   const saveSkill = useUpdateSkill({ onChanged: invalidateAgentSkills });
   const toggleSkill = useUpdateSkill({ onChanged: invalidateAgentSkills });
-  const deleteSkill = useDeleteSkill({ onChanged: invalidateAgentSkills });
   const [values, setValues] = useState<SkillFormValues>(() => {
     return toSkillFormValues(skill);
   });
+  const [versionNote, setVersionNote] = useState("");
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
 
+  const isBodyChanged = values.body !== skill.body;
   const isDirty = Object.keys(getChangedSkillFields(skill, values)).length > 0;
   // Save stays disabled while the form is invalid, so errors show as soon as a field changes.
   const errorKeys = isDirty ? getSkillFormErrorKeys(values) : {};
@@ -59,7 +62,7 @@ export function ConfigTab({ skill }: IConfigTabProps) {
       return;
     }
 
-    const patch = getChangedSkillFields(skill, result.data);
+    const patch: UpdateSkillInput = getChangedSkillFields(skill, result.data);
 
     if (Object.keys(patch).length === 0) {
       setValues(toSkillFormValues(skill));
@@ -67,11 +70,18 @@ export function ConfigTab({ skill }: IConfigTabProps) {
       return;
     }
 
+    const trimmedNote = versionNote.trim();
+
+    if (isBodyChanged && trimmedNote) {
+      patch.version_note = trimmedNote;
+    }
+
     saveSkill.mutate(
       { id: skill.id, patch },
       {
         onSuccess: (savedSkill) => {
           setValues(toSkillFormValues(savedSkill));
+          setVersionNote("");
           toast.success(t("config.savedToast", { version: savedSkill.version }));
         },
       },
@@ -80,6 +90,7 @@ export function ConfigTab({ skill }: IConfigTabProps) {
 
   const handleCancel = () => {
     setValues(toSkillFormValues(skill));
+    setVersionNote("");
   };
 
   const handleOpenDelete = () => {
@@ -90,13 +101,8 @@ export function ConfigTab({ skill }: IConfigTabProps) {
     setIsDeleteOpen(false);
   };
 
-  const handleConfirmDelete = () => {
-    deleteSkill.mutate(skill.id, {
-      onSuccess: () => {
-        toast.success(t("config.deletedToast"));
-        router.push("/skills");
-      },
-    });
+  const handleDeleted = () => {
+    router.push("/skills");
   };
 
   const renderBold = (chunks: ReactNode) => {
@@ -120,8 +126,20 @@ export function ConfigTab({ skill }: IConfigTabProps) {
         values={values}
         errorKeys={errorKeys}
         onChange={handleChange}
-        isBodyUnsaved={values.body !== skill.body}
+        isBodyUnsaved={isBodyChanged}
       />
+
+      {isBodyChanged && (
+        <FormField label={t("config.versionNote")} hint={t("config.versionNoteHint")}>
+          <TextInput
+            value={versionNote}
+            onChange={setVersionNote}
+            placeholder={t("config.versionNotePlaceholder")}
+            aria-label={t("config.versionNote")}
+            maxLength={SKILL_VERSION_NOTE_MAX}
+          />
+        </FormField>
+      )}
 
       <div className="mt-2 flex items-center gap-2">
         <Button kind="primary" icon="Check" onClick={handleSave} disabled={!canSave}>
@@ -146,22 +164,7 @@ export function ConfigTab({ skill }: IConfigTabProps) {
       </div>
 
       {isDeleteOpen && (
-        <Modal
-          width={440}
-          title={t("config.deleteConfirmTitle", { name: skill.name })}
-          subtitle={t("config.dangerBody")}
-          onClose={handleCloseDelete}
-          footer={
-            <div className="flex justify-end gap-2.5">
-              <Button kind="ghost" onClick={handleCloseDelete}>
-                {t("config.cancel")}
-              </Button>
-              <Button kind="danger" icon="Trash" onClick={handleConfirmDelete} disabled={deleteSkill.isPending}>
-                {deleteSkill.isPending ? t("config.deleting") : t("config.deleteConfirm")}
-              </Button>
-            </div>
-          }
-        />
+        <DeleteSkillModal skill={skill} onClose={handleCloseDelete} onDeleted={handleDeleted} />
       )}
     </div>
   );

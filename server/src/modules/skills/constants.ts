@@ -23,3 +23,11 @@ export const SKILL_FILE_NAME = 'skill.md';
 
 /** Version a new skill starts at. */
 export const INITIAL_SKILL_VERSION = 1;
+
+/**
+ * Limits for counting changed lines in the version list. The time grows with the
+ * square of the changed lines, so there is one limit per version and one for the
+ * whole request.
+ */
+export const VERSION_DIFF_MAX_EDITS = 1_000;
+export const VERSION_LIST_MAX_EDITS = 5_000;

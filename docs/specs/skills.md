@@ -12,8 +12,10 @@ Reusable review instructions that can be linked to many agents. A skill is text 
 - **Skill blocks aren't wrapped in `<untrusted>`,** because they're meant to be instructions. Trust is checked at import instead.
 - **Counts aren't stored.** A skill's agent count and an agent's skill count are counted from `agent_skills` when the list is read. Both include disabled links.
 - **Versions:** saving a changed body bumps `version` and keeps the old body in `skill_versions`. Changing the name, description, type or Enabled doesn't.
+- **Version notes:** when the body changes, the user can add a note on what changed (up to 200 characters). A note sent without a body change is ignored. Without a note, the row shows how many lines changed since the version before it ("+3 −1 lines"), "Initial version" for the first one, "Line break at the end" when nothing else changed, or "No note" when too much changed to count: over 1,000 lines in one version, or over 5,000 in the newer versions together.
+- **Restoring a version** saves its body as a new version with the note "Restored from vN". History is never rewritten, and Enabled, name, description and type stay as they are. If the body already equals the current one, nothing is saved.
 - **A skill starts switched off if the user didn't write its text** (imported or extracted from a repo), unless the request says otherwise.
-- **Deleting a skill removes it from every agent.** The UI asks to confirm first.
+- **Deleting a skill removes it from every agent.** It can be deleted from its card or the Config tab; both ask to confirm first. Deleting the open skill returns to `/skills`.
 
 ## Import
 
@@ -30,9 +32,10 @@ Reusable review instructions that can be linked to many agents. A skill is text 
 
 ## Where it's shown
 
-- `/skills`: card grid with name, type, description, Enabled switch and agent count; Add menu with Create and Import.
-- `/skills/[id]`: skill list plus the Config and Preview tabs.
-- Agent editor → Skills tab: assign, switch on or off for this agent, reorder, remove.
+- `/skills`: card grid with name, type, description, Enabled switch, delete button, agent count and version; Add menu with Create and Import.
+- `/skills/[id]`: skill list plus the Config, Preview and Versions tabs. The version in the header opens Versions.
+- Versions tab: every version, newest first, with its note and date. Diff shows what restoring that version would change in the current body, unless more than 2,000 lines differ.
+- Agent editor → Skills tab: each skill's current version; assign, switch on or off for this agent, reorder, remove.
 - Agents list: the skill count on each card.
 - Run trace drawer: one block per skill, with its name, version and estimated tokens.
 - Live Log: one `Loaded skill <name> vN (~N tokens)` line per skill, or `No active skills`.
@@ -40,6 +43,8 @@ Reusable review instructions that can be linked to many agents. A skill is text 
 ## API
 
 - `GET /skills`, `GET /skills/:id`, `POST /skills`, `PUT /skills/:id`, `DELETE /skills/:id`
+- `GET /skills/:id/versions` (newest first, current included, without bodies) and `GET /skills/:id/versions/:version` (with the body)
+- `POST /skills/:id/versions/:version/restore`: returns the skill
 - `POST /skills/import/preview`
 - `GET /agents/:id/skills` (ordered list) and `PUT /agents/:id/skills` (replaces the whole list). Unknown, duplicate or other-workspace skills are refused (400).
 - `GET /agents`: each agent includes `skill_count`.
@@ -47,10 +52,13 @@ Reusable review instructions that can be linked to many agents. A skill is text 
 ## Data
 
 - `skills`, `skill_versions`, `agent_skills` (`order`; `enabled` added in migration `0011`; an index on `skill_id` in `0012`)
+- `skills.version_note` and `skill_versions.note` (migration `0017`)
 - `PromptAssembly.skill_blocks`: name, version and text of each skill used in the run
 
 ## Known limits
 
+- Versions keep the body only, not the name, description or type.
+- The run trace shows a skill's version but doesn't link to it, because traces don't store the skill id.
 - Agent version snapshots record skill ids only. Changing a skill or a link's switch doesn't bump the agent's version.
 - Token counts per skill are estimates: characters ÷ 4, rounded up. The live log and the trace use the same rule.
 - Reordering uses up and down buttons; there's no drag and drop.

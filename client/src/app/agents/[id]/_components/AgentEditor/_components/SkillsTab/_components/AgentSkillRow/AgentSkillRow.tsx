@@ -1,5 +1,5 @@
 /* AgentSkillRow — one skill in an agent's Skills tab: move up/down, name,
-   type, a warning when the skill is off globally, the per-agent switch and
+   current version, type, a warning when the skill is off globally, the per-agent switch and
    remove. Changes go to the tab's draft through the callbacks. */
 "use client";
 
@@ -67,6 +67,7 @@ export function AgentSkillRow({ agentSkill, index, isLast, onMove, onToggle, onR
         />
       </div>
       <span className="mono min-w-0 flex-1 truncate text-[13px] font-semibold">{skill.name}</span>
+      <span className="mono shrink-0 text-xs text-text-muted">{t("skills.version", { version: skill.version })}</span>
       <SkillTypeBadge type={skill.type} />
       {!skill.enabled && (
         <span title={t("skills.disabledGloballyTitle")}>

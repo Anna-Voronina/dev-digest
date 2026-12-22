@@ -23,7 +23,7 @@ import type {
 } from './types.js';
 
 /**
- * Pure rules for the skills module: the version-bump rule and the import
+ * Pure rules for the skills module: the version-bump rule, the restore note and the import
  * parsing (file kind, archive entry choice, front matter, preview fields).
  * Nothing here reads files, inflates archives or evaluates code.
  */
@@ -45,6 +45,11 @@ const CODE_FENCE = /^\s*(```|~~~)/;
 /** Only a body change creates a new version; name, description, type and enabled don't. */
 export function isBodyChange(currentBody: string, patch: SkillPatch): boolean {
   return patch.body !== undefined && patch.body !== currentBody;
+}
+
+/** The note saved with a version that restores an older one. */
+export function formatRestoreNote(version: number): string {
+  return `Restored from v${version}`;
 }
 
 /**

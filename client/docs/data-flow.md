@@ -24,6 +24,8 @@ Requests with a new query key use `src/domains/<domain>/` instead of `src/lib/ho
 | `["repo-intel-state", repoId]` | index status | every 1.5 seconds, if the caller asks for it |
 | `["skills"]` | skill list, with agent counts | no |
 | `["skill", skillId]` | one skill | no |
+| `["skill-versions", skillId, "list"]` | a skill's version history | no |
+| `["skill-versions", skillId, version]` | one version, with its body | no |
 | `["agent-skills", agentId]` | an agent's skills, in prompt order | no |
 | `["conventions", repoId]` | convention candidates and the last scan | no |
 
@@ -38,7 +40,7 @@ Requests with a new query key use `src/domains/<domain>/` instead of `src/lib/ho
 | Delete a review | `reviews` |
 | Refresh a repo | `repos`, `pulls` |
 | Create a skill | `skills` |
-| Update or delete a skill | `skills`, every `agent-skills`, `agents`; `skill` is set from the response, or removed on delete |
+| Update or delete a skill, or restore a version | `skills`, the skill's `skill-versions`, every `agent-skills`, `agents`; `skill` is set from the response, or removed on delete |
 | Scan conventions, or change one | `conventions` (set from the response; reloaded when it fails) |
 | Save an agent's skills | `agent-skills` (set from the response), `agents`, `skills` |
 
@@ -64,5 +66,5 @@ None of the review actions refresh `pulls`. After a review, the PR list can show
 | PR details | `?tab` | `overview` (default), `findings` (labelled "Agent runs") or `diff` (labelled "Files changed") |
 | PR details | `?trace` | id of the run whose trace is open |
 | Agent editor | `?tab` | editor tab; `config` by default, or `skills` |
-| Skill editor | `?tab` | `config` (default) or `preview` |
+| Skill editor | `?tab` | `config` (default), `preview` or `versions` |
 | Conventions | `?tab` | `pending` (default), `accepted` or `rejected` |

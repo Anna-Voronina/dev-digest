@@ -40,6 +40,8 @@ flowchart LR
 ## Skills
 
 - `skills` holds the text; `skill_versions` keeps old bodies. Only a body change bumps `skills.version`.
+- `skill_versions.created_at` is when that version was replaced, not when it was written. A version's own date is the `created_at` of the version before it, or `skills.created_at` for the first one (`buildSkillVersionSummaries` in `modules/skills/version-history.ts`).
+- The current version's note is in `skills.version_note`. It moves to `skill_versions.note` when the body is replaced.
 - `agent_skills` links agents to skills, with `order` (prompt order) and `enabled` (the per-agent switch).
 - A skill reaches a prompt only when `skills.enabled` and `agent_skills.enabled` are both true. The query is `listActiveSkills` in `modules/reviews/repository/skill.repo.ts`.
 - `agent_count` and `skill_count` are counted from `agent_skills` on read, never stored. The rules are in [`../../docs/specs/skills.md`](../../docs/specs/skills.md).

@@ -20,6 +20,30 @@ export interface SkillPatch {
   type?: SkillType;
   body?: string;
   enabled?: boolean;
+  /** Saved only together with a changed body. */
+  versionNote?: string;
+}
+
+/** A replaced version of a skill's body, as stored. */
+export interface ArchivedSkillVersion {
+  version: number;
+  body: string;
+  note: string | null;
+  replacedAt: Date;
+}
+
+/** Lines added and removed between two bodies. */
+export interface LineChangeCounts {
+  additions: number;
+  deletions: number;
+}
+
+/** Everything stored about a skill's versions: the current one and the replaced ones. */
+export interface SkillVersionHistory {
+  current: { version: number; body: string; note: string | null };
+  /** When the skill, and so its first version, was created. */
+  skillCreatedAt: Date;
+  archived: ArchivedSkillVersion[];
 }
 
 /** The two file kinds the import accepts. */

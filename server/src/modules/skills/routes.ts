@@ -1,10 +1,15 @@
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
+import { z } from 'zod';
 import { CreateSkillInput, SkillImportRequest, UpdateSkillInput } from '@devdigest/shared';
 import { getContext } from '../_shared/context.js';
 import { IdParams } from '../_shared/schemas.js';
 import { IMPORT_ROUTE_BODY_LIMIT } from './constants.js';
 import { createSkillsService } from './wiring.js';
+
+const VersionParams = IdParams.extend({
+  version: z.coerce.number().int().positive(),
+});
 
 /**
  * Skills module.
@@ -13,6 +18,9 @@ import { createSkillsService } from './wiring.js';
  *   POST   /skills                 → create (201)
  *   PUT    /skills/:id             → update; a body change bumps the version
  *   DELETE /skills/:id             → delete; agent links cascade
+ *   GET    /skills/:id/versions    → SkillVersionSummary[], newest first, current included
+ *   GET    /skills/:id/versions/:version → SkillVersion (the body)
+ *   POST   /skills/:id/versions/:version/restore → save that body as a new version
  *   POST   /skills/import/preview  → read a .md/.zip upload; saves nothing
  */
 export default async function skillsRoutes(appBase: FastifyInstance) {
@@ -56,6 +64,28 @@ export default async function skillsRoutes(appBase: FastifyInstance) {
 
     return { ok: true };
   });
+
+  app.get('/skills/:id/versions', { schema: { params: IdParams } }, async (req) => {
+    const { workspaceId } = await getContext(app.container, req);
+
+    return service.listVersions(workspaceId, req.params.id);
+  });
+
+  app.get('/skills/:id/versions/:version', { schema: { params: VersionParams } }, async (req) => {
+    const { workspaceId } = await getContext(app.container, req);
+
+    return service.getVersion(workspaceId, req.params.id, req.params.version);
+  });
+
+  app.post(
+    '/skills/:id/versions/:version/restore',
+    { schema: { params: VersionParams } },
+    async (req) => {
+      const { workspaceId } = await getContext(app.container, req);
+
+      return service.restoreVersion(workspaceId, req.params.id, req.params.version);
+    },
+  );
 
   app.post(
     '/skills/import/preview',

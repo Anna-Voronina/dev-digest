@@ -30,7 +30,7 @@ function buildSkill(id: string, name: string, enabled = true): Skill {
 }
 
 const BRANCHES = buildSkill("11111111-1111-4111-8111-111111111111", "uncovered-branches");
-const EDGES = buildSkill("22222222-2222-4222-8222-222222222222", "edge-cases");
+const EDGES: Skill = { ...buildSkill("22222222-2222-4222-8222-222222222222", "edge-cases"), version: 7 };
 const MOCKING = buildSkill("33333333-3333-4333-8333-333333333333", "over-mocking", false);
 const FLAKY = buildSkill("44444444-4444-4444-8444-444444444444", "flaky-tests");
 
@@ -123,6 +123,7 @@ describe("Agent SkillsTab", () => {
     await renderTab();
 
     expectRowOrder(["uncovered-branches", "edge-cases", "over-mocking"]);
+    expect(screen.getByText("v7")).toBeInTheDocument();
     expect(screen.getByText("1 active of 3 assigned")).toBeInTheDocument();
     expect(screen.getByText("Order matters — earlier skills appear earlier in the prompt.")).toBeInTheDocument();
     expect(screen.getAllByText("disabled globally")).toHaveLength(1);

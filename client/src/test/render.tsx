@@ -27,7 +27,7 @@ export function renderWithProviders(ui: ReactElement): RenderResult {
 
   return render(
     <QueryClientProvider client={queryClient}>
-      <NextIntlClientProvider locale={LOCALE} messages={messages}>
+      <NextIntlClientProvider locale={LOCALE} messages={messages} timeZone="UTC">
         {ui}
       </NextIntlClientProvider>
     </QueryClientProvider>,

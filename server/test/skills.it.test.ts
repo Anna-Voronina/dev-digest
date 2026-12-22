@@ -154,6 +154,96 @@ describeIfDocker('skills (Testcontainers pg)', () => {
     expect((await app.inject({ method: 'GET', url: `/skills/${skillId}` })).statusCode).toBe(404);
   });
 
+  it('lists versions with their notes and dates, and restores one as a new version', async () => {
+    const skillId = await createSkill('versioned');
+    const url = `/skills/${skillId}`;
+
+    await app.inject({ method: 'PUT', url, payload: { body: 'Second body.', version_note: '  Reworded  ' } });
+    await app.inject({ method: 'PUT', url, payload: { name: 'renamed', version_note: 'Ignored: same body' } });
+    await app.inject({ method: 'PUT', url, payload: { body: 'Third body.', enabled: false } });
+
+    const [skillRow] = await pg.handle.db.select().from(t.skills).where(eq(t.skills.id, skillId));
+    const archived = await pg.handle.db
+      .select()
+      .from(t.skillVersions)
+      .where(eq(t.skillVersions.skillId, skillId))
+      .orderBy(asc(t.skillVersions.version));
+
+    const listed = await app.inject({ method: 'GET', url: `${url}/versions` });
+    expect(listed.statusCode).toBe(200);
+    expect(listed.json()).toEqual([
+      {
+        version: 3,
+        note: null,
+        line_changes: { additions: 1, deletions: 1 },
+        created_at: archived[1]!.createdAt.toISOString(),
+        is_current: true,
+        matches_current: true,
+      },
+      {
+        version: 2,
+        note: 'Reworded',
+        line_changes: { additions: 1, deletions: 1 },
+        created_at: archived[0]!.createdAt.toISOString(),
+        is_current: false,
+        matches_current: false,
+      },
+      {
+        version: 1,
+        note: null,
+        line_changes: null,
+        created_at: skillRow!.createdAt.toISOString(),
+        is_current: false,
+        matches_current: false,
+      },
+    ]);
+
+    const second = await app.inject({ method: 'GET', url: `${url}/versions/2` });
+    expect(second.json()).toEqual({ version: 2, body: 'Second body.' });
+
+    const current = await app.inject({ method: 'GET', url: `${url}/versions/3` });
+    expect(current.json()).toEqual({ version: 3, body: 'Third body.' });
+
+    const restored = await app.inject({ method: 'POST', url: `${url}/versions/2/restore` });
+    expect(restored.statusCode).toBe(200);
+    expect(restored.json()).toMatchObject({ version: 4, body: 'Second body.', name: 'renamed', enabled: false });
+
+    // v2 now equals the current body, so restoring it again saves nothing.
+    const restoredAgain = await app.inject({ method: 'POST', url: `${url}/versions/2/restore` });
+    expect(restoredAgain.json().version).toBe(4);
+
+    const afterRestore = (await app.inject({ method: 'GET', url: `${url}/versions` })).json();
+    expect(
+      afterRestore.map((entry: { version: number; note: string | null; matches_current: boolean }) => {
+        return [entry.version, entry.note, entry.matches_current];
+      }),
+    ).toEqual([
+      [4, 'Restored from v2', true],
+      [3, null, false],
+      [2, 'Reworded', true],
+      [1, null, false],
+    ]);
+  });
+
+  it('returns 404 for an unknown version and for another workspace’s versions', async () => {
+    const skillId = await createSkill('one-version');
+    const foreignId = await insertForeignSkill();
+
+    const responses = await Promise.all([
+      app.inject({ method: 'GET', url: `/skills/${skillId}/versions/2` }),
+      app.inject({ method: 'POST', url: `/skills/${skillId}/versions/2/restore` }),
+      app.inject({ method: 'GET', url: `/skills/${foreignId}/versions` }),
+      app.inject({ method: 'GET', url: `/skills/${foreignId}/versions/1` }),
+      app.inject({ method: 'POST', url: `/skills/${foreignId}/versions/1/restore` }),
+    ]);
+
+    expect(
+      responses.map((response) => {
+        return response.statusCode;
+      }),
+    ).toEqual([404, 404, 404, 404, 404]);
+  });
+
   it('rejects an invalid create body with 422 and defaults an imported skill to disabled', async () => {
     const invalid = await app.inject({ method: 'POST', url: '/skills', payload: { ...skillBody('x'), description: '' } });
     expect(invalid.statusCode).toBe(422);

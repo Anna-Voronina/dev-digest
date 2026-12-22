@@ -2,6 +2,7 @@ import { describe, it, expect, afterEach, vi } from "vitest";
 import { screen, cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { renderWithProviders } from "@/test/render";
 import type { SkillSummary } from "@devdigest/shared";
+import { ToastProvider } from "@/lib/toast";
 import { SkillCard } from "./SkillCard";
 
 const SKILL: SkillSummary = {
@@ -34,7 +35,7 @@ function stubFetch() {
 }
 
 describe("SkillCard", () => {
-  it("renders the name, type, description, source and agent count", () => {
+  it("renders the name, type, description, source, agent count and version", () => {
     renderWithProviders(<SkillCard skill={SKILL} onOpen={() => {}} />);
 
     expect(screen.getByText("uncovered-branches")).toBeInTheDocument();
@@ -42,6 +43,7 @@ describe("SkillCard", () => {
     expect(screen.getByText("Flag new branches that no test covers.")).toBeInTheDocument();
     expect(screen.getByText("Manual")).toBeInTheDocument();
     expect(screen.getByText("3 agents")).toBeInTheDocument();
+    expect(screen.getByText("v2")).toBeInTheDocument();
   });
 
   it("uses the singular for one agent", () => {
@@ -67,6 +69,80 @@ describe("SkillCard", () => {
     expect(init.method).toBe("PUT");
     expect(JSON.parse(String(init.body))).toEqual({ enabled: false });
     expect(onOpen).not.toHaveBeenCalled();
+  });
+
+  it("deletes the skill only after a confirmation, without opening it", async () => {
+    fetchMock.mockImplementation(async () => {
+      return new Response(JSON.stringify({ ok: true }), { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const onOpen = vi.fn();
+    const onDeleted = vi.fn();
+    renderWithProviders(
+      <ToastProvider>
+        <SkillCard skill={SKILL} onOpen={onOpen} onDeleted={onDeleted} />
+      </ToastProvider>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Delete uncovered-branches" }));
+
+    expect(screen.getByText("Delete “uncovered-branches”?")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Delete uncovered-branches" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete skill" }));
+
+    await waitFor(() => {
+      expect(onDeleted).toHaveBeenCalledTimes(1);
+    });
+
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+
+    expect(url).toMatch(/\/skills\/sk1$/);
+    expect(init.method).toBe("DELETE");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(onOpen).not.toHaveBeenCalled();
+  });
+
+  it("can't close the delete dialog while the skill is being deleted", async () => {
+    let finishDelete = () => {};
+    const deletePending = new Promise<void>((resolve) => {
+      finishDelete = resolve;
+    });
+    fetchMock.mockImplementation(async () => {
+      await deletePending;
+
+      return new Response(JSON.stringify({ ok: true }), { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const onDeleted = vi.fn();
+    renderWithProviders(
+      <ToastProvider>
+        <SkillCard skill={SKILL} onOpen={() => {}} onDeleted={onDeleted} />
+      </ToastProvider>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Delete uncovered-branches" }));
+
+    expect(screen.getByRole("button", { name: "Close" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Delete skill" }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
+    });
+    expect(screen.queryByRole("button", { name: "Close" })).not.toBeInTheDocument();
+
+    finishDelete();
+
+    await waitFor(() => {
+      expect(onDeleted).toHaveBeenCalledTimes(1);
+    });
+    expect(screen.getByText("Skill deleted")).toBeInTheDocument();
   });
 
   it("opens the skill from its name button, marked as current when active", () => {

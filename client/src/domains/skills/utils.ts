@@ -1,6 +1,13 @@
+import { structuredPatch } from "diff";
 import type { Skill, SkillSource } from "@devdigest/shared";
-import { CHARS_PER_TOKEN, SKILL_IMPORT_EXTENSIONS, UNTRUSTED_SKILL_SOURCES } from "./constants";
+import {
+  CHARS_PER_TOKEN,
+  SKILL_DIFF_MAX_EDITS,
+  SKILL_IMPORT_EXTENSIONS,
+  UNTRUSTED_SKILL_SOURCES,
+} from "./constants";
 import { skillFormSchema, type SkillFormErrorKeysType, type SkillFormValues } from "./schemas";
+import type { ISkillBodyDiff } from "./types";
 
 /**
  * Rough token count of a text (characters / 4, rounded up), for the "~N tokens"
@@ -100,4 +107,46 @@ export function getChangedSkillFields(skill: Skill, values: SkillFormValues): Pa
   }
 
   return changedFields;
+}
+
+/** The text with a line break at its end, added only when it's missing. */
+function ensureEndLineBreak(text: string): string {
+  return text.endsWith("\n") ? text : `${text}\n`;
+}
+
+/**
+ * Unified diff from one body to another, as hunks only: the diff viewer reads
+ * GitHub patches, which have no file header. A missing line break at the end is
+ * ignored, so it doesn't mark the last line as changed. An empty patch means the
+ * bodies have the same lines; null, that they differ too much to compare.
+ */
+export function buildSkillBodyDiff(fromBody: string, toBody: string): ISkillBodyDiff | null {
+  const comparison = structuredPatch(
+    "",
+    "",
+    ensureEndLineBreak(fromBody),
+    ensureEndLineBreak(toBody),
+    undefined,
+    undefined,
+    { maxEditLength: SKILL_DIFF_MAX_EDITS },
+  );
+
+  if (!comparison) {
+    return null;
+  }
+
+  const patchLines = comparison.hunks.flatMap((hunk) => {
+    const header = `@@ -${hunk.oldStart},${hunk.oldLines} +${hunk.newStart},${hunk.newLines} @@`;
+
+    return [header, ...hunk.lines];
+  });
+
+  const additions = patchLines.filter((line) => {
+    return line.startsWith("+");
+  }).length;
+  const deletions = patchLines.filter((line) => {
+    return line.startsWith("-");
+  }).length;
+
+  return { patch: patchLines.join("\n"), additions, deletions };
 }

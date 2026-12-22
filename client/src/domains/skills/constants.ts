@@ -2,12 +2,13 @@ import type { SkillSource, SkillType } from "@devdigest/shared";
 
 /*
  * Limits restated from the contract (`SKILL_NAME_MAX`, `SKILL_DESCRIPTION_MAX`,
- * `SKILL_BODY_MAX` in `@devdigest/shared`): runtime values from that package
+ * `SKILL_BODY_MAX`, `SKILL_VERSION_NOTE_MAX` in `@devdigest/shared`): runtime values from that package
  * don't resolve in the Next build. `constants.test.ts` fails when they drift.
  */
 export const SKILL_NAME_MAX = 100;
 export const SKILL_DESCRIPTION_MAX = 500;
 export const SKILL_BODY_MAX = 50_000;
+export const SKILL_VERSION_NOTE_MAX = 200;
 
 /** Message keys (`skills` namespace) per skill type. A new type in the contract fails the build here. */
 export const SKILL_TYPE_LABEL_KEYS: Record<SkillType, string> = {
@@ -56,6 +57,9 @@ export const SKILL_IMPORT_EXTENSIONS = [".md", ".markdown", ".zip"] as const;
 /** Rough characters-per-token ratio for the token estimate shown next to a body. */
 export const CHARS_PER_TOKEN = 4;
 
+/** Most changed lines the version diff shows; beyond it, comparing would freeze the page. */
+export const SKILL_DIFF_MAX_EDITS = 2_000;
+
 /** Tabs of the skill editor, kept in `?tab=`; the first is the default. */
-export const SKILL_EDITOR_TABS = ["config", "preview"] as const;
+export const SKILL_EDITOR_TABS = ["config", "preview", "versions"] as const;
 export type SkillEditorTabType = (typeof SKILL_EDITOR_TABS)[number];

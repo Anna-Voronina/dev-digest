@@ -4,12 +4,15 @@ import type {
   SkillImportPreview,
   SkillImportRequest,
   SkillSummary,
+  SkillVersion,
+  SkillVersionSummary,
   UpdateSkillInput,
 } from '@devdigest/shared';
 import { NotFoundError } from '../../platform/errors.js';
-import { resolveInitialEnabled } from './helpers.js';
+import { formatRestoreNote, resolveInitialEnabled } from './helpers.js';
 import { parseSkillImport } from './import-parser.js';
 import type { SkillStore } from './ports.js';
+import { buildSkillVersionSummaries } from './version-history.js';
 
 export interface SkillsServiceDeps {
   store: SkillStore;
@@ -50,13 +53,48 @@ export class SkillsService {
   }
 
   async updateSkill(workspaceId: string, skillId: string, patch: UpdateSkillInput): Promise<Skill> {
-    const skill = await this.deps.store.updateSkill(workspaceId, skillId, patch);
+    const { version_note: versionNote, ...fields } = patch;
+    const skill = await this.deps.store.updateSkill(workspaceId, skillId, { ...fields, versionNote });
 
     if (!skill) {
       throw new NotFoundError('Skill not found');
     }
 
     return skill;
+  }
+
+  /** Version history, newest first, without the bodies. */
+  async listVersions(workspaceId: string, skillId: string): Promise<SkillVersionSummary[]> {
+    const history = await this.deps.store.getVersionHistory(workspaceId, skillId);
+
+    if (!history) {
+      throw new NotFoundError('Skill not found');
+    }
+
+    return buildSkillVersionSummaries(history);
+  }
+
+  async getVersion(workspaceId: string, skillId: string, version: number): Promise<SkillVersion> {
+    const body = await this.deps.store.getVersionBody(workspaceId, skillId, version);
+
+    if (body === undefined) {
+      throw new NotFoundError('Skill version not found');
+    }
+
+    return { version, body };
+  }
+
+  /**
+   * Save an older body as a new version, so the history is never rewritten.
+   * Restoring a body equal to the current one saves nothing.
+   */
+  async restoreVersion(workspaceId: string, skillId: string, version: number): Promise<Skill> {
+    const { body } = await this.getVersion(workspaceId, skillId, version);
+
+    return this.updateSkill(workspaceId, skillId, {
+      body,
+      version_note: formatRestoreNote(version),
+    });
   }
 
   async deleteSkill(workspaceId: string, skillId: string): Promise<void> {

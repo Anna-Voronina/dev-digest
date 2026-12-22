@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import type { Skill } from "@devdigest/shared";
 import {
+  buildSkillBodyDiff,
   encodeBase64,
   estimateTokens,
   filterSkills,
@@ -71,5 +72,38 @@ describe("skills utils", () => {
     const values = { name: SKILL.name, description: SKILL.description, type: SKILL.type, body: "# New" };
 
     expect(getChangedSkillFields(SKILL, values)).toEqual({ body: "# New" });
+  });
+});
+
+describe("buildSkillBodyDiff", () => {
+  it("returns hunks only, with the counts the diff viewer shows", () => {
+    expect(buildSkillBodyDiff("# Rule\n- old\n- same", "# Rule\n- new\n- extra\n- same")).toEqual({
+      patch: "@@ -1,3 +1,4 @@\n # Rule\n-- old\n+- new\n+- extra\n - same",
+      additions: 2,
+      deletions: 1,
+    });
+  });
+
+  it("has no missing-newline marker, which the viewer would show as a line", () => {
+    expect(buildSkillBodyDiff("one", "two")?.patch).toBe("@@ -1,1 +1,1 @@\n-one\n+two");
+  });
+
+  it("ignores a missing line break at the end", () => {
+    expect(buildSkillBodyDiff("- one", "- one\n- two")).toMatchObject({ additions: 1, deletions: 0 });
+    expect(buildSkillBodyDiff("- one", "- one\n")?.patch).toBe("");
+  });
+
+  it("gives up on bodies that differ too much, instead of freezing the page", () => {
+    const createBody = (prefix: string) => {
+      return Array.from({ length: 1_500 }, (_value, index) => {
+        return `${prefix}${index}`;
+      }).join("\n");
+    };
+
+    expect(buildSkillBodyDiff(createBody("a"), createBody("b"))).toBeNull();
+  });
+
+  it("is empty when the bodies are equal", () => {
+    expect(buildSkillBodyDiff("# Rule", "# Rule")).toEqual({ patch: "", additions: 0, deletions: 0 });
   });
 });

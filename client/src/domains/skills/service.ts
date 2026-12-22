@@ -4,9 +4,11 @@ import type {
   SkillImportPreview,
   SkillImportRequest,
   SkillSummary,
+  SkillVersion,
+  SkillVersionSummary,
 } from "@devdigest/shared";
 import { api } from "@/lib/api";
-import type { IUpdateSkillVariables } from "./types";
+import type { ISkillVersionVariables, IUpdateSkillVariables } from "./types";
 
 export function fetchSkills(): Promise<SkillSummary[]> {
   return api.get<SkillSummary[]>("/skills");
@@ -26,6 +28,19 @@ export function updateSkill({ id, patch }: IUpdateSkillVariables): Promise<Skill
 
 export function deleteSkill(id: string): Promise<{ ok: boolean }> {
   return api.del<{ ok: boolean }>(`/skills/${id}`);
+}
+
+export function fetchSkillVersions(id: string): Promise<SkillVersionSummary[]> {
+  return api.get<SkillVersionSummary[]>(`/skills/${id}/versions`);
+}
+
+export function fetchSkillVersion({ id, version }: ISkillVersionVariables): Promise<SkillVersion> {
+  return api.get<SkillVersion>(`/skills/${id}/versions/${version}`);
+}
+
+/** Saves the body of an older version as a new version. */
+export function restoreSkillVersion({ id, version }: ISkillVersionVariables): Promise<Skill> {
+  return api.post<Skill>(`/skills/${id}/versions/${version}/restore`);
 }
 
 /** Parses an uploaded .md or .zip on the server. Saves nothing. */

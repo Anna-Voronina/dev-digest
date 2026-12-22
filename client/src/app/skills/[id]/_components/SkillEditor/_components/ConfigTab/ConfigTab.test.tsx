@@ -98,4 +98,29 @@ describe("Skill ConfigTab", () => {
     expect(init.method).toBe("PUT");
     expect(JSON.parse(String(init.body))).toEqual({ body: "# New" });
   });
+
+  it("asks what changed only while the body is edited, and saves the note with it", async () => {
+    fetchMock.mockImplementation(async () => {
+      return new Response(JSON.stringify({ ...SKILL, body: "# New", version: 4 }), { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    renderTab();
+
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "branch-coverage" } });
+
+    expect(screen.queryByLabelText("What changed")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    fireEvent.change(screen.getByDisplayValue("# Uncovered branches"), { target: { value: "# New" } });
+    fireEvent.change(screen.getByLabelText("What changed"), { target: { value: " Shorter " } });
+    fireEvent.click(getSaveButton());
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+
+    expect(JSON.parse(String(init.body))).toEqual({ body: "# New", version_note: "Shorter" });
+  });
 });

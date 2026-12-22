@@ -135,6 +135,7 @@ export type Skill = z.infer<typeof Skill>;
 export const SKILL_NAME_MAX = 100;
 export const SKILL_DESCRIPTION_MAX = 500;
 export const SKILL_BODY_MAX = 50_000;
+export const SKILL_VERSION_NOTE_MAX = 200;
 
 /** A skill in the list, with the number of agents it is linked to (counted, not stored). */
 export const SkillSummary = Skill.extend({
@@ -156,8 +157,37 @@ export const CreateSkillInput = z.object({
 export type CreateSkillInput = z.infer<typeof CreateSkillInput>;
 
 /** PUT /skills/:id — any subset of the editable fields, with the same rules as create. */
-export const UpdateSkillInput = CreateSkillInput.omit({ source: true, evidence_files: true }).partial();
+export const UpdateSkillInput = CreateSkillInput.omit({ source: true, evidence_files: true })
+  .partial()
+  .extend({
+    /** What changed in the body. Ignored when the body stays the same. */
+    version_note: z.string().trim().max(SKILL_VERSION_NOTE_MAX).optional(),
+  });
 export type UpdateSkillInput = z.infer<typeof UpdateSkillInput>;
+
+/** GET /skills/:id/versions — one version of a skill's body, the current one included. */
+export const SkillVersionSummary = z.object({
+  version: z.number().int(),
+  /** What the author said changed; null when they left it empty. */
+  note: z.string().nullable(),
+  /** Lines changed since the version before it; null for the first one, or when too much changed to count. */
+  line_changes: z
+    .object({ additions: z.number().int(), deletions: z.number().int() })
+    .nullable(),
+  /** When this version was saved. */
+  created_at: z.string(),
+  is_current: z.boolean(),
+  /** The body equals the current one, so restoring it would change nothing. */
+  matches_current: z.boolean(),
+});
+export type SkillVersionSummary = z.infer<typeof SkillVersionSummary>;
+
+/** GET /skills/:id/versions/:version — the body of one version. */
+export const SkillVersion = z.object({
+  version: z.number().int(),
+  body: z.string(),
+});
+export type SkillVersion = z.infer<typeof SkillVersion>;
 
 /** POST /skills/import/preview — a .md or .zip file, base64-encoded. Nothing is saved. */
 export const SkillImportRequest = z.object({
