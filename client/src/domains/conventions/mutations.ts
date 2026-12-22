@@ -1,4 +1,5 @@
-import { useIsMutating, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useIsMutating, useMutation, useMutationState, useQueryClient } from "@tanstack/react-query";
+import { SHOWS_OWN_ERROR_META } from "@/lib/mutation-errors";
 import { getConventionsQueryOptions } from "./queries";
 import { extractConventions, updateConvention } from "./service";
 import { replaceConvention } from "./utils";
@@ -13,6 +14,8 @@ export function useExtractConventions(repoId: string) {
 
   return useMutation({
     mutationKey: getExtractMutationKey(repoId),
+    // The page shows a failed scan in a panel, so no toast as well.
+    meta: SHOWS_OWN_ERROR_META,
     mutationFn: () => {
       return extractConventions(repoId);
     },
@@ -33,6 +36,22 @@ export function useExtractConventions(repoId: string) {
 /** True while this repo is being scanned, also after leaving the page and coming back. */
 export function useIsExtractingConventions(repoId: string): boolean {
   return useIsMutating({ mutationKey: getExtractMutationKey(repoId) }) > 0;
+}
+
+/**
+ * The error of this repo's latest scan, or null when it succeeded or is running.
+ * Read from the mutation cache, so it survives leaving the page and coming back.
+ */
+export function useLastExtractionError(repoId: string): Error | null {
+  const scans = useMutationState({
+    filters: { mutationKey: getExtractMutationKey(repoId) },
+    select: (mutation) => {
+      return mutation.state;
+    },
+  });
+  const latestScan = scans.at(-1);
+
+  return latestScan?.status === "error" ? latestScan.error : null;
 }
 
 /** Saves a new rule text or a decision, and updates that one convention in the cached list. */

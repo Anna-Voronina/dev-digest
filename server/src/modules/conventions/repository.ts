@@ -13,7 +13,7 @@ export class ConventionsRepository implements ConventionStore {
 
   async findRepo(workspaceId: string, repoId: string): Promise<ConventionRepo | undefined> {
     const [row] = await this.db
-      .select({ id: t.repos.id, clonePath: t.repos.clonePath })
+      .select({ id: t.repos.id, owner: t.repos.owner, name: t.repos.name, clonePath: t.repos.clonePath })
       .from(t.repos)
       .where(and(eq(t.repos.workspaceId, workspaceId), eq(t.repos.id, repoId)));
 
@@ -73,7 +73,7 @@ export class ConventionsRepository implements ConventionStore {
       if (conventions.length > 0) {
         await transaction.insert(t.conventions).values(
           conventions.map((convention) => {
-            return { workspaceId, repoId, ...convention };
+            return { workspaceId, repoId, evidenceCommitSha: scan.commitSha, ...convention };
           }),
         );
       }
@@ -114,6 +114,7 @@ function mapConventionRow(row: ConventionRow): ConventionCandidate {
     evidence_snippet: row.evidenceSnippet,
     evidence_start_line: row.evidenceStartLine,
     evidence_end_line: row.evidenceEndLine,
+    evidence_commit_sha: row.evidenceCommitSha,
     confidence: row.confidence,
     status: row.status,
   };

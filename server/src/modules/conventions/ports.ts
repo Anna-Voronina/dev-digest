@@ -32,6 +32,9 @@ export interface SamplePathReader {
   getConventionSamples(repoId: string, count: number): Promise<string[]>;
 }
 
+/** The commit the repo's clone is at (`git rev-parse HEAD`). */
+export type HeadCommitReader = (repo: { owner: string; name: string }) => Promise<string>;
+
 /** Reads one file of a clone, or null when it is missing, too big or outside the clone. */
 export type CloneFileReader = (clonePath: string, path: string) => Promise<string | null>;
 

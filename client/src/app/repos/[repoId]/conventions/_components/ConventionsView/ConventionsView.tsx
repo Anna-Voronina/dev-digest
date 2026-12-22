@@ -1,6 +1,7 @@
 /* /repos/:repoId/conventions — scan a repo for its house rules, decide on each
-   one, and merge the accepted ones into a skill. Old cards stay on screen
-   during a re-scan. A failed scan shows the global error toast. */
+   one in the Pending / Accepted / Rejected tabs, and merge the accepted ones
+   into a skill. Old cards stay on screen during a re-scan; a failed scan shows
+   a panel with the reason. */
 "use client";
 
 import { useState } from "react";
@@ -9,11 +10,16 @@ import { Button, EmptyState, ErrorState, Skeleton } from "@devdigest/ui";
 import type { ConventionScan } from "@devdigest/shared";
 import { AppShell } from "@/components/app-shell";
 import { RepoNotFound } from "@/components/repo-not-found";
-import { useExtractConventions, useIsExtractingConventions } from "@/domains/conventions/mutations";
+import {
+  useExtractConventions,
+  useIsExtractingConventions,
+  useLastExtractionError,
+} from "@/domains/conventions/mutations";
+import { useConventionsTab } from "@/domains/conventions/hooks/useConventionsTab";
 import { useConventions } from "@/domains/conventions/queries";
 import { filterAcceptedConventions } from "@/domains/conventions/utils";
 import { useActiveRepo, useRepoNotFound } from "@/lib/repo-context";
-import { ConventionCard } from "../ConventionCard";
+import { ConventionTabsList } from "../ConventionTabsList";
 import { CreateConventionSkillModal } from "../CreateConventionSkillModal";
 
 const NOW_UPDATE_INTERVAL_MS = 60_000;
@@ -31,6 +37,8 @@ export function ConventionsView({ repoId }: IConventionsViewProps) {
   const { data: overview, isLoading, isError, refetch } = useConventions(repoId);
   const { mutate: startExtraction } = useExtractConventions(repoId);
   const isExtracting = useIsExtractingConventions(repoId);
+  const lastScanError = useLastExtractionError(repoId);
+  const { tab, setTab } = useConventionsTab();
   const [isSkillModalOpen, setIsSkillModalOpen] = useState(false);
 
   const repoName = activeRepo?.full_name ?? t("page.repoFallback");
@@ -51,7 +59,16 @@ export function ConventionsView({ repoId }: IConventionsViewProps) {
   };
 
   const handleExtract = () => {
-    startExtraction();
+    startExtraction(undefined, {
+      onSuccess: () => {
+        // New suggestions are pending: show them.
+        setTab("pending");
+      },
+    });
+  };
+
+  const handleTabChange = (nextTab: string) => {
+    setTab(nextTab);
   };
 
   const handleRetry = () => {
@@ -133,6 +150,12 @@ export function ConventionsView({ repoId }: IConventionsViewProps) {
             <Skeleton height={190} />
           </div>
         )}
+        {lastScanError && !isExtracting && (
+          // Above everything else: old cards stay below it, and a failed first scan sits above the empty state.
+          <div className="mb-4 rounded-[9px] border border-border bg-bg-elevated">
+            <ErrorState title={t("page.scanError.title")} body={lastScanError.message} onRetry={handleExtract} />
+          </div>
+        )}
         {isError && !overview && <ErrorState body={t("page.loadError")} onRetry={handleRetry} />}
         {isNeverScanned && (
           <EmptyState
@@ -154,15 +177,14 @@ export function ConventionsView({ repoId }: IConventionsViewProps) {
         {hasConventions && (
           <>
             <p className="mb-3 text-xs text-text-muted">{t("page.rescanHint")}</p>
-            <ul className="flex list-none flex-col gap-3 p-0">
-              {conventions.map((convention) => {
-                return (
-                  <li key={convention.id}>
-                    <ConventionCard repoId={repoId} convention={convention} isLocked={isExtracting} />
-                  </li>
-                );
-              })}
-            </ul>
+            <ConventionTabsList
+              repoId={repoId}
+              conventions={conventions}
+              tab={tab}
+              onTabChange={handleTabChange}
+              repoFullName={activeRepo?.full_name}
+              isLocked={isExtracting}
+            />
           </>
         )}
       </div>

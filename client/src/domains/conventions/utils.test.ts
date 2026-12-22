@@ -2,6 +2,8 @@ import { describe, it, expect } from "vitest";
 import type { ConventionCandidate } from "@devdigest/shared";
 import {
   buildConventionSkillBody,
+  countConventionsByStatus,
+  filterConventionsByStatus,
   formatEvidenceLocation,
   getEvidenceFiles,
   getNextStatus,
@@ -19,6 +21,7 @@ function buildConvention(overrides: Partial<ConventionCandidate> = {}): Conventi
     evidence_snippet: "await save();",
     evidence_start_line: 3,
     evidence_end_line: 5,
+    evidence_commit_sha: null,
     confidence: 0.5,
     status: "accepted",
     ...overrides,
@@ -41,6 +44,24 @@ describe("getSnippetPreview", () => {
       totalLines: 13,
       isTruncated: true,
     });
+  });
+});
+
+describe("filterConventionsByStatus and countConventionsByStatus", () => {
+  it("split conventions into the status tabs", () => {
+    const conventions = [
+      buildConvention({ id: "a", status: "pending" }),
+      buildConvention({ id: "b", status: "accepted" }),
+      buildConvention({ id: "c", status: "pending" }),
+    ];
+
+    expect(
+      filterConventionsByStatus(conventions, "pending").map((convention) => {
+        return convention.id;
+      }),
+    ).toEqual(["a", "c"]);
+    expect(filterConventionsByStatus(conventions, "rejected")).toEqual([]);
+    expect(countConventionsByStatus(conventions)).toEqual({ pending: 2, accepted: 1, rejected: 0 });
   });
 });
 

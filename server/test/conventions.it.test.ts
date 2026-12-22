@@ -192,6 +192,7 @@ describeIfDocker('conventions (Testcontainers pg)', () => {
         evidence_snippet: '  return await http.get("/items");',
         evidence_start_line: 2,
         evidence_end_line: 2,
+        evidence_commit_sha: 'a1b2c3d4',
         status: 'pending',
       },
       {
@@ -199,6 +200,7 @@ describeIfDocker('conventions (Testcontainers pg)', () => {
         id: expect.any(String),
         evidence_start_line: 1,
         evidence_end_line: 1,
+        evidence_commit_sha: 'a1b2c3d4',
         status: 'pending',
       },
     ]);

@@ -29,11 +29,21 @@ const BORDER_CLASSES: Record<ConventionStatus, string> = {
 interface IConventionCardProps {
   repoId: string;
   convention: ConventionCandidate;
+  /** `owner/repo`, for the GitHub link to the evidence. */
+  repoFullName?: string;
+  /** Called once a decision is saved, with the new status; the card then leaves its tab. Not called when the save fails. */
+  onDecisionSaved?: (status: ConventionStatus) => void;
   /** True during a scan, which may replace this convention. */
   isLocked?: boolean;
 }
 
-export function ConventionCard({ repoId, convention, isLocked = false }: IConventionCardProps) {
+export function ConventionCard({
+  repoId,
+  convention,
+  repoFullName,
+  onDecisionSaved,
+  isLocked = false,
+}: IConventionCardProps) {
   const t = useTranslations("conventions");
   const ruleId = useId();
   // Two instances, so a decision being saved doesn't show the rule editor as saving.
@@ -49,23 +59,31 @@ export function ConventionCard({ repoId, convention, isLocked = false }: IConven
   // `aria-disabled` instead of `disabled`: a disabled button would lose the keyboard focus on every click.
   const busyButtonProps = isBusy ? { "aria-disabled": true, style: { opacity: 0.6, cursor: "not-allowed" } } : {};
 
-  const saveStatus = (clickedStatus: ConventionStatus) => {
+  const saveStatus = async (clickedStatus: ConventionStatus) => {
     if (isBusy) {
       return;
     }
 
-    updateDecision.mutate({
-      id: convention.id,
-      patch: { status: getNextStatus(convention.status, clickedStatus) },
-    });
+    const nextStatus = getNextStatus(convention.status, clickedStatus);
+
+    // Awaited rather than an onSuccess callback: the promise settles even after
+    // the card has left its tab, which a mutate() callback doesn't.
+    try {
+      await updateDecision.mutateAsync({ id: convention.id, patch: { status: nextStatus } });
+    } catch {
+      // The global toast shows the error, and the list reloads.
+      return;
+    }
+
+    onDecisionSaved?.(nextStatus);
   };
 
   const handleAccept = () => {
-    saveStatus("accepted");
+    void saveStatus("accepted");
   };
 
   const handleReject = () => {
-    saveStatus("rejected");
+    void saveStatus("rejected");
   };
 
   const handleStartEditing = () => {
@@ -114,8 +132,10 @@ export function ConventionCard({ repoId, convention, isLocked = false }: IConven
             />
           </>
         ) : (
-          <div className="flex items-start gap-1.5">
-            <h2 id={ruleId} className="min-w-0 break-words text-sm font-semibold leading-[1.4]">
+          // The heading takes the free width, so the edit button stays in the top-right
+          // corner on every card: where Save and Cancel appear while editing.
+          <div className="flex items-start gap-3">
+            <h2 id={ruleId} className="min-w-0 flex-1 break-words text-sm font-semibold leading-[1.4]">
               {convention.rule}
             </h2>
             <button
@@ -151,7 +171,7 @@ export function ConventionCard({ repoId, convention, isLocked = false }: IConven
       </div>
 
       <div className={isRejected ? "opacity-60" : undefined}>
-        <EvidenceBlock convention={convention} />
+        <EvidenceBlock convention={convention} repoFullName={repoFullName} />
         <div className="mt-3 flex items-center gap-2.5">
           <div className="w-[130px]">
             <ProgressBar value={confidencePercent} height={5} />

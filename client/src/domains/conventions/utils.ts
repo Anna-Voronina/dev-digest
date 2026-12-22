@@ -9,10 +9,28 @@ import {
 
 const MIN_FENCE_LENGTH = 3;
 
-export function filterAcceptedConventions(conventions: ConventionCandidate[]): ConventionCandidate[] {
+export function filterConventionsByStatus(
+  conventions: ConventionCandidate[],
+  status: ConventionStatus,
+): ConventionCandidate[] {
   return conventions.filter((convention) => {
-    return convention.status === "accepted";
+    return convention.status === status;
   });
+}
+
+export function filterAcceptedConventions(conventions: ConventionCandidate[]): ConventionCandidate[] {
+  return filterConventionsByStatus(conventions, "accepted");
+}
+
+/** How many conventions each tab holds. */
+export function countConventionsByStatus(conventions: ConventionCandidate[]): Record<ConventionStatus, number> {
+  const counts: Record<ConventionStatus, number> = { pending: 0, accepted: 0, rejected: 0 };
+
+  conventions.forEach((convention) => {
+    counts[convention.status] += 1;
+  });
+
+  return counts;
 }
 
 /** Clicking the decision that is already active takes it back. */

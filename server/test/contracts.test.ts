@@ -15,6 +15,7 @@ import {
   Settings,
   Repo,
   PrDetail,
+  ConventionCandidate,
 } from '@devdigest/shared';
 
 /**
@@ -206,5 +207,28 @@ describe('platform DTOs', () => {
         commits: [],
       }),
     ).not.toThrow();
+  });
+});
+
+describe('ConventionCandidate', () => {
+  it('accepts a hex commit id or null for the GitHub link, and nothing else', () => {
+    const candidate = {
+      id: 'c1',
+      rule: 'Use async/await',
+      category: 'async',
+      evidence_path: 'src/a.ts',
+      evidence_snippet: 'await load();',
+      evidence_start_line: 1,
+      evidence_end_line: 1,
+      confidence: 0.5,
+      status: 'pending',
+    };
+
+    expect(ConventionCandidate.safeParse({ ...candidate, evidence_commit_sha: 'a1b2c3d' }).success).toBe(true);
+    expect(ConventionCandidate.safeParse({ ...candidate, evidence_commit_sha: null }).success).toBe(true);
+    expect(ConventionCandidate.safeParse({ ...candidate, evidence_commit_sha: 'main' }).success).toBe(false);
+    expect(ConventionCandidate.safeParse({ ...candidate, evidence_commit_sha: 'A1B2C3D' }).success).toBe(false);
+    expect(ConventionCandidate.safeParse({ ...candidate, evidence_commit_sha: 'a'.repeat(41) }).success).toBe(false);
+    expect(ConventionCandidate.safeParse({ ...candidate, evidence_commit_sha: 'javascript:alert(1)' }).success).toBe(false);
   });
 });

@@ -204,6 +204,11 @@ export const ConventionCandidate = z.object({
   /** 1-based lines of the snippet in the file, found by the server at scan time. */
   evidence_start_line: z.number().int().positive(),
   evidence_end_line: z.number().int().positive(),
+  /** Commit the evidence was read from, for a GitHub link to those lines; null when unknown. */
+  evidence_commit_sha: z
+    .string()
+    .regex(/^[0-9a-f]{7,40}$/)
+    .nullable(),
   confidence: z.number().min(0).max(1),
   status: ConventionStatus,
 });

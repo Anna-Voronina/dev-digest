@@ -61,6 +61,9 @@ export const CATEGORY_MAX_CHARS = 40;
 /** Used when the model leaves the category blank. */
 export const FALLBACK_CATEGORY = 'general';
 
+/** A git commit id as stored: abbreviated (7+) or full (40) hex. It ends up in a URL. */
+export const COMMIT_SHA_PATTERN = /^[0-9a-f]{7,40}$/i;
+
 /** Name of the structured answer; test fixtures are keyed by it. */
 export const EXTRACTION_SCHEMA_NAME = 'ConventionExtraction';
 

@@ -20,6 +20,7 @@ function buildConvention(id: string, overrides: Partial<ConventionCandidate> = {
     evidence_snippet: `call(${id});`,
     evidence_start_line: 1,
     evidence_end_line: 2,
+    evidence_commit_sha: null,
     confidence: 0.5,
     status: "accepted",
     ...overrides,

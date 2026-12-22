@@ -23,6 +23,8 @@ export type ExtractedConvention = ExtractedConventions['conventions'][number];
 /** The repo being scanned. */
 export interface ConventionRepo {
   id: string;
+  owner: string;
+  name: string;
   /** Null until the clone job has finished. */
   clonePath: string | null;
 }
@@ -66,6 +68,8 @@ export interface ScanResult {
    * transaction, so a decision made during the model call is respected.
    */
   selectNew: (decided: ConventionIdentity[]) => VerifiedConvention[];
+  /** The clone's HEAD the files were read from; null when it couldn't be read. */
+  commitSha: string | null;
   /** Source files sent to the model, without config files. */
   sampleCount: number;
   scannedAt: Date;

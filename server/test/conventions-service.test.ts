@@ -43,6 +43,9 @@ function setup(options: {
   const getLlm = vi.fn(async (_provider: string) => {
     return llm;
   });
+  const readHeadCommit = vi.fn(async (_repo: { owner: string; name: string }) => {
+    return 'A1B2C3D4E5F6';
+  });
   const getConventionSamples = vi.fn(async () => {
     return options.samples ?? ['web/src/api.ts', 'web/src/store.ts', 'web/src/deleted.ts'];
   });
@@ -50,7 +53,7 @@ function setup(options: {
     store: {
       findRepo: async (_workspaceId, repoId) => {
         return repoId === 'repo-1'
-          ? { id: repoId, clonePath: options.clonePath === undefined ? '/clone' : options.clonePath }
+          ? { id: repoId, owner: 'acme', name: 'web', clonePath: options.clonePath === undefined ? '/clone' : options.clonePath }
           : undefined;
       },
       getOverview: async () => {
@@ -67,6 +70,7 @@ function setup(options: {
       },
     },
     samplePaths: { getConventionSamples },
+    readHeadCommit,
     readCloneFile: async (_clonePath, path) => {
       return files[path] ?? null;
     },
@@ -82,7 +86,7 @@ function setup(options: {
     return service.extractConventions('workspace-1', repoId, logger);
   };
 
-  return { service, extract, llm, savedScans, getLlm, getConventionSamples };
+  return { service, extract, llm, savedScans, getLlm, getConventionSamples, readHeadCommit };
 }
 
 function getRequests(llm: MockLLMProvider): StructuredRequest<unknown>[] {
@@ -159,6 +163,55 @@ describe('ConventionsService.extractConventions', () => {
     ]);
   });
 
+  it('saves the commit the files were read from, and scans without it when HEAD can’t be used', async () => {
+    const withCommit = setup();
+    await withCommit.extract();
+    expect(withCommit.savedScans[0]?.commitSha).toBe('a1b2c3d4e5f6');
+    expect(withCommit.readHeadCommit).toHaveBeenCalledWith(expect.objectContaining({ owner: 'acme', name: 'web' }));
+
+    logger.warn.mockClear();
+    const moved = setup({
+      deps: {
+        readHeadCommit: vi.fn().mockResolvedValueOnce('aaaa1111').mockResolvedValueOnce('bbbb2222'),
+      },
+    });
+    await moved.extract();
+    expect(moved.savedScans[0]?.commitSha).toBeNull();
+    expect(moved.savedScans[0]?.conventions).toHaveLength(1);
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.objectContaining({ before: 'aaaa1111', after: 'bbbb2222' }),
+      expect.stringContaining('HEAD moved'),
+    );
+
+    logger.warn.mockClear();
+    const secondReadFails = setup({
+      deps: {
+        readHeadCommit: vi.fn().mockResolvedValueOnce('aaaa1111').mockRejectedValueOnce(new Error('index.lock exists')),
+      },
+    });
+    await secondReadFails.extract();
+    expect(secondReadFails.savedScans[0]?.commitSha).toBeNull();
+    expect(logger.warn).toHaveBeenCalledWith(expect.anything(), expect.stringContaining('could not read HEAD'));
+    expect(logger.warn).not.toHaveBeenCalledWith(expect.anything(), expect.stringContaining('HEAD moved'));
+
+    const readUnreadableHead = vi.fn().mockRejectedValue(new Error('not a git repository'));
+    const unreadable = setup({ deps: { readHeadCommit: readUnreadableHead } });
+    await unreadable.extract();
+    expect(unreadable.savedScans[0]).toMatchObject({ commitSha: null });
+    expect(readUnreadableHead).toHaveBeenCalledTimes(1);
+    expect(unreadable.savedScans[0]?.conventions).toHaveLength(1);
+
+    const notACommit = setup({
+      deps: {
+        readHeadCommit: async () => {
+          return 'main"><script>';
+        },
+      },
+    });
+    await notACommit.extract();
+    expect(notACommit.savedScans[0]?.commitSha).toBeNull();
+  });
+
   it('records a scan that found nothing', async () => {
     const { extract, savedScans } = setup({ llm: buildLlm([]) });
     await extract();
@@ -173,6 +226,7 @@ describe('ConventionsService.extractConventions', () => {
       rule: 'Reworded by the user',
       evidence_start_line: 2,
       evidence_end_line: 2,
+      evidence_commit_sha: null,
       status: 'rejected',
     };
     const pending: ConventionCandidate = { ...decided, id: 'c2', rule: 'Still pending', evidence_path: 'x.ts', status: 'pending' };

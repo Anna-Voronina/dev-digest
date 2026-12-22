@@ -9,7 +9,7 @@ Component → hook in `src/lib/hooks/` → `api` in `src/lib/api.ts` → Fastify
 Requests with a new query key use `src/domains/<domain>/` instead of `src/lib/hooks/`: component → `queries.ts` or `mutations.ts` → `service.ts` → `api`. See the `frontend-architecture` skill.
 
 - `apiFetch` is the only place that calls `fetch`. It turns network and HTTP failures into an `ApiError` with a `status`; 0 means the API can't be reached.
-- TanStack Query caches the results. Defaults in `src/lib/providers.tsx`: data counts as fresh for 30 seconds, one retry, no reload when the window gets focus.
+- TanStack Query caches the results. Defaults in `src/lib/providers.tsx` (`createQueryClient`): data counts as fresh for 30 seconds, one retry, no reload when the window gets focus.
 
 ## Main query keys
 
@@ -52,7 +52,7 @@ None of the review actions refresh `pulls`. After a review, the PR list can show
 
 ## Errors
 
-- A failed action always shows a toast.
+- A failed action shows a toast, unless its page shows the error itself: such a mutation sets `meta.showsOwnError` (`src/lib/mutation-errors.ts`). Today only the conventions scan does.
 - A failed load shows a toast only if the API can't be reached or returns a 5xx error. Other errors, such as 404, are left to the component.
 - Errors inside a review run arrive through the live log and also show a toast.
 
@@ -65,3 +65,4 @@ None of the review actions refresh `pulls`. After a review, the PR list can show
 | PR details | `?trace` | id of the run whose trace is open |
 | Agent editor | `?tab` | editor tab; `config` by default, or `skills` |
 | Skill editor | `?tab` | `config` (default) or `preview` |
+| Conventions | `?tab` | `pending` (default), `accepted` or `rejected` |

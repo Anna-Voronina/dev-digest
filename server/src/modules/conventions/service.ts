@@ -24,7 +24,9 @@ import {
 import {
   buildExtractionMessages,
   listConfigFolders,
+  pickStableCommit,
   removeDuplicates,
+  toSafeCommitSha,
   truncateAtLineEnd,
   verifyCandidate,
 } from './helpers.js';
@@ -32,6 +34,7 @@ import type {
   CloneFileReader,
   ConventionStore,
   FeatureModelReader,
+  HeadCommitReader,
   SamplePathReader,
   ScanLogger,
 } from './ports.js';
@@ -47,6 +50,7 @@ export interface ConventionsServiceDeps {
   store: ConventionStore;
   samplePaths: SamplePathReader;
   readCloneFile: CloneFileReader;
+  readHeadCommit: HeadCommitReader;
   featureModels: FeatureModelReader;
   /** A function, because the provider depends on a key that can change at runtime. */
   getLlm: (provider: FeatureModelChoice['provider']) => Promise<LLMProvider>;
@@ -125,8 +129,22 @@ export class ConventionsService {
       throw new BadRequestError('This repo is not cloned yet. Wait for the clone to finish, then try again.');
     }
 
+    // HEAD is read before and after the files: a re-analyze in between moves it, and the
+    // lines would then belong to another commit than the one saved for the GitHub link.
+    const commitBefore = await this.readCommitSha(repo, logger);
     const sourceFiles = await this.readSourceFiles(repo.id, clonePath);
     const configFiles = await this.readConfigFiles(clonePath, sourceFiles);
+    // Without a first commit there is nothing to confirm, so git isn't asked again.
+    const commitAfter = commitBefore === null ? null : await this.readCommitSha(repo, logger);
+    const commitSha = pickStableCommit(commitBefore, commitAfter);
+
+    if (commitBefore !== null && commitAfter !== null && commitBefore !== commitAfter) {
+      logger.warn(
+        { repoId: repo.id, before: commitBefore, after: commitAfter },
+        'conventions scan: HEAD moved while reading files; no GitHub links',
+      );
+    }
+
     const decidedRules = await this.listDecidedRules(workspaceId, repo.id);
 
     const extracted = await this.askModel(
@@ -140,6 +158,7 @@ export class ConventionsService {
       selectNew: (decided) => {
         return removeDuplicates(verified, decided);
       },
+      commitSha,
       sampleCount: sourceFiles.length,
       scannedAt: new Date(),
     });
@@ -154,6 +173,23 @@ export class ConventionsService {
       },
       'conventions scan saved',
     );
+  }
+
+  /** The commit the files are read from, for GitHub links. A scan works without it. */
+  private async readCommitSha(repo: ConventionRepo, logger: ScanLogger): Promise<string | null> {
+    try {
+      const commitSha = toSafeCommitSha(await this.deps.readHeadCommit(repo));
+
+      if (!commitSha) {
+        logger.warn({ repoId: repo.id }, 'conventions scan: HEAD is not a commit id; no GitHub links');
+      }
+
+      return commitSha;
+    } catch (error) {
+      logger.warn({ repoId: repo.id, err: error }, 'conventions scan: could not read HEAD; no GitHub links');
+
+      return null;
+    }
   }
 
   private async readSourceFiles(repoId: string, clonePath: string): Promise<RepoFile[]> {

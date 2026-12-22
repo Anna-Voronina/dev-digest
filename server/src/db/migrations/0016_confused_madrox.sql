@@ -1,0 +1,1 @@
+ALTER TABLE "conventions" ADD CONSTRAINT "conventions_commit_sha_check" CHECK ("conventions"."evidence_commit_sha" ~ '^[0-9a-f]{7,40}$');

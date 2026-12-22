@@ -1,5 +1,5 @@
 /* EvidenceBlock — where a convention was found (file:lines) and the code
-   itself, with a copy button. Long lines scroll sideways; a snippet over 10
+   itself, with a GitHub link to those lines at the scanned commit and a copy button. Long lines scroll sideways; a snippet over 10
    lines is cut, with a button to show all of it. Copy always copies all. */
 "use client";
 
@@ -8,14 +8,17 @@ import { useTranslations } from "next-intl";
 import { Icon } from "@devdigest/ui";
 import type { ConventionCandidate } from "@devdigest/shared";
 import { formatEvidenceLocation, getSnippetPreview } from "@/domains/conventions/utils";
+import { githubBlobUrl } from "@/lib/github-urls";
 
 const COPIED_FEEDBACK_MS = 1200;
 
 interface IEvidenceBlockProps {
   convention: ConventionCandidate;
+  /** `owner/repo`; without it, or without the scanned commit, no GitHub link is shown. */
+  repoFullName?: string;
 }
 
-export function EvidenceBlock({ convention }: IEvidenceBlockProps) {
+export function EvidenceBlock({ convention, repoFullName }: IEvidenceBlockProps) {
   const t = useTranslations("conventions");
   const codeId = useId();
   const [isCopied, setIsCopied] = useState(false);
@@ -26,6 +29,17 @@ export function EvidenceBlock({ convention }: IEvidenceBlockProps) {
   const { previewText, totalLines, isTruncated } = getSnippetPreview(convention.evidence_snippet);
   const isShowingAll = !isTruncated || isExpanded;
   const copyLabel = isCopied ? t("card.copied") : t("card.copy");
+  // Pinned to the commit that was scanned, so the lines still match after new commits.
+  const githubUrl =
+    repoFullName && convention.evidence_commit_sha
+      ? githubBlobUrl(
+          repoFullName,
+          convention.evidence_commit_sha,
+          convention.evidence_path,
+          convention.evidence_start_line,
+          convention.evidence_end_line,
+        )
+      : null;
 
   const handleCopy = async () => {
     try {
@@ -58,6 +72,18 @@ export function EvidenceBlock({ convention }: IEvidenceBlockProps) {
     <div className="mt-2.5 overflow-hidden rounded-[7px] border border-border">
       <div className="flex items-center justify-between gap-2 border-b border-border bg-bg-surface px-2.5 py-[5px]">
         <span className="mono min-w-0 break-all text-[13px] text-text-secondary">{location}</span>
+        {githubUrl && (
+          <a
+            href={githubUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            title={t("card.openOnGitHub", { location })}
+            aria-label={t("card.openOnGitHub", { location })}
+            className="ml-auto grid size-6 shrink-0 place-items-center rounded-md text-text-muted hover:bg-bg-hover hover:text-text-primary"
+          >
+            <Icon.ExternalLink size={12} />
+          </a>
+        )}
         <button
           type="button"
           title={copyLabel}

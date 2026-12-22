@@ -2,6 +2,7 @@ import { CONVENTION_RULE_MAX, type ChatMessage } from '@devdigest/shared';
 import { wrapUntrusted } from '@devdigest/reviewer-core';
 import {
   CATEGORY_MAX_CHARS,
+  COMMIT_SHA_PATTERN,
   CONFIG_FOLDER_DEPTH,
   EVIDENCE_MAX_LINES,
   EVIDENCE_MIN_WORD_CHARS,
@@ -47,6 +48,21 @@ export function listConfigFolders(samplePaths: string[]): string[] {
   }
 
   return [...folders];
+}
+
+/** A commit id that is safe to store and put in a link, or null. */
+export function toSafeCommitSha(value: string): string | null {
+  const commitSha = value.trim();
+
+  return COMMIT_SHA_PATTERN.test(commitSha) ? commitSha.toLowerCase() : null;
+}
+
+/**
+ * The commit the files were read from: the one seen before and after reading them,
+ * or null when either read failed or HEAD moved in between (e.g. a re-analyze).
+ */
+export function pickStableCommit(before: string | null, after: string | null): string | null {
+  return before !== null && before === after ? before : null;
 }
 
 /** Cut text to at most `maxChars`, at a line end where possible. */

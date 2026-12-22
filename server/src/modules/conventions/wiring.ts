@@ -7,6 +7,9 @@ export function createConventionsService(container: Container): ConventionsServi
     store: new ConventionsRepository(container.db),
     samplePaths: container.repoIntel,
     readCloneFile: container.readCloneFile,
+    readHeadCommit: (repo) => {
+      return container.git.currentHead(repo);
+    },
     featureModels: container.featureModels,
     getLlm: (provider) => {
       return container.llm(provider);

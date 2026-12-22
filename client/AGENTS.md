@@ -20,7 +20,7 @@ Today's layout. New files follow the `frontend-architecture` skill (`.claude/ski
 
 - `src/app/**/page.tsx`: routes, kept thin.
 - `src/app/**/_components/<Name>/`: feature components, colocated.
-- `src/lib/api.ts` (`apiFetch`, `ApiError`) + `src/lib/hooks/*`: the only data layer.
+- `src/lib/api.ts` (`apiFetch`, `ApiError`) + `src/lib/hooks/*`: the only data layer. `src/lib/hooks/` also holds generic hooks with no product knowledge, such as `useFocusAfterRemoval`; they aren't in its `index.ts`.
 - `src/components/`: cross-page chrome (app-shell, diff-viewer, page-shell).
 - `src/vendor/ui` (`@devdigest/ui`): design system. `src/vendor/shared` (`@devdigest/shared`): contracts.
 - `messages/en/*.json`: UI strings, one file per feature namespace.

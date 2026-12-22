@@ -12,6 +12,7 @@ const CONVENTION: ConventionCandidate = {
   evidence_snippet: "const user = await db.users.find(id);\nreturn user;",
   evidence_start_line: 23,
   evidence_end_line: 24,
+  evidence_commit_sha: "a1b2c3d4e5f6",
   confidence: 0.354,
   status: "pending",
 };
@@ -54,8 +55,8 @@ function getRuleField() {
 }
 
 describe("ConventionCard", () => {
-  it("shows the rule, category, evidence with lines, and confidence", () => {
-    renderWithProviders(<ConventionCard repoId="r1" convention={CONVENTION} />);
+  it("shows the rule, category, evidence with lines, a GitHub link to them, and confidence", () => {
+    renderWithProviders(<ConventionCard repoId="r1" convention={CONVENTION} repoFullName="acme/payments-api" />);
 
     expect(screen.getByRole("article", { name: "Always use async/await" })).toBeInTheDocument();
     expect(screen.getByText("async")).toBeInTheDocument();
@@ -65,6 +66,25 @@ describe("ConventionCard", () => {
     );
     expect(screen.getByText("35% confidence")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Show all/ })).not.toBeInTheDocument();
+
+    const githubLink = screen.getByRole("link", { name: "Open src/api/users.ts:23-24 on GitHub" });
+    expect(githubLink).toHaveAttribute(
+      "href",
+      "https://github.com/acme/payments-api/blob/a1b2c3d4e5f6/src/api/users.ts#L23-L24",
+    );
+    expect(githubLink).toHaveAttribute("target", "_blank");
+    expect(githubLink).toHaveAttribute("rel", "noopener noreferrer");
+  });
+
+  it("shows no GitHub link without the scanned commit or the repo name", () => {
+    renderWithProviders(
+      <ConventionCard repoId="r1" convention={{ ...CONVENTION, evidence_commit_sha: null }} repoFullName="acme/payments-api" />,
+    );
+    expect(screen.queryByRole("link", { name: /on GitHub/ })).not.toBeInTheDocument();
+    cleanup();
+
+    renderWithProviders(<ConventionCard repoId="r1" convention={CONVENTION} />);
+    expect(screen.queryByRole("link", { name: /on GitHub/ })).not.toBeInTheDocument();
   });
 
   it.each([

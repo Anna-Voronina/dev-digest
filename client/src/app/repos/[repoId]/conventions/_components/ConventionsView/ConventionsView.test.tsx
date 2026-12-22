@@ -6,8 +6,12 @@ import type { ConventionCandidate, ConventionsOverview } from "@devdigest/shared
 import { ConventionsView } from "./ConventionsView";
 
 const push = vi.fn();
+const replace = vi.fn();
+let searchString = "";
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push, replace: vi.fn() }),
+  useRouter: () => ({ push, replace }),
+  usePathname: () => "/repos/r1/conventions",
+  useSearchParams: () => new URLSearchParams(searchString),
 }));
 
 // The app shell needs the whole app's providers; the page content is what's tested.
@@ -34,6 +38,7 @@ function buildConvention(id: string, overrides: Partial<ConventionCandidate> = {
     evidence_snippet: `call(${id});`,
     evidence_start_line: 1,
     evidence_end_line: 1,
+    evidence_commit_sha: null,
     confidence: 0.5,
     status: "pending",
     ...overrides,
@@ -52,6 +57,8 @@ afterEach(() => {
   cleanup();
   fetchMock.mockReset();
   push.mockClear();
+  replace.mockClear();
+  searchString = "";
   repoState.isNotFound = false;
   vi.unstubAllGlobals();
 });
@@ -143,7 +150,7 @@ describe("ConventionsView", () => {
 
     const scanningButton = await screen.findByRole("button", { name: "Scanning…" });
     expect(scanningButton).toBeDisabled();
-    expect(screen.getByRole("status")).toHaveTextContent("This can take a minute or two.");
+    expect(screen.getByText(/This can take a minute or two\./)).toHaveAttribute("role", "status");
 
     fireEvent.click(scanningButton);
 
@@ -156,7 +163,8 @@ describe("ConventionsView", () => {
     expect(screen.getByText("0 of 2 accepted")).toBeInTheDocument();
   });
 
-  it("keeps the old cards, locked, during a re-scan and after it fails", async () => {
+  it("keeps the old cards, locked, during a re-scan, then shows why it failed with Retry", async () => {
+    searchString = "tab=accepted";
     const api = stubApi(buildOverview([buildConvention("a", { status: "accepted" })]));
     renderWithProviders(<ConventionsView repoId="r1" />);
 
@@ -178,6 +186,15 @@ describe("ConventionsView", () => {
         return init?.method === "PUT";
       }),
     ).toBe(false);
+
+    const errorPanel = screen.getByRole("alert");
+    expect(errorPanel).toHaveTextContent("Scan failed");
+    expect(errorPanel).toHaveTextContent("Model failed");
+
+    fireEvent.click(within(errorPanel).getByRole("button", { name: "Retry" }));
+    expect(await screen.findByRole("button", { name: "Scanning…" })).toBeDisabled();
+    expect(screen.queryByText("Scan failed")).not.toBeInTheDocument();
+    expect(countScanRequests()).toBe(2);
   });
 
   it("still shows a running scan, and its result, after leaving the page and coming back", async () => {
@@ -246,6 +263,7 @@ describe("ConventionsView", () => {
 
     expect(await screen.findByRole("article", { name: "Rule new" })).toBeInTheDocument();
     expect(screen.queryByRole("article", { name: "Rule old" })).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Moved/)).not.toBeInTheDocument();
   });
 
   it("keeps a decision when a list request from before it answers late", async () => {
@@ -277,6 +295,119 @@ describe("ConventionsView", () => {
     await flushScheduledUpdates();
 
     expect(screen.getByText("1 of 1 accepted")).toBeInTheDocument();
+  });
+
+  it("splits the cards into status tabs, and a decision moves a card out with the focus on the next one", async () => {
+    stubApi(
+      buildOverview([
+        buildConvention("a"),
+        buildConvention("b"),
+        buildConvention("c", { status: "accepted" }),
+        buildConvention("d", { status: "rejected" }),
+      ]),
+    );
+    renderWithProviders(<ConventionsView repoId="r1" />);
+
+    expect(await screen.findByRole("article", { name: "Rule a" })).toBeInTheDocument();
+    expect(screen.getByRole("article", { name: "Rule b" })).toBeInTheDocument();
+    expect(screen.queryByRole("article", { name: "Rule c" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("article", { name: "Rule d" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Pending 2" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Accepted 1" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Rejected 1" })).toBeInTheDocument();
+
+    expect(screen.getByRole("list", { name: "Pending conventions" })).toBeInTheDocument();
+
+    // A click focuses the button in a browser; fireEvent doesn't, so focus it first.
+    const acceptA = within(screen.getByRole("article", { name: "Rule a" })).getByRole("button", { name: "Accept" });
+    acceptA.focus();
+    fireEvent.click(acceptA);
+
+    expect(await screen.findByRole("button", { name: "Accepted 2" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Pending 1" })).toBeInTheDocument();
+    expect(screen.queryByRole("article", { name: "Rule a" })).not.toBeInTheDocument();
+    expect(screen.getByText("Moved “Rule a” to Accepted")).toBeInTheDocument();
+    const acceptB = within(screen.getByRole("article", { name: "Rule b" })).getByRole("button", { name: "Accept" });
+    expect(acceptB).toHaveFocus();
+
+    // A second move to the same tab is announced too.
+    fireEvent.click(acceptB);
+    expect(await screen.findByText("Moved “Rule b” to Accepted")).toBeInTheDocument();
+    expect(screen.getByText("All decided. Create the skill from the Accepted tab.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Pending 0" })).toHaveFocus();
+
+    fireEvent.click(screen.getByRole("button", { name: "Rejected 1" }));
+    expect(replace).toHaveBeenCalledWith("/repos/r1/conventions?tab=rejected");
+  });
+
+  it("doesn't take the focus back when the user has moved on before the decision is saved", async () => {
+    let answerDecision: (response: Response) => void = () => {};
+    stubApi(buildOverview([buildConvention("a"), buildConvention("b")]));
+    renderWithProviders(<ConventionsView repoId="r1" />);
+
+    const acceptA = within(await screen.findByRole("article", { name: "Rule a" })).getByRole("button", { name: "Accept" });
+    fetchMock.mockReturnValueOnce(
+      new Promise<Response>((resolve) => {
+        answerDecision = resolve;
+      }),
+    );
+    acceptA.focus();
+    fireEvent.click(acceptA);
+    await waitFor(() => {
+      expect(acceptA).toHaveAttribute("aria-disabled", "true");
+    });
+
+    const editB = within(screen.getByRole("article", { name: "Rule b" })).getByRole("button", { name: "Edit rule" });
+    editB.focus();
+    await act(async () => {
+      answerDecision(respondJson({ ...buildConvention("a"), status: "accepted" }));
+    });
+
+    expect(await screen.findByText("Moved “Rule a” to Accepted")).toBeInTheDocument();
+    expect(editB).toHaveFocus();
+  });
+
+  it("opens Pending for an unknown tab in the URL", async () => {
+    searchString = "tab=bogus";
+    stubApi(buildOverview([buildConvention("a"), buildConvention("b", { status: "accepted" })]));
+    renderWithProviders(<ConventionsView repoId="r1" />);
+
+    expect(await screen.findByRole("article", { name: "Rule a" })).toBeInTheDocument();
+    expect(screen.getByRole("list", { name: "Pending conventions" })).toBeInTheDocument();
+    expect(screen.queryByRole("article", { name: "Rule b" })).not.toBeInTheDocument();
+  });
+
+  it("opens the tab from the URL, says when it's empty, and focuses the tabs when the last card leaves", async () => {
+    searchString = "tab=rejected";
+    stubApi(buildOverview([buildConvention("a", { status: "rejected" }), buildConvention("b")]));
+    renderWithProviders(<ConventionsView repoId="r1" />);
+
+    const card = await screen.findByRole("article", { name: "Rule a" });
+    expect(screen.queryByRole("article", { name: "Rule b" })).not.toBeInTheDocument();
+
+    const rejectA = within(card).getByRole("button", { name: "Reject" });
+    rejectA.focus();
+    fireEvent.click(rejectA);
+
+    expect(await screen.findByText("Nothing rejected.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Pending 2" })).toBeInTheDocument();
+    expect(screen.getByText("Moved “Rule a” to Pending")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Pending 2" })).toHaveFocus();
+  });
+
+  it("switches to the Pending tab after a re-scan", async () => {
+    searchString = "tab=accepted";
+    const api = stubApi(buildOverview([buildConvention("a", { status: "accepted" })]));
+    renderWithProviders(<ConventionsView repoId="r1" />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Re-scan" }));
+    await screen.findByRole("button", { name: "Scanning…" });
+    expect(replace).not.toHaveBeenCalled();
+    await api.finishScan(respondJson(buildOverview([buildConvention("a", { status: "accepted" }), buildConvention("b")])));
+
+    await waitFor(() => {
+      expect(replace).toHaveBeenCalledWith("/repos/r1/conventions?tab=pending");
+    });
   });
 
   it("shows a load error with a retry", async () => {

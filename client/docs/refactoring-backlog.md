@@ -109,6 +109,7 @@ Then the rest:
   - app shell parts and `nav.ts` → `components/layout/`
   - severity and category tokens and badges → `app/_components/` or `domains/shared/`
 - [ ] The kit's README describes a `/showcase` route that doesn't exist: add the route or correct the README.
+- [ ] Give the kit's `Tabs` tab roles (`role="tablist"`, `role="tab"` with `aria-selected`) and arrow-key movement: screen readers now hear plain buttons on the agent and skill editors, the PR detail header, the run trace drawer and the Conventions tabs.
 
 ## 7. Contracts, text and names
 
@@ -117,6 +118,7 @@ Then the rest:
   - delete the copied `feature-models.ts`
 - [ ] Replace the kit's own `Severity` and `Category` with the contract types. The kit adds `INFO`, so decide what happens to it.
 - [ ] Move hard-coded text to the message files (at least nine files, plus the sidebar labels in `nav.ts`).
+- [ ] Move the skill form's texts (`form.*` and `editor.*` in `messages/en/skills.json`) to `common.json`: the Skills pages and the Conventions "Create skill" modal both use them, through `app/_components/SkillFormFields` and `SkillBodyEditor`.
 - [ ] Apply the skill's naming rules, then enforce them with the typescript-eslint `naming-convention` rule.
 - [ ] Use `@/` instead of `../../../` (38 imports), named exports, no `export *`, and stable keys in lists that can change.
 

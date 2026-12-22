@@ -4,6 +4,8 @@ import {
   findEvidence,
   listConfigFolders,
   removeDuplicates,
+  pickStableCommit,
+  toSafeCommitSha,
   truncateAtLineEnd,
   verifyCandidate,
 } from '../src/modules/conventions/helpers.js';
@@ -145,6 +147,27 @@ describe('listConfigFolders', () => {
       'server',
       'client/src',
     ]);
+  });
+});
+
+describe('pickStableCommit', () => {
+  it('keeps the commit only when both reads agree', () => {
+    expect(pickStableCommit('abc1234', 'abc1234')).toBe('abc1234');
+    expect(pickStableCommit('abc1234', 'def5678')).toBeNull();
+    expect(pickStableCommit('abc1234', null)).toBeNull();
+    expect(pickStableCommit(null, 'abc1234')).toBeNull();
+    expect(pickStableCommit(null, null)).toBeNull();
+  });
+});
+
+describe('toSafeCommitSha', () => {
+  it('keeps short and full hex commit ids, lowercased, and refuses anything else', () => {
+    expect(toSafeCommitSha(' A1B2C3D \n')).toBe('a1b2c3d');
+    expect(toSafeCommitSha('a'.repeat(40))).toBe('a'.repeat(40));
+    expect(toSafeCommitSha('a1b2c3')).toBeNull();
+    expect(toSafeCommitSha('a'.repeat(41))).toBeNull();
+    expect(toSafeCommitSha('main')).toBeNull();
+    expect(toSafeCommitSha('a1b2c3d/../x')).toBeNull();
   });
 });
 

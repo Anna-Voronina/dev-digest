@@ -22,6 +22,9 @@
     "noResults": {
       "title": "No conventions found",
       "body": "The last scan found no convention with real code evidence in {count, plural, one {# sample file} other {# sample files}}. Try a re-scan, or another model in Settings → Feature Models."
+    },
+    "scanError": {
+      "title": "Scan failed"
     }
   },
   "card": {
@@ -46,7 +49,8 @@
     "someLines": "Showing {shown} of {total} lines",
     "allLines": "All {total} lines",
     "showAllLines": "Show all {total} lines",
-    "showLess": "Show less"
+    "showLess": "Show less",
+    "openOnGitHub": "Open {location} on GitHub"
   },
   "skill": {
     "title": "Create skill from conventions",
@@ -57,5 +61,17 @@
     "create": "Create skill",
     "creating": "Creating…",
     "created": "Skill \"{name}\" created."
+  },
+  "tabs": {
+    "pending": "Pending",
+    "accepted": "Accepted",
+    "rejected": "Rejected",
+    "moved": "Moved “{rule}” to {tab}",
+    "empty": {
+      "pending": "All decided. Create the skill from the Accepted tab.",
+      "accepted": "Nothing accepted yet.",
+      "rejected": "Nothing rejected."
+    },
+    "listLabel": "{tab} conventions"
   }
 }

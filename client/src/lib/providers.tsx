@@ -12,37 +12,44 @@ import { ThemeProvider } from "./theme";
 import { RepoProvider } from "./repo-context";
 import { ToastProvider, notify } from "./toast";
 import { ApiError } from "./api";
+import { shouldToastMutationError } from "./mutation-errors";
 
 function errorMessage(e: unknown): string {
   if (e instanceof Error) return e.message;
   return "Something went wrong";
 }
 
+/** The app's query client. Exported so its global error rules can be tested. */
+export function createQueryClient(): QueryClient {
+  return new QueryClient({
+    defaultOptions: {
+      queries: {
+        retry: 1,
+        staleTime: 30_000,
+        refetchOnWindowFocus: false,
+      },
+    },
+    // Global error surfacing (errors anywhere → toast). Mutations toast
+    // (they are user actions), unless their page shows the error itself. Queries only toast on network/5xx —
+    // expected 4xx like a 404 "no tour yet" stay silent for inline empty states.
+    queryCache: new QueryCache({
+      onError: (err) => {
+        const status = err instanceof ApiError ? err.status : 500;
+        if (status === 0 || status >= 500) notify.error(errorMessage(err));
+      },
+    }),
+    mutationCache: new MutationCache({
+      onError: (err, _variables, _context, mutation) => {
+        if (shouldToastMutationError(mutation.meta)) {
+          notify.error(errorMessage(err));
+        }
+      },
+    }),
+  });
+}
+
 export function Providers({ children }: { children: React.ReactNode }) {
-  const [qc] = React.useState(
-    () =>
-      new QueryClient({
-        defaultOptions: {
-          queries: {
-            retry: 1,
-            staleTime: 30_000,
-            refetchOnWindowFocus: false,
-          },
-        },
-        // Global error surfacing (errors anywhere → toast). Mutations always
-        // toast (they are user actions). Queries only toast on network/5xx —
-        // expected 4xx like a 404 "no tour yet" stay silent for inline empty states.
-        queryCache: new QueryCache({
-          onError: (err) => {
-            const status = err instanceof ApiError ? err.status : 500;
-            if (status === 0 || status >= 500) notify.error(errorMessage(err));
-          },
-        }),
-        mutationCache: new MutationCache({
-          onError: (err) => notify.error(errorMessage(err)),
-        }),
-      })
-  );
+  const [qc] = React.useState(createQueryClient);
   return (
     <QueryClientProvider client={qc}>
       <ThemeProvider>

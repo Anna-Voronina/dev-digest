@@ -1,3 +1,5 @@
+import type { ConventionStatus } from "@devdigest/shared";
+
 /*
  * Limits restated from the contract (`CONVENTION_RULE_MAX` and `evidence_files`
  * in `@devdigest/shared`): runtime values from that package don't resolve in the
@@ -25,3 +27,23 @@ export const EVIDENCE_PREVIEW_LINES = 10;
 
 /** Section for conventions the model gave no category. */
 export const FALLBACK_CATEGORY = "general";
+
+/**
+ * Message keys (`conventions` namespace) of the status tabs, in tab order. A
+ * `Record` over the contract's statuses, so a new status breaks the build here.
+ */
+export const CONVENTION_TAB_LABEL_KEYS: Record<ConventionStatus, string> = {
+  pending: "tabs.pending",
+  accepted: "tabs.accepted",
+  rejected: "tabs.rejected",
+};
+
+/** The status tabs, in order; the first is the default. */
+export const CONVENTION_TABS = Object.keys(CONVENTION_TAB_LABEL_KEYS) as ConventionStatus[];
+
+/** Message keys (`conventions` namespace) shown when a tab has no conventions. */
+export const CONVENTION_EMPTY_TAB_KEYS: Record<ConventionStatus, string> = {
+  pending: "tabs.empty.pending",
+  accepted: "tabs.empty.accepted",
+  rejected: "tabs.empty.rejected",
+};
