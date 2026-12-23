@@ -88,6 +88,7 @@ export default function AgentEditorPage() {
                 skillCount={a.skill_count}
                 onClick={() => router.push(`/agents/${a.id}?tab=${tab}`)}
                 onToggle={(enabled) => update.mutate({ id: a.id, patch: { enabled } })}
+                onDeleted={a.id === id ? () => router.push("/agents") : undefined}
               />
             ))}
           </div>
