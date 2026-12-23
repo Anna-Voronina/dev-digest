@@ -13,6 +13,7 @@ import { loadConfig } from '../src/platform/config.js';
 import { seed } from '../src/db/seed.js';
 import * as t from '../src/db/schema.js';
 import { MockEmbedder, MockGitClient, MockGitHubClient, MockLLMProvider } from '../src/adapters/mocks.js';
+import { INJECTION_SCHEMA_NAME } from '../src/modules/skills/constants.js';
 
 const hasDocker = await dockerAvailable();
 const describeIfDocker = hasDocker ? describe : describe.skip;
@@ -91,6 +92,12 @@ describeIfDocker('conventions (Testcontainers pg)', () => {
         return modelAnswer;
       },
     });
+    // Creating a skill runs the injection check, which uses OpenRouter by default. Its own mock
+    // keeps the check off the network and leaves `llm.calls` to the scan and the review.
+    const injectionLlm = new MockLLMProvider('openrouter', {
+      structuredBySchema: { [INJECTION_SCHEMA_NAME]: { verdict: 'clean', findings: [] } },
+    });
+
     app = await buildApp({
       config: loadConfig({ ...process.env, NODE_ENV: 'test', REPO_INTEL_ENABLED: 'true' } as NodeJS.ProcessEnv),
       db: pg.handle.db,
@@ -98,7 +105,7 @@ describeIfDocker('conventions (Testcontainers pg)', () => {
         embedder: new MockEmbedder(),
         git: new MockGitClient({ diff: DIFF }),
         github: new MockGitHubClient(),
-        llm: { openai: llm },
+        llm: { openai: llm, openrouter: injectionLlm },
       },
     });
   });
