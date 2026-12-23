@@ -1,7 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { startPg, dockerAvailable, type PgFixture } from './helpers/pg.js';
-import { buildApp } from '../src/app.js';
-import { loadConfig } from '../src/platform/config.js';
+import { buildTestApp } from './helpers/app.js';
 import { seed } from '../src/db/seed.js';
 import * as t from '../src/db/schema.js';
 import type { SecretsProvider } from '@devdigest/shared';
@@ -12,7 +11,6 @@ import {
 
 const hasDocker = await dockerAvailable();
 const d = hasDocker ? describe : describe.skip;
-const config = () => loadConfig({ ...process.env, NODE_ENV: 'test' } as NodeJS.ProcessEnv);
 
 d('Settings: feature models + secrets status (Testcontainers pg)', () => {
   let pg: PgFixture;
@@ -29,7 +27,7 @@ d('Settings: feature models + secrets status (Testcontainers pg)', () => {
   });
 
   it('resolveFeatureModel: registry default until overridden, then the workspace choice', async () => {
-    const app = await buildApp({ config: config(), db: pg.handle.db, overrides: {} });
+    const app = await buildTestApp({ db: pg.handle.db });
 
     // No override yet → registry default; getFeatureModelOverride is undefined.
     expect(await getFeatureModelOverride(app.container, workspaceId, 'onboarding')).toBeUndefined();
@@ -63,7 +61,7 @@ d('Settings: feature models + secrets status (Testcontainers pg)', () => {
     const secrets: SecretsProvider = {
       get: async (k) => (k === 'OPENROUTER_API_KEY' ? 'sk-or-secret-value' : undefined),
     };
-    const app = await buildApp({ config: config(), db: pg.handle.db, overrides: { secrets } });
+    const app = await buildTestApp({ db: pg.handle.db, overrides: { secrets } });
 
     const res = await app.inject({ method: 'GET', url: '/settings/secrets-status' });
     expect(res.statusCode).toBe(200);

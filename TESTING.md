@@ -87,6 +87,7 @@ cd e2e && npm install && npm test
   `test:integration` scripts.
 - **Hermetic by default.** Reach for `src/adapters/mocks.ts` (MockLLMProvider,
   MockGitClient) rather than real network/keys.
+- **Build the server app with `buildTestApp()`** (`server/test/helpers/app.ts`), never `buildApp()` directly. It starts with an empty key store instead of `~/.devdigest/secrets.json` and mocks every model provider, so a forgotten mock can't make a real, paid call. Pass only the adapters the test checks.
 - **E2E specs are deterministic batch JSON** (`e2e/specs/*.flow.json`) using
   only `--url` / `--text` / `find` locators — never the AI `chat` command.
 - **CI is path-filtered per package.** Cross-package source aliases are encoded

@@ -7,8 +7,7 @@
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { startPg, dockerAvailable, type PgFixture } from './helpers/pg.js';
-import { buildApp } from '../src/app.js';
-import { loadConfig } from '../src/platform/config.js';
+import { buildTestApp } from './helpers/app.js';
 import { seed } from '../src/db/seed.js';
 import { MockGitHubClient } from '../src/adapters/mocks.js';
 import * as t from '../src/db/schema.js';
@@ -16,8 +15,6 @@ import type { PrReviewComment } from '@devdigest/shared';
 
 const hasDocker = await dockerAvailable();
 const d = hasDocker ? describe : describe.skip;
-
-const config = () => loadConfig({ ...process.env, NODE_ENV: 'test' } as NodeJS.ProcessEnv);
 
 let repoSeq = 0;
 async function setupRepoAndPr(db: PgFixture['handle']['db'], workspaceId: string) {
@@ -76,7 +73,7 @@ d('inline PR comments routes (Testcontainers pg)', () => {
 
   it('GET reflects existing GitHub review comments', async () => {
     const gh = new MockGitHubClient({ comments: [EXISTING] });
-    const app = await buildApp({ config: config(), db: pg.handle.db, overrides: { github: gh } });
+    const app = await buildTestApp({ db: pg.handle.db, overrides: { github: gh } });
     const { pr } = await setupRepoAndPr(pg.handle.db, workspaceId);
 
     const res = await app.inject({ method: 'GET', url: `/pulls/${pr.id}/comments` });
@@ -88,7 +85,7 @@ d('inline PR comments routes (Testcontainers pg)', () => {
 
   it('POST creates a comment pinned to the PR head sha', async () => {
     const gh = new MockGitHubClient();
-    const app = await buildApp({ config: config(), db: pg.handle.db, overrides: { github: gh } });
+    const app = await buildTestApp({ db: pg.handle.db, overrides: { github: gh } });
     const { pr } = await setupRepoAndPr(pg.handle.db, workspaceId);
 
     const res = await app.inject({
@@ -111,7 +108,7 @@ d('inline PR comments routes (Testcontainers pg)', () => {
 
   it('POST forwards a reply as in_reply_to', async () => {
     const gh = new MockGitHubClient();
-    const app = await buildApp({ config: config(), db: pg.handle.db, overrides: { github: gh } });
+    const app = await buildTestApp({ db: pg.handle.db, overrides: { github: gh } });
     const { pr } = await setupRepoAndPr(pg.handle.db, workspaceId);
 
     const res = await app.inject({
@@ -125,7 +122,7 @@ d('inline PR comments routes (Testcontainers pg)', () => {
 
   it('POST rejects an empty body as a validation error', async () => {
     const gh = new MockGitHubClient();
-    const app = await buildApp({ config: config(), db: pg.handle.db, overrides: { github: gh } });
+    const app = await buildTestApp({ db: pg.handle.db, overrides: { github: gh } });
     const { pr } = await setupRepoAndPr(pg.handle.db, workspaceId);
 
     const res = await app.inject({

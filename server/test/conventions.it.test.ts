@@ -8,12 +8,10 @@ import type { FastifyInstance } from 'fastify';
 import type { ChatMessage, ConventionsOverview, Review } from '@devdigest/shared';
 import { startPg, dockerAvailable, type PgFixture } from './helpers/pg.js';
 import { waitForPrRuns } from './helpers/runs.js';
-import { buildApp } from '../src/app.js';
-import { loadConfig } from '../src/platform/config.js';
+import { buildTestApp } from './helpers/app.js';
 import { seed } from '../src/db/seed.js';
 import * as t from '../src/db/schema.js';
 import { MockEmbedder, MockGitClient, MockGitHubClient, MockLLMProvider } from '../src/adapters/mocks.js';
-import { INJECTION_SCHEMA_NAME } from '../src/modules/skills/constants.js';
 
 const hasDocker = await dockerAvailable();
 const describeIfDocker = hasDocker ? describe : describe.skip;
@@ -92,20 +90,14 @@ describeIfDocker('conventions (Testcontainers pg)', () => {
         return modelAnswer;
       },
     });
-    // Creating a skill runs the injection check, which uses OpenRouter by default. Its own mock
-    // keeps the check off the network and leaves `llm.calls` to the scan and the review.
-    const injectionLlm = new MockLLMProvider('openrouter', {
-      structuredBySchema: { [INJECTION_SCHEMA_NAME]: { verdict: 'clean', findings: [] } },
-    });
-
-    app = await buildApp({
-      config: loadConfig({ ...process.env, NODE_ENV: 'test', REPO_INTEL_ENABLED: 'true' } as NodeJS.ProcessEnv),
+    app = await buildTestApp({
+      env: { REPO_INTEL_ENABLED: 'true' },
       db: pg.handle.db,
       overrides: {
         embedder: new MockEmbedder(),
         git: new MockGitClient({ diff: DIFF }),
         github: new MockGitHubClient(),
-        llm: { openai: llm, openrouter: injectionLlm },
+        llm: { openai: llm },
       },
     });
   });
