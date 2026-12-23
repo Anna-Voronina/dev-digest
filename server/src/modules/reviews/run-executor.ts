@@ -208,7 +208,7 @@ export class ReviewRunExecutor {
         // T3 — repo skeleton, same omit-when-empty contract.
         ...(repoMap ? { repoMap } : {}),
         // Skill blocks are instructions the user chose, so they are NOT wrapped
-        // as untrusted; trust is decided at import (preview, confirm, saved off).
+        // as untrusted; a skill can only be enabled after it passed the injection check.
         ...(skillBlocks.length > 0
           ? {
               skills: skillBlocks.map((block) => {

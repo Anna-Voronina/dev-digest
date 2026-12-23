@@ -1,5 +1,5 @@
 import { structuredPatch } from "diff";
-import type { Skill, SkillSource } from "@devdigest/shared";
+import type { Skill, SkillSource, UpdateSkillInput } from "@devdigest/shared";
 import {
   CHARS_PER_TOKEN,
   SKILL_DIFF_MAX_EDITS,
@@ -34,6 +34,27 @@ export function filterSkills<TSkill extends Skill>(skills: TSkill[], searchText:
 /** True when the user did not write the skill body: imported, extracted from a repo, or community. */
 export function isUntrustedSource(source: SkillSource): boolean {
   return UNTRUSTED_SKILL_SOURCES.includes(source);
+}
+
+/** True when the skill passed the injection check. The server refuses to enable any other. */
+export function canEnableSkill(skill: Skill): boolean {
+  return skill.injection_check.status === "clean";
+}
+
+/** True when a change touches the form's fields, not only the Enabled switch. */
+export function hasTextChange({ name, description, type, body }: UpdateSkillInput): boolean {
+  return [name, description, type, body].some((field) => {
+    return field !== undefined;
+  });
+}
+
+/** True for a well-formed https link; the server checks where it leads. */
+export function isImportableUrl(link: string): boolean {
+  try {
+    return new URL(link.trim()).protocol === "https:";
+  } catch {
+    return false;
+  }
 }
 
 /** True when the file name ends in one of the endings the import accepts. */

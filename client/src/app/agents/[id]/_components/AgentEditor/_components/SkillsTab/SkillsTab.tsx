@@ -49,7 +49,13 @@ export function SkillsTab({ agent }: ISkillsTabProps) {
   const isListEmpty = isListReady && agentSkills.length === 0;
 
   const addOptions = unassignedSkills.map((skill) => {
-    return { value: skill.id, label: skill.name };
+    const { status } = skill.injection_check;
+
+    if (status === "clean") {
+      return { value: skill.id, label: skill.name };
+    }
+
+    return { value: skill.id, label: t(`skills.addOption.${status}`, { name: skill.name }) };
   });
 
   const handleRetry = () => {

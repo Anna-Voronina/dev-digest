@@ -19,6 +19,7 @@ Ports are in `vendor/shared/adapters.ts` unless noted. `wiring.ts` gets them fro
 | simple-git | `GitClient` | `adapters/git/simple-git.ts` | `container.git` |
 | ripgrep | `CodeIndex` | `adapters/codeindex/ripgrep.ts` | `container.codeIndex` |
 | Secrets file | `SecretsProvider` | `adapters/secrets/local.ts` | `container.secrets` |
+| Files from a user's link (`node:https`) | `RemoteFileFetcher` | `adapters/http/public-file-fetcher.ts` | `container.remoteFiles` |
 | Local user and workspace | `AuthProvider` | `adapters/auth/local.ts` | through `getContext` |
 | js-tiktoken | `Tokenizer`, declared in the adapter file | `adapters/tokenizer/index.ts` | `container.tokenizer` |
 | dependency-cruiser | `DepGraph`, declared in the adapter file | `adapters/depgraph/index.ts` | `container.depgraph` |

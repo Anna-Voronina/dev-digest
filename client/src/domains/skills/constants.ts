@@ -51,6 +51,9 @@ export const UNTRUSTED_SKILL_SOURCES: readonly SkillSource[] = [
 /** Largest file the import accepts, checked before anything is uploaded. */
 export const SKILL_IMPORT_MAX_BYTES = 1024 * 1024;
 
+/** Longest link the import accepts (`SkillUrlImportRequest` in the contract). */
+export const SKILL_IMPORT_URL_MAX = 2000;
+
 /** File endings the import accepts (also the file input's `accept`). */
 export const SKILL_IMPORT_EXTENSIONS = [".md", ".markdown", ".zip"] as const;
 
@@ -59,6 +62,10 @@ export const CHARS_PER_TOKEN = 4;
 
 /** Most changed lines the version diff shows; beyond it, comparing would freeze the page. */
 export const SKILL_DIFF_MAX_EDITS = 2_000;
+
+/** Where an import can come from: the tabs of the import drawer, in order. */
+export const SKILL_IMPORT_METHODS = ["file", "url"] as const;
+export type SkillImportMethodType = (typeof SKILL_IMPORT_METHODS)[number];
 
 /** Tabs of the skill editor, kept in `?tab=`; the first is the default. */
 export const SKILL_EDITOR_TABS = ["config", "preview", "versions"] as const;

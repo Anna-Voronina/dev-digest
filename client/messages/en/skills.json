@@ -74,11 +74,13 @@
   },
   "url": {
     "label": "Skill URL",
-    "hint": "Fetched server-side, stored as untrusted, and left disabled until vetted.",
-    "placeholder": "https://example.com/skills/security.md",
+    "hint": "A public https link to one Markdown file. GitHub file pages work too. Nothing is saved until you confirm.",
+    "placeholder": "https://github.com/owner/repo/blob/main/SKILL.md",
     "fetching": "Fetching…",
     "import": "Import from URL",
-    "success": "Imported \"{name}\". Disabled until you vet + enable it."
+    "success": "Imported \"{name}\". Disabled until you vet + enable it.",
+    "fetch": "Fetch",
+    "invalid": "Enter a full link that starts with https://."
   },
   "community": {
     "searchPlaceholder": "Search community skills (e.g. security)…",
@@ -179,10 +181,10 @@
   },
   "import": {
     "title": "Import a skill",
-    "subtitle": "From a Markdown file, or a .zip that holds a SKILL.md",
+    "subtitle": "From a Markdown file, a .zip that holds a SKILL.md, or a link",
     "pickLabel": "Skill file",
     "pickHint": ".md, .markdown or .zip, up to 1 MB. Nothing is saved until you confirm.",
-    "reading": "Reading the file…",
+    "reading": "Reading and checking the file…",
     "errors": {
       "tooLarge": "The file is larger than 1 MB.",
       "wrongType": "Choose a .md, .markdown or .zip file.",
@@ -228,5 +230,39 @@
     "tooDifferent": "This version and the current one differ too much to compare line by line. You can still restore it.",
     "noDifference": "This version has the same text as the current one.",
     "close": "Close"
+  },
+  "injection": {
+    "badge": {
+      "flagged": "Injection detected",
+      "unchecked": "Not checked",
+      "clean": "No injection found"
+    },
+    "title": {
+      "flagged": "Injection detected",
+      "unchecked": "Not checked for injection"
+    },
+    "badgeTitle": {
+      "flagged": "Injection detected. Edit the text until it passes the check to enable this skill.",
+      "unchecked": "Check this skill for injection before you enable it.",
+      "clean": "The check found no injection in the current text. It can miss an attack, so read the skill before you enable it."
+    },
+    "lockedTitle": {
+      "flagged": "Injection detected. Edit the text until it passes the check to enable this skill.",
+      "unchecked": "Check this skill for injection before you enable it."
+    },
+    "savedHint": {
+      "flagged": "This skill can't be enabled. Fix the text below and save; it's checked again automatically.",
+      "unchecked": "This skill can't be enabled until its text passes the check."
+    },
+    "previewHint": {
+      "flagged": "You can save this skill, but it stays locked until its text is fixed and passes the check.",
+      "unchecked": "The check could not run. You can save the skill, but it can't be enabled until it passes. Make sure the model and its API key are set in Settings."
+    },
+    "checkNow": "Check now",
+    "checkAgain": "Check again",
+    "checking": "Checking…",
+    "checkLabel": "{action}: {name}",
+    "passedToast": "“{name}” passed the check. You can enable it now.",
+    "flaggedToast": "Injection detected in “{name}”. It can't be enabled."
   }
 }

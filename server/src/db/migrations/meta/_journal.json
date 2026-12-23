@@ -127,6 +127,27 @@
       "when": 1797975936876,
       "tag": "0017_tiresome_nocturne",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797977984763,
+      "tag": "0018_skill_injection_check",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1797977985240,
+      "tag": "0019_disable_unchecked_skills",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1797977985789,
+      "tag": "0020_skills_enabled_only_when_clean",
+      "breakpoints": true
     }
   ]
 }

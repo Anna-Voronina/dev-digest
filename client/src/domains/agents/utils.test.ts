@@ -12,7 +12,7 @@ import {
 } from "./utils";
 
 function buildSkill(id: string, enabled = true): Skill {
-  return { id, name: id, description: "", type: "custom", source: "manual", body: "", enabled, version: 1 };
+  return { id, name: id, description: "", type: "custom", source: "manual", body: "", enabled, version: 1, injection_check: { status: "clean", findings: [] } };
 }
 
 const LIST: AgentSkill[] = [

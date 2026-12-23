@@ -19,7 +19,7 @@ vi.mock("@/components/app-shell", () => ({
 }));
 
 function buildSkill(id: string, name: string, description: string): SkillSummary {
-  return { id, name, description, type: "rubric", source: "manual", body: "# body", enabled: true, version: 1, agent_count: 0 };
+  return { id, name, description, type: "rubric", source: "manual", body: "# body", enabled: true, version: 1, injection_check: { status: "clean", findings: [] }, agent_count: 0 };
 }
 
 const SKILLS: SkillSummary[] = [

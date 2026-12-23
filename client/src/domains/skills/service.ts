@@ -4,6 +4,7 @@ import type {
   SkillImportPreview,
   SkillImportRequest,
   SkillSummary,
+  SkillUrlImportRequest,
   SkillVersion,
   SkillVersionSummary,
 } from "@devdigest/shared";
@@ -46,4 +47,14 @@ export function restoreSkillVersion({ id, version }: ISkillVersionVariables): Pr
 /** Parses an uploaded .md or .zip on the server. Saves nothing. */
 export function previewSkillImport(request: SkillImportRequest): Promise<SkillImportPreview> {
   return api.post<SkillImportPreview>("/skills/import/preview", request);
+}
+
+/** Downloads a Markdown file from a link on the server and parses it. Saves nothing. */
+export function previewSkillUrlImport(request: SkillUrlImportRequest): Promise<SkillImportPreview> {
+  return api.post<SkillImportPreview>("/skills/import/url-preview", request);
+}
+
+/** Checks a saved skill for prompt injection. Switches it off unless it passes. */
+export function checkSkillInjection(id: string): Promise<Skill> {
+  return api.post<Skill>(`/skills/${id}/injection-check`);
 }

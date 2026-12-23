@@ -2,13 +2,16 @@ import { describe, it, expect } from "vitest";
 import type { Skill } from "@devdigest/shared";
 import {
   buildSkillBodyDiff,
+  canEnableSkill,
   encodeBase64,
   estimateTokens,
   filterSkills,
   getChangedSkillFields,
   getSkillFormErrorKeys,
   hasImportableExtension,
+  isImportableUrl,
   isUntrustedSource,
+  hasTextChange,
 } from "./utils";
 
 const SKILL: Skill = {
@@ -20,6 +23,7 @@ const SKILL: Skill = {
   body: "# Edge cases",
   enabled: true,
   version: 1,
+  injection_check: { status: "clean", findings: [] },
 };
 
 describe("skills utils", () => {
@@ -49,6 +53,18 @@ describe("skills utils", () => {
     expect(hasImportableExtension("skill.markdown")).toBe(true);
     expect(hasImportableExtension("bundle.zip")).toBe(true);
     expect(hasImportableExtension("run.sh")).toBe(false);
+  });
+
+  it("accepts only https links", () => {
+    expect(isImportableUrl(" https://example.com/SKILL.md ")).toBe(true);
+    expect(isImportableUrl("http://example.com/SKILL.md")).toBe(false);
+    expect(isImportableUrl("example.com/SKILL.md")).toBe(false);
+  });
+
+  it("lets only a skill that passed the injection check be enabled", () => {
+    expect(canEnableSkill(SKILL)).toBe(true);
+    expect(canEnableSkill({ ...SKILL, injection_check: { status: "unchecked", findings: [] } })).toBe(false);
+    expect(canEnableSkill({ ...SKILL, injection_check: { status: "flagged", findings: [] } })).toBe(false);
   });
 
   it("encodes bytes as base64", () => {
@@ -105,5 +121,13 @@ describe("buildSkillBodyDiff", () => {
 
   it("is empty when the bodies are equal", () => {
     expect(buildSkillBodyDiff("# Rule", "# Rule")).toEqual({ patch: "", additions: 0, deletions: 0 });
+  });
+});
+
+describe("hasTextChange", () => {
+  it("ignores a change of only the Enabled switch", () => {
+    expect(hasTextChange({ enabled: true })).toBe(false);
+    expect(hasTextChange({ enabled: true, body: "" })).toBe(true);
+    expect(hasTextChange({ name: "edge-cases" })).toBe(true);
   });
 });

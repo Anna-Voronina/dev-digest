@@ -1,5 +1,6 @@
 /* SkillEditor — /skills/:id. Left: the skill list (search, cards) and "Add
-   skill". Right: the skill header and the Config / Preview / Versions tabs, kept in ?tab=.
+   skill". Right: the skill header, the injection warning (above the tabs, so every
+   tab shows it) and the Config / Preview / Versions tabs, kept in ?tab=.
    Mirrors the agent editor. */
 "use client";
 
@@ -7,6 +8,7 @@ import { useRef, useState, type ChangeEvent } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { Badge, Button, ErrorState, Icon, Skeleton, Tabs, type IconName } from "@devdigest/ui";
+import { InjectionBadge } from "@/app/_components/InjectionBadge";
 import { SkillTypeBadge } from "@/app/_components/SkillTypeBadge";
 import { AppShell } from "@/components/app-shell";
 import { SKILL_EDITOR_TABS, SKILL_TYPE_COLORS, type SkillEditorTabType } from "@/domains/skills/constants";
@@ -16,6 +18,8 @@ import { filterSkills } from "@/domains/skills/utils";
 import { ApiError } from "@/lib/api";
 import { useFocusAfterRemoval, type IRemovedListItem } from "@/lib/hooks/useFocusAfterRemoval";
 import { AddSkillMenu } from "../../../_components/AddSkillMenu";
+import { CheckSkillButton } from "../../../_components/CheckSkillButton";
+import { InjectionPanel } from "../../../_components/InjectionPanel";
 import { SkillCard } from "../../../_components/SkillCard";
 import { ConfigTab } from "./_components/ConfigTab";
 import { PreviewTab } from "./_components/PreviewTab";
@@ -201,7 +205,17 @@ export function SkillEditor({ skillId }: ISkillEditorProps) {
                 </Badge>
               </button>
               {!skill.enabled && <Badge color="var(--text-muted)">{t("detail.disabled")}</Badge>}
+              <InjectionBadge status={skill.injection_check.status} shouldShowClean />
             </div>
+            {skill.injection_check.status !== "clean" && (
+              <div className="shrink-0 px-6 pt-3">
+                <InjectionPanel
+                  check={skill.injection_check}
+                  hint={t(`injection.savedHint.${skill.injection_check.status}`)}
+                  action={<CheckSkillButton skill={skill} />}
+                />
+              </div>
+            )}
             <div className="mt-3">
               <Tabs tabs={tabs} value={tab} onChange={setTab} pad="0 24px" />
             </div>

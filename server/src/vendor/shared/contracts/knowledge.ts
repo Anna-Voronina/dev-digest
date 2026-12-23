@@ -118,6 +118,26 @@ export type SkillType = z.infer<typeof SkillType>;
 export const SkillSource = z.enum(['manual', 'imported_url', 'imported_file', 'extracted', 'community']);
 export type SkillSource = z.infer<typeof SkillSource>;
 
+/** Result of the injection check. Only a `clean` skill can be enabled. */
+export const InjectionStatus = z.enum(['unchecked', 'clean', 'flagged']);
+export type InjectionStatus = z.infer<typeof InjectionStatus>;
+
+/** One reason a skill was flagged. */
+export const InjectionFinding = z.object({
+  reason: z.string(),
+  /** The passage it is about, found in the skill's text; null when there is no exact quote. */
+  quote: z.string().nullable(),
+});
+export type InjectionFinding = z.infer<typeof InjectionFinding>;
+
+/** What the injection check said about a skill's name, description and body. */
+export const InjectionCheck = z.object({
+  status: InjectionStatus,
+  /** Empty unless the status is `flagged`. */
+  findings: z.array(InjectionFinding),
+});
+export type InjectionCheck = z.infer<typeof InjectionCheck>;
+
 export const Skill = z.object({
   id: z.string(),
   name: z.string(),
@@ -128,6 +148,7 @@ export const Skill = z.object({
   enabled: z.boolean(),
   version: z.number().int(),
   evidence_files: z.array(z.string()).nullish(),
+  injection_check: InjectionCheck,
 });
 export type Skill = z.infer<typeof Skill>;
 
@@ -149,7 +170,7 @@ export const CreateSkillInput = z.object({
   description: z.string().trim().min(1).max(SKILL_DESCRIPTION_MAX),
   type: SkillType,
   body: z.string().min(1).max(SKILL_BODY_MAX),
-  source: z.enum(['manual', 'imported_file', 'extracted']).optional(),
+  source: z.enum(['manual', 'imported_url', 'imported_file', 'extracted']).optional(),
   enabled: z.boolean().optional(),
   /** Repo files the skill was extracted from. Set on create only. */
   evidence_files: z.array(z.string().min(1).max(500)).max(100).optional(),
@@ -196,6 +217,12 @@ export const SkillImportRequest = z.object({
 });
 export type SkillImportRequest = z.infer<typeof SkillImportRequest>;
 
+/** POST /skills/import/url-preview — a link to a Markdown file. Nothing is saved. */
+export const SkillUrlImportRequest = z.object({
+  url: z.string().trim().min(1).max(2000),
+});
+export type SkillUrlImportRequest = z.infer<typeof SkillUrlImportRequest>;
+
 /** What the import found. The user reviews (and may edit) it, then saves via POST /skills. */
 export const SkillImportPreview = z.object({
   name: z.string(),
@@ -205,6 +232,7 @@ export const SkillImportPreview = z.object({
   /** Archive entries that were not read: scripts, binaries, extra files. Never run or stored. */
   skipped_files: z.array(z.string()),
   warnings: z.array(z.string()),
+  injection_check: InjectionCheck,
 });
 export type SkillImportPreview = z.infer<typeof SkillImportPreview>;
 

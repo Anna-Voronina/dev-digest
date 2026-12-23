@@ -6,6 +6,7 @@ import type {
   CodeIndex,
   Embedder,
   LLMProvider,
+  RemoteFileFetcher,
 } from '@devdigest/shared';
 import type { AppConfig } from './config.js';
 import type { Db } from '../db/client.js';
@@ -18,6 +19,7 @@ import { SimpleGitClient } from '../adapters/git/simple-git.js';
 import { RipgrepCodeIndex } from '../adapters/codeindex/ripgrep.js';
 import { OpenAIProvider } from '../adapters/llm/openai.js';
 import { AnthropicProvider } from '../adapters/llm/anthropic.js';
+import { PublicFileFetcher } from '../adapters/http/public-file-fetcher.js';
 import { OpenAIEmbedder } from '../adapters/embedder/openai.js';
 import { OpenRouterProvider } from '@devdigest/reviewer-core';
 import { estimateCost } from '../adapters/llm/pricing.js';
@@ -52,6 +54,8 @@ export interface ContainerOverrides {
   repoIntel?: RepoIntel;
   /** Reads one file of a clone, or null when it can't be read safely. */
   readCloneFile?: (clonePath: string, path: string) => Promise<string | null>;
+  /** Downloads a file from a public link a user typed in. */
+  remoteFiles?: RemoteFileFetcher;
   /** repo-intel T3 adapters — only the indexer pipeline reads these. */
   depgraph?: DepGraph;
   tokenizer?: Tokenizer;
@@ -81,6 +85,7 @@ export class Container {
   private _depgraph?: DepGraph;
   private _tokenizer?: Tokenizer;
   private _priceBook?: PriceBook;
+  private _remoteFiles?: RemoteFileFetcher;
 
   constructor(config: AppConfig, db: Db, private overrides: ContainerOverrides = {}) {
     this.config = config;
@@ -124,6 +129,13 @@ export class Container {
    */
   get readCloneFile(): (clonePath: string, path: string) => Promise<string | null> {
     return this.overrides.readCloneFile ?? readContainedFile;
+  }
+
+  /** Downloads a file from a user's link; refuses private addresses (see `PublicFileFetcher`). */
+  get remoteFiles(): RemoteFileFetcher {
+    if (this.overrides.remoteFiles) return this.overrides.remoteFiles;
+    this._remoteFiles ??= new PublicFileFetcher();
+    return this._remoteFiles;
   }
 
   /**

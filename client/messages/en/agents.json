@@ -114,7 +114,12 @@
     "noSkillsTitle": "No skills yet",
     "noSkillsBody": "Create or import a skill on the Skills page first.",
     "noSkillsCta": "Go to Skills",
-    "version": "v{version}"
+    "version": "v{version}",
+    "lockedTitle": "This skill has to pass the injection check before an agent can use it.",
+    "addOption": {
+      "flagged": "{name} (injection detected)",
+      "unchecked": "{name} (not checked)"
+    }
   },
   "mount": {
     "body": "Mount point for {owner}. The Agent Editor shell + tab routing are wired by A2 — {owner} renders this tab."

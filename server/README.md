@@ -75,7 +75,7 @@ flowchart TB
   end
   subgraph Agents["Agents & skills"]
     agents["agents<br/>/agents · /agents/:id · /agents/:id/skills"]
-    skills["skills<br/>/skills · /skills/:id · /skills/:id/versions · /skills/import/preview"]
+    skills["skills<br/>/skills · /skills/:id · /skills/:id/versions · /skills/:id/injection-check<br/>/skills/import/preview · /skills/import/url-preview"]
     conventions["conventions<br/>/repos/:id/conventions · /repos/:id/conventions/extract<br/>/conventions/:id"]
   end
   subgraph Intel["Repo intelligence"]
@@ -132,6 +132,9 @@ What the reviewer actually sends to the model is assembled in
   demo / test / not for production / do not flag" never descope the review — real
   defects are reported at full severity regardless. We deliberately do **not**
   keyword-scan untrusted text (a denylist only catches one phrasing).
+- **Skills are the exception: they go in as instructions.** So a skill can only be
+  enabled after an injection check (`modules/skills/injection-checker.ts`): a model
+  judges the text, and code finds invisible characters. It has no phrase list either.
 - **Grounding is mandatory.** Every finding must cite a line that exists in the
   diff or it is dropped (`groundFindings`), and the score is recomputed from the
   surviving findings — the model's self-reported score is ignored.

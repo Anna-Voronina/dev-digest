@@ -33,7 +33,7 @@ const AGENT: Agent = {
 };
 
 function buildSkill(id: string, name: string): Skill {
-  return { id, name, description: `${name} description`, type: "security", source: "manual", body: "# body", enabled: true, version: 1 };
+  return { id, name, description: `${name} description`, type: "security", source: "manual", body: "# body", enabled: true, version: 1, injection_check: { status: "clean", findings: [] } };
 }
 
 const SECRETS = buildSkill("11111111-1111-4111-8111-111111111111", "hardcoded-secrets");

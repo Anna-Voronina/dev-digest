@@ -40,7 +40,7 @@ Requests with a new query key use `src/domains/<domain>/` instead of `src/lib/ho
 | Delete a review | `reviews` |
 | Refresh a repo | `repos`, `pulls` |
 | Create a skill | `skills` |
-| Update or delete a skill, or restore a version | `skills`, the skill's `skill-versions`, every `agent-skills`, `agents`; `skill` is set from the response, or removed on delete |
+| Update, check or delete a skill, or restore a version | `skills`, the skill's `skill-versions`, every `agent-skills`, `agents`; `skill` is set from the response. On delete, `skill` and `skill-versions` are removed, or only marked stale while a page shows them (`forgetDeletedData` in `src/lib/query-cache.ts`) |
 | Scan conventions, or change one | `conventions` (set from the response; reloaded when it fails) |
 | Save an agent's skills | `agent-skills` (set from the response), `agents`, `skills` |
 

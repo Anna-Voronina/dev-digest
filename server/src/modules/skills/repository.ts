@@ -1,9 +1,10 @@
 import { and, asc, count, eq, lt } from 'drizzle-orm';
-import type { Skill, SkillSource, SkillSummary, SkillType } from '@devdigest/shared';
+import type { InjectionStatus, Skill, SkillSource, SkillSummary, SkillType } from '@devdigest/shared';
 import type { Db } from '../../db/client.js';
 import * as t from '../../db/schema.js';
+import { AppError } from '../../platform/errors.js';
 import { INITIAL_SKILL_VERSION } from './constants.js';
-import { isBodyChange } from './helpers.js';
+import { isBodyChange, isSameSkillText } from './helpers.js';
 import type { SkillStore } from './ports.js';
 import type { NewSkill, SkillPatch, SkillVersionHistory } from './types.js';
 
@@ -48,6 +49,8 @@ export class SkillsRepository implements SkillStore {
         body: values.body,
         enabled: values.enabled,
         evidenceFiles: values.evidenceFiles,
+        injectionStatus: values.injectionCheck.status,
+        injectionFindings: values.injectionCheck.findings,
         version: INITIAL_SKILL_VERSION,
       })
       .returning();
@@ -59,6 +62,7 @@ export class SkillsRepository implements SkillStore {
     workspaceId: string,
     skillId: string,
     patch: SkillPatch,
+    basedOn: Skill,
   ): Promise<Skill | undefined> {
     return this.db.transaction(async (transaction) => {
       // Lock the row so two edits can't both save the same old version.
@@ -70,6 +74,10 @@ export class SkillsRepository implements SkillStore {
 
       if (!existing) {
         return undefined;
+      }
+
+      if (!isSameSkillText(existing, basedOn) || existing.injectionStatus !== basedOn.injection_check.status) {
+        throw new AppError('skill_changed', 'This skill was changed in the meantime. Reload it and try again.', 409);
       }
 
       const shouldBumpVersion = isBodyChange(existing.body, patch);
@@ -92,6 +100,9 @@ export class SkillsRepository implements SkillStore {
         ...(patch.type !== undefined ? { type: patch.type } : {}),
         ...(patch.body !== undefined ? { body: patch.body } : {}),
         ...(patch.enabled !== undefined ? { enabled: patch.enabled } : {}),
+        ...(patch.injectionCheck !== undefined
+          ? { injectionStatus: patch.injectionCheck.status, injectionFindings: patch.injectionCheck.findings }
+          : {}),
         ...(shouldBumpVersion
           ? { version: existing.version + 1, versionNote: patch.versionNote || null }
           : {}),
@@ -203,5 +214,6 @@ function mapSkillRow(row: SkillRow): Skill {
     enabled: row.enabled,
     version: row.version,
     evidence_files: row.evidenceFiles ?? null,
+    injection_check: { status: row.injectionStatus as InjectionStatus, findings: row.injectionFindings },
   };
 }

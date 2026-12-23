@@ -1,0 +1,2 @@
+ALTER TABLE "skills" ALTER COLUMN "enabled" SET DEFAULT false;--> statement-breakpoint
+ALTER TABLE "skills" ADD CONSTRAINT "skills_enabled_only_when_clean" CHECK (NOT "skills"."enabled" OR "skills"."injection_status" = 'clean');

@@ -1,5 +1,5 @@
 import { unzipSync } from 'fflate';
-import type { SkillImportPreview, SkillImportRequest } from '@devdigest/shared';
+import type { RemoteFile, SkillImportRequest } from '@devdigest/shared';
 import { BadRequestError } from '../../platform/errors.js';
 import { ARCHIVE_MAX_ENTRIES, ARCHIVE_MAX_UNCOMPRESSED_BYTES, IMPORT_MAX_FILE_BYTES } from './constants.js';
 import {
@@ -7,12 +7,13 @@ import {
   buildImportPreview,
   detectImportFileKind,
   getFileStem,
+  isHtmlPage,
   pickArchiveMarkdown,
 } from './helpers.js';
-import type { ArchiveEntry, ImportedMarkdown } from './types.js';
+import type { ArchiveEntry, ImportedMarkdown, ParsedSkillImport } from './types.js';
 
 /**
- * Skill import: turns an uploaded .md or .zip (base64) into a preview.
+ * Skill import: turns an uploaded .md or .zip (base64), or a downloaded .md, into a preview.
  *
  * Everything happens in memory. Nothing is written to disk, and nothing from
  * the upload is executed, required or evaluated: an archive is listed from its
@@ -24,7 +25,7 @@ const BASE64_BODY = /^[A-Za-z0-9+/]*={0,2}$/;
 const DATA_URL_PREFIX = /^data:[^,]*;base64,/;
 
 /** Parse an upload into the fields the user confirms before saving. Saves nothing. */
-export function parseSkillImport(request: SkillImportRequest): SkillImportPreview {
+export function parseSkillImport(request: SkillImportRequest): ParsedSkillImport {
   const kind = detectImportFileKind(request.filename);
   const bytes = decodeBase64Content(request.content_base64);
 
@@ -37,6 +38,27 @@ export function parseSkillImport(request: SkillImportRequest): SkillImportPrevie
   }
 
   return buildImportPreview(readArchiveMarkdown(bytes, request.filename));
+}
+
+/** Parse a Markdown file downloaded from a link. Web pages and archives are refused. */
+export function parseRemoteSkill(file: RemoteFile): ParsedSkillImport {
+  if (file.bytes.byteLength === 0) {
+    throw new BadRequestError('The file is empty.');
+  }
+
+  const text = decodeUtf8(file.bytes);
+
+  if (isHtmlPage(file.contentType, text)) {
+    throw new BadRequestError(
+      'This link opens a web page, not a Markdown file. Use the link to the .md file itself, for example the "Raw" link on GitHub.',
+    );
+  }
+
+  return buildImportPreview({
+    text,
+    fallbackName: getFileStem(new URL(file.url).pathname),
+    skippedFiles: [],
+  });
 }
 
 /** Decode base64 (an optional `data:…;base64,` prefix is allowed) and enforce the 1 MB limit. */

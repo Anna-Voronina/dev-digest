@@ -311,5 +311,6 @@ function mapSkillRow(row: typeof t.skills.$inferSelect): Skill {
     enabled: row.enabled,
     version: row.version,
     evidence_files: row.evidenceFiles ?? null,
+    injection_check: { status: row.injectionStatus, findings: row.injectionFindings },
   };
 }

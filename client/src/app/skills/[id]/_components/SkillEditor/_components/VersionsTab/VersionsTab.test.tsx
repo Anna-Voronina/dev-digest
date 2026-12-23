@@ -14,6 +14,7 @@ const SKILL: Skill = {
   body: "# Edge cases\n\n- Check empty input.",
   enabled: true,
   version: 4,
+  injection_check: { status: "clean", findings: [] },
 };
 
 function createVersion(version: number, extra: Partial<SkillVersionSummary> = {}): SkillVersionSummary {

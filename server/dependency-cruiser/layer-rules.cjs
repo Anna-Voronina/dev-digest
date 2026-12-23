@@ -26,7 +26,7 @@ const FRAMEWORK =
 const SDKS =
 	"(^|node_modules/)(octokit|@octokit/[^/]+|openai|@anthropic-ai/[^/]+|simple-git|@ast-grep/[^/]+|@vscode/ripgrep|js-tiktoken|dependency-cruiser)(/|$)";
 
-const IO_BUILTINS = "^(node:)?(fs|fs/promises|child_process|net|http|https)$";
+const IO_BUILTINS = "^(node:)?(fs|fs/promises|child_process|net|dns|http|https)$";
 
 /** @type {import('dependency-cruiser').IConfiguration} */
 module.exports = {
