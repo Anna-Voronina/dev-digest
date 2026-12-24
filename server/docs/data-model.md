@@ -34,7 +34,7 @@ flowchart LR
 
 ## Two different statuses
 
-- `pull_requests.status` is GitHub's state: `open`, `merged` or `closed`. Exception: `needs_review` is the column's default, and the seeded PR is stored with it. To find open PRs, exclude `merged` and `closed` instead of matching `open`.
+- `pull_requests.status` is GitHub's state: `open`, `merged` or `closed`. Exception: `needs_review` is the column's default, and the seeded PRs are stored with it. To find open PRs, exclude `merged` and `closed` instead of matching `open`.
 - The review statuses in the PR list (`needs_review`, `reviewed`, `stale`) don't come from this column. `deriveReviewStatus` works them out each time the PR list is read. The rules are in [`../specs/pr-list.md`](../specs/pr-list.md).
 
 ## Skills

@@ -43,6 +43,7 @@ pnpm db:seed                   # idempotent; required — the API fails without 
 - Long work (clone, index) goes through `container.jobs.enqueue`; review runs stream progress via `container.runBus`.
 - ESM: relative imports carry the `.js` extension (`./service.js`).
 - A test that imports `test/helpers/pg.ts` **must** be named `*.it.test.ts`.
+- Agents, skills and similar data created in the UI live only in the local database. If they belong to the project, add them to `src/db/seed*.ts` in the same change.
 
 ## Gotchas
 

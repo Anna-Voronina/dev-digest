@@ -110,7 +110,7 @@ through `SecretsProvider` (`~/.devdigest/secrets.json`, mode `0600`, with
 
 Migrations are **not** applied on boot — run `pnpm db:migrate` (pgvector is
 enabled by migration `0000`). `pnpm db:seed` is idempotent demo data
-(`acme/payments-api`, PR #482, the three built-in agents).
+(`acme/payments-api`, PRs #482–#484, the five built-in agents and eight skills).
 
 ## Review context (non-obvious)
 

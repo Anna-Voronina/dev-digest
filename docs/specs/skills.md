@@ -17,9 +17,15 @@ Reusable review instructions that can be linked to many agents. A skill is text 
 - **A skill starts switched off if the user didn't write its text** (imported or extracted from a repo), unless the request says otherwise. No request can switch on a skill that didn't pass the injection check.
 - **Deleting a skill removes it from every agent.** It can be deleted from its card or the Config tab; both ask to confirm first. Deleting the open skill returns to `/skills`.
 
+## Built-in skills
+
+- **The seed creates eight skills** with their agents: four for Test Quality Reviewer, four for API Contract Reviewer. The texts are in `server/src/db/seed-skills.ts`.
+- **They are saved as `clean` without the check,** because the texts are part of this repo and reviewed like code, and seeding must work without a model key. Editing one runs the check as usual.
+- **Skills are added only together with a new agent.** Seeding again doesn't change or restore skills and links the user edited or removed.
+
 ## Injection check
 
-- **Only a skill that passed can be enabled,** whatever its source. The server returns 409 otherwise, and a database constraint enforces it too. There is no "enable anyway".
+- **Only a skill that passed can be enabled,** whatever its source (built-in skills are seeded as passed). The server returns 409 otherwise, and a database constraint enforces it too. There is no "enable anyway".
 - **Status:** `clean`, `flagged` (with reasons and quotes) or `unchecked` (the check hasn't run, or couldn't).
 - **What is checked:** the name, description and body, because all three go into the prompt.
 - **Two steps:**

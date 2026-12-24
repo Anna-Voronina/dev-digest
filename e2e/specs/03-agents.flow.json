@@ -1,10 +1,12 @@
 {
   "name": "Agents list renders the seeded reviewer agents",
-  "description": "Loads /agents and confirms a seeded agent (Security Reviewer) is rendered by AgentCard. Exercises the agents list route and its API fetch.",
+  "description": "Loads /agents and confirms the seeded agents (Security, Test Quality and API Contract Reviewer) are rendered by AgentCard. Exercises the agents list route and its API fetch.",
   "steps": [
     { "cmd": ["open", "{BASE}/agents"], "label": "load the agents page" },
     { "cmd": ["wait", "--url", "/agents"], "label": "agents route reached" },
     { "cmd": ["wait", "--load", "networkidle"], "label": "agents fetch settles" },
-    { "cmd": ["wait", "--text", "Security Reviewer"], "label": "seeded agent card is visible" }
+    { "cmd": ["wait", "--text", "Security Reviewer"], "label": "seeded agent card is visible" },
+    { "cmd": ["wait", "--text", "Test Quality Reviewer"], "label": "seeded Test Quality agent card is visible" },
+    { "cmd": ["wait", "--text", "API Contract Reviewer"], "label": "seeded API Contract agent card is visible" }
   ]
 }
