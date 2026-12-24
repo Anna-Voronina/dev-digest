@@ -15,6 +15,7 @@ const SKILL: Skill = {
   body: "# Edge cases\n\n- Empty input",
   enabled: true,
   version: 1,
+  injection_check: { status: "clean", findings: [] },
 };
 
 describe("PreviewTab", () => {

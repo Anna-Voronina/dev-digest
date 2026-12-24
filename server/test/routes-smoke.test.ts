@@ -1,6 +1,5 @@
 import { describe, it, expect, afterAll } from 'vitest';
-import { buildApp } from '../src/app.js';
-import { loadConfig } from '../src/platform/config.js';
+import { buildTestApp } from './helpers/app.js';
 import { MockGitHubClient, MockLLMProvider } from '../src/adapters/mocks.js';
 
 /**
@@ -8,11 +7,10 @@ import { MockGitHubClient, MockLLMProvider } from '../src/adapters/mocks.js';
  * envelope don't touch the database (postgres-js connects lazily), so these run
  * without Docker. DB-backed routes are covered in integration.test.ts.
  */
-const config = loadConfig({ ...process.env, NODE_ENV: 'test' } as NodeJS.ProcessEnv);
 
 describe('routes (no DB)', () => {
   it('GET /health → ok', async () => {
-    const app = await buildApp({ config });
+    const app = await buildTestApp();
     const res = await app.inject({ method: 'GET', url: '/health' });
     expect(res.statusCode).toBe(200);
     expect(res.json()).toEqual({ status: 'ok' });
@@ -20,8 +18,7 @@ describe('routes (no DB)', () => {
   });
 
   it('POST /settings/test-connection (github) returns structured ConnTestResult', async () => {
-    const app = await buildApp({
-      config,
+    const app = await buildTestApp({
       overrides: { github: new MockGitHubClient({ login: 'octocat' }) },
     });
     const res = await app.inject({
@@ -38,8 +35,7 @@ describe('routes (no DB)', () => {
   });
 
   it('POST /settings/test-connection (openai) uses injected LLM listModels', async () => {
-    const app = await buildApp({
-      config,
+    const app = await buildTestApp({
       overrides: {
         llm: { openai: new MockLLMProvider('openai', { models: [{ id: 'gpt-4.1', provider: 'openai' }] }) },
       },
@@ -54,7 +50,7 @@ describe('routes (no DB)', () => {
   });
 
   it('returns 422 structured error on invalid body', async () => {
-    const app = await buildApp({ config });
+    const app = await buildTestApp();
     const res = await app.inject({
       method: 'POST',
       url: '/settings/test-connection',

@@ -65,7 +65,7 @@ These change behavior.
 
 ## Phase 2: structure, cheapest first
 
-These don't change behavior, except where marked. From 61 known violations down to about 24, all in `repo-intel`.
+These don't change behavior, except where marked. From 59 known violations down to about 24, all in `repo-intel`.
 
 ### 9. Cleanup (S, 4 violations)
 
@@ -94,9 +94,9 @@ These don't change behavior, except where marked. From 61 known violations down 
 - **Separate PR, changes behavior:** upsert all PRs in one statement, and update `base`, `branch` and `openedAt`.
 - This closes the biggest blind spot of `check:layers`: 18 lines in `pulls/routes.ts` use `container.db`.
 
-### 13. `settings` (S-M, 5 violations)
+### 13. `settings` (S-M, 3 violations)
 
-- A repository and a service, including `feature-models.ts`.
+- A repository and a service. `settings/repository.ts` exists, but only covers feature models; the settings queries are still in `routes.ts`.
 - Keep the rule that a key is tested before it is saved.
 
 ### 14. `reviews` (L, 3 PRs, 13 violations, after items 1, 2 and 4)

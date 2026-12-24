@@ -4,14 +4,21 @@ export function Toggle({
   on,
   onChange,
   size = 18,
+  disabled = false,
+  title,
 }: {
   on: boolean;
   onChange: (v: boolean) => void;
   size?: number;
+  disabled?: boolean;
+  title?: string;
 }) {
   return (
     <button
       onClick={() => onChange(!on)}
+      type="button"
+      disabled={disabled}
+      title={title}
       role="switch"
       aria-checked={on}
       style={{
@@ -23,6 +30,8 @@ export function Toggle({
         background: on ? "var(--accent)" : "var(--border-strong)",
         transition: "background .15s",
         position: "relative",
+        cursor: disabled ? "not-allowed" : "pointer",
+        opacity: disabled ? 0.5 : 1,
       }}
     >
       <span

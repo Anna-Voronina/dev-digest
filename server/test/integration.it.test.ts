@@ -2,8 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { sql } from 'drizzle-orm';
 import { eq } from 'drizzle-orm';
 import { startPg, dockerAvailable, type PgFixture } from './helpers/pg.js';
-import { buildApp } from '../src/app.js';
-import { loadConfig } from '../src/platform/config.js';
+import { buildTestApp } from './helpers/app.js';
 import { seed } from '../src/db/seed.js';
 import * as t from '../src/db/schema.js';
 import { MockGitClient, MockGitHubClient } from '../src/adapters/mocks.js';
@@ -86,10 +85,8 @@ d('Testcontainers: DB-backed routes via app.inject', () => {
   });
 
   it('POST /repos persists + enqueues a clone (mock git) and GET /repos lists it', async () => {
-    const config = loadConfig({ ...process.env, NODE_ENV: 'test' } as NodeJS.ProcessEnv);
     const git = new MockGitClient();
-    const app = await buildApp({
-      config,
+    const app = await buildTestApp({
       db: pg.handle.db,
       overrides: { git, github: new MockGitHubClient() },
     });
@@ -113,9 +110,7 @@ d('Testcontainers: DB-backed routes via app.inject', () => {
   });
 
   it('GET /repos/:id/pulls imports PRs (mock GitHub) idempotently', async () => {
-    const config = loadConfig({ ...process.env, NODE_ENV: 'test' } as NodeJS.ProcessEnv);
-    const app = await buildApp({
-      config,
+    const app = await buildTestApp({
       db: pg.handle.db,
       overrides: { git: new MockGitClient(), github: new MockGitHubClient() },
     });
@@ -132,9 +127,7 @@ d('Testcontainers: DB-backed routes via app.inject', () => {
   });
 
   it('POST /repos/:id/poll syncs PR list and does NOT trigger a review', async () => {
-    const config = loadConfig({ ...process.env, NODE_ENV: 'test' } as NodeJS.ProcessEnv);
-    const app = await buildApp({
-      config,
+    const app = await buildTestApp({
       db: pg.handle.db,
       overrides: { git: new MockGitClient(), github: new MockGitHubClient() },
     });

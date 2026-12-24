@@ -1,4 +1,9 @@
 {
+  "overview": {
+    "description": "Description",
+    "noDescriptionTitle": "No description",
+    "noDescriptionBody": "The author didn't add a description to this pull request."
+  },
   "finding": {
     "accepted": "accepted",
     "dismissed": "dismissed",

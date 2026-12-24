@@ -34,12 +34,15 @@ flowchart LR
 
 ## Two different statuses
 
-- `pull_requests.status` is GitHub's state: `open`, `merged` or `closed`. Exception: `needs_review` is the column's default, and the seeded PR is stored with it. To find open PRs, exclude `merged` and `closed` instead of matching `open`.
+- `pull_requests.status` is GitHub's state: `open`, `merged` or `closed`. Exception: `needs_review` is the column's default, and the seeded PRs are stored with it. To find open PRs, exclude `merged` and `closed` instead of matching `open`.
 - The review statuses in the PR list (`needs_review`, `reviewed`, `stale`) don't come from this column. `deriveReviewStatus` works them out each time the PR list is read. The rules are in [`../specs/pr-list.md`](../specs/pr-list.md).
 
 ## Skills
 
 - `skills` holds the text; `skill_versions` keeps old bodies. Only a body change bumps `skills.version`.
+- `skill_versions.created_at` is when that version was replaced, not when it was written. A version's own date is the `created_at` of the version before it, or `skills.created_at` for the first one (`buildSkillVersionSummaries` in `modules/skills/version-history.ts`).
+- The current version's note is in `skills.version_note`. It moves to `skill_versions.note` when the body is replaced.
+- `skills.injection_status` and `injection_findings` are the injection check's result for the current text. A constraint allows `enabled` only when the status is `clean`, so a raw insert with `enabled: true` must set both.
 - `agent_skills` links agents to skills, with `order` (prompt order) and `enabled` (the per-agent switch).
 - A skill reaches a prompt only when `skills.enabled` and `agent_skills.enabled` are both true. The query is `listActiveSkills` in `modules/reviews/repository/skill.repo.ts`.
 - `agent_count` and `skill_count` are counted from `agent_skills` on read, never stored. The rules are in [`../../docs/specs/skills.md`](../../docs/specs/skills.md).

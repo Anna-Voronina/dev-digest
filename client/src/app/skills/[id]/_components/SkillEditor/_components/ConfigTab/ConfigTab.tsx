@@ -1,4 +1,5 @@
-/* ConfigTab — edit a skill: global Enabled switch (saved at once), name,
+/* ConfigTab — edit a skill: global Enabled switch (saved at once, locked until the
+   skill passes the injection check), name,
    directive description, type and Markdown body (saved with "Save skill"),
    plus the danger zone to delete it. The parent remounts it per skill. */
 "use client";
@@ -6,11 +7,13 @@
 import { useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { Badge, Button, Modal, Toggle } from "@devdigest/ui";
-import type { Skill } from "@devdigest/shared";
-import { useDeleteSkill, useUpdateSkill } from "@/domains/skills/mutations";
+import { Badge, Button, FormField, TextInput, Toggle } from "@devdigest/ui";
+import type { Skill, UpdateSkillInput } from "@devdigest/shared";
+import { SKILL_VERSION_NOTE_MAX } from "@/domains/skills/constants";
+import { useIsSavingSkillText, useUpdateSkill } from "@/domains/skills/mutations";
 import { skillFormSchema, type SkillFormValues } from "@/domains/skills/schemas";
 import {
+  canEnableSkill,
   getChangedSkillFields,
   getSkillFormErrorKeys,
   isSkillFormValid,
@@ -18,7 +21,9 @@ import {
 } from "@/domains/skills/utils";
 import { useInvalidateAgentSkills } from "@/domains/agents/queries";
 import { useToast } from "@/lib/toast";
-import { SkillFormFields } from "../../../../../_components/SkillFormFields";
+import { SkillFormFields } from "@/app/_components/SkillFormFields";
+import { CheckSkillButton } from "@/app/skills/_components/CheckSkillButton";
+import { DeleteSkillModal } from "@/app/skills/_components/DeleteSkillModal";
 
 interface IConfigTabProps {
   skill: Skill;
@@ -31,16 +36,30 @@ export function ConfigTab({ skill }: IConfigTabProps) {
   const invalidateAgentSkills = useInvalidateAgentSkills();
   const saveSkill = useUpdateSkill({ onChanged: invalidateAgentSkills });
   const toggleSkill = useUpdateSkill({ onChanged: invalidateAgentSkills });
-  const deleteSkill = useDeleteSkill({ onChanged: invalidateAgentSkills });
   const [values, setValues] = useState<SkillFormValues>(() => {
     return toSkillFormValues(skill);
   });
+  const [formSkill, setFormSkill] = useState(skill);
+  const [versionNote, setVersionNote] = useState("");
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
 
+  const isSaving = useIsSavingSkillText(skill.id);
+
+  // The skill changed outside this form, e.g. a save finished after a tab switch: follow it, but keep unsaved edits.
+  if (skill !== formSkill) {
+    setFormSkill(skill);
+
+    if (Object.keys(getChangedSkillFields(formSkill, values)).length === 0) {
+      setValues(toSkillFormValues(skill));
+    }
+  }
+
+  const injectionStatus = skill.injection_check.status;
+  const isBodyChanged = values.body !== skill.body;
   const isDirty = Object.keys(getChangedSkillFields(skill, values)).length > 0;
   // Save stays disabled while the form is invalid, so errors show as soon as a field changes.
   const errorKeys = isDirty ? getSkillFormErrorKeys(values) : {};
-  const canSave = isDirty && isSkillFormValid(values) && !saveSkill.isPending;
+  const canSave = isDirty && isSkillFormValid(values) && !isSaving;
 
   const handleChange = (patch: Partial<SkillFormValues>) => {
     setValues((currentValues) => {
@@ -59,7 +78,7 @@ export function ConfigTab({ skill }: IConfigTabProps) {
       return;
     }
 
-    const patch = getChangedSkillFields(skill, result.data);
+    const patch: UpdateSkillInput = getChangedSkillFields(skill, result.data);
 
     if (Object.keys(patch).length === 0) {
       setValues(toSkillFormValues(skill));
@@ -67,11 +86,18 @@ export function ConfigTab({ skill }: IConfigTabProps) {
       return;
     }
 
+    const trimmedNote = versionNote.trim();
+
+    if (isBodyChanged && trimmedNote) {
+      patch.version_note = trimmedNote;
+    }
+
     saveSkill.mutate(
       { id: skill.id, patch },
       {
         onSuccess: (savedSkill) => {
           setValues(toSkillFormValues(savedSkill));
+          setVersionNote("");
           toast.success(t("config.savedToast", { version: savedSkill.version }));
         },
       },
@@ -80,6 +106,7 @@ export function ConfigTab({ skill }: IConfigTabProps) {
 
   const handleCancel = () => {
     setValues(toSkillFormValues(skill));
+    setVersionNote("");
   };
 
   const handleOpenDelete = () => {
@@ -90,13 +117,8 @@ export function ConfigTab({ skill }: IConfigTabProps) {
     setIsDeleteOpen(false);
   };
 
-  const handleConfirmDelete = () => {
-    deleteSkill.mutate(skill.id, {
-      onSuccess: () => {
-        toast.success(t("config.deletedToast"));
-        router.push("/skills");
-      },
-    });
+  const handleDeleted = () => {
+    router.push("/skills");
   };
 
   const renderBold = (chunks: ReactNode) => {
@@ -110,24 +132,49 @@ export function ConfigTab({ skill }: IConfigTabProps) {
         <Badge color="var(--text-secondary)" icon="GitCommit">
           {t("detail.version", { version: skill.version })}
         </Badge>
-        <label className="ml-auto flex items-center gap-2 text-[13px] text-text-secondary">
-          {t("config.enabled")}
-          <Toggle on={skill.enabled} onChange={handleToggleEnabled} size={16} />
-        </label>
+        <div className="ml-auto flex items-center gap-3">
+          {/* The warning panel above the tabs has the same button for a skill that didn't pass. */}
+          {injectionStatus === "clean" && <CheckSkillButton skill={skill} />}
+          <label className="flex items-center gap-2 text-[13px] text-text-secondary">
+            {t("config.enabled")}
+            <Toggle
+              on={skill.enabled}
+              onChange={handleToggleEnabled}
+              size={16}
+              disabled={!canEnableSkill(skill)}
+              title={injectionStatus === "clean" ? undefined : t(`injection.lockedTitle.${injectionStatus}`)}
+            />
+          </label>
+        </div>
       </div>
 
-      <SkillFormFields
-        values={values}
-        errorKeys={errorKeys}
-        onChange={handleChange}
-        isBodyUnsaved={values.body !== skill.body}
-      />
+      {/* Locked while saving: the answer replaces the values, so text typed meanwhile would be lost. */}
+      <fieldset disabled={isSaving} className={`m-0 min-w-0 border-0 p-0 ${isSaving ? "opacity-60" : ""}`}>
+        <SkillFormFields
+          values={values}
+          errorKeys={errorKeys}
+          onChange={handleChange}
+          isBodyUnsaved={isBodyChanged}
+        />
+
+        {isBodyChanged && (
+          <FormField label={t("config.versionNote")} hint={t("config.versionNoteHint")}>
+            <TextInput
+              value={versionNote}
+              onChange={setVersionNote}
+              placeholder={t("config.versionNotePlaceholder")}
+              aria-label={t("config.versionNote")}
+              maxLength={SKILL_VERSION_NOTE_MAX}
+            />
+          </FormField>
+        )}
+      </fieldset>
 
       <div className="mt-2 flex items-center gap-2">
         <Button kind="primary" icon="Check" onClick={handleSave} disabled={!canSave}>
-          {saveSkill.isPending ? t("config.saving") : t("config.save")}
+          {isSaving ? t("config.saving") : t("config.save")}
         </Button>
-        <Button kind="ghost" onClick={handleCancel} disabled={!isDirty || saveSkill.isPending}>
+        <Button kind="ghost" onClick={handleCancel} disabled={!isDirty || isSaving}>
           {t("config.cancel")}
         </Button>
         <span className="ml-auto text-xs text-text-muted">
@@ -146,22 +193,7 @@ export function ConfigTab({ skill }: IConfigTabProps) {
       </div>
 
       {isDeleteOpen && (
-        <Modal
-          width={440}
-          title={t("config.deleteConfirmTitle", { name: skill.name })}
-          subtitle={t("config.dangerBody")}
-          onClose={handleCloseDelete}
-          footer={
-            <div className="flex justify-end gap-2.5">
-              <Button kind="ghost" onClick={handleCloseDelete}>
-                {t("config.cancel")}
-              </Button>
-              <Button kind="danger" icon="Trash" onClick={handleConfirmDelete} disabled={deleteSkill.isPending}>
-                {deleteSkill.isPending ? t("config.deleting") : t("config.deleteConfirm")}
-              </Button>
-            </div>
-          }
-        />
+        <DeleteSkillModal skill={skill} onClose={handleCloseDelete} onDeleted={handleDeleted} />
       )}
     </div>
   );

@@ -3,6 +3,7 @@
 
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api";
+import { forgetDeletedData } from "../query-cache";
 import type { Agent, ModelInfo, Provider, ReviewStrategy } from "@devdigest/shared";
 
 /** The agents list. Exported for domains/agents, which refreshes it because it embeds skill counts. */
@@ -78,7 +79,7 @@ export function useDeleteAgent() {
     mutationFn: (id: string) => api.del<{ ok: boolean }>(`/agents/${id}`),
     onSuccess: (_d, id) => {
       qc.invalidateQueries({ queryKey: AGENTS_QUERY_KEY });
-      qc.removeQueries({ queryKey: ["agent", id] });
+      forgetDeletedData(qc, ["agent", id]);
     },
   });
 }

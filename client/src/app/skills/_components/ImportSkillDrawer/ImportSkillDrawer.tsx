@@ -1,30 +1,51 @@
-/* ImportSkillDrawer — import a skill from a .md file or a .zip with SKILL.md.
-   Pick a file → the server extracts the skill (saves nothing) → the user reads
+/* ImportSkillDrawer — import a skill from a .md file, a .zip with SKILL.md, or a
+   link to a .md file. Pick a file or fetch a link → the server extracts the skill and
+   checks it for prompt injection (saves nothing) → the user reads
    and edits the preview → "Import skill" saves it, disabled. Scripts and other
    archive entries are listed as skipped; they are never run or stored.
    The drawer owns the step, the values and the requests; ImportFilePicker and
-   ImportPreview render the two steps. */
+   ImportUrlForm render the first step, ImportPreview the second. */
 "use client";
 
 import { useState, type ChangeEvent } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { Button, Drawer } from "@devdigest/ui";
-import type { SkillImportPreview } from "@devdigest/shared";
-import { SKILL_IMPORT_MAX_BYTES } from "@/domains/skills/constants";
-import { useCreateSkill, usePreviewSkillImport } from "@/domains/skills/mutations";
+import { Button, Drawer, Tabs, type IconName } from "@devdigest/ui";
+import type { CreateSkillInput, SkillImportPreview } from "@devdigest/shared";
+import { SKILL_IMPORT_MAX_BYTES, SKILL_IMPORT_METHODS, type SkillImportMethodType } from "@/domains/skills/constants";
+import { useCreateSkill, usePreviewSkillImport, usePreviewSkillUrlImport } from "@/domains/skills/mutations";
 import { skillFormSchema, type SkillFormValues } from "@/domains/skills/schemas";
-import { encodeBase64, getSkillFormErrorKeys, hasImportableExtension } from "@/domains/skills/utils";
+import {
+  encodeBase64,
+  getSkillFormErrorKeys,
+  hasImportableExtension,
+  isImportableUrl,
+} from "@/domains/skills/utils";
 import { useToast } from "@/lib/toast";
 import { ImportFilePicker } from "./_components/ImportFilePicker";
 import { ImportPreview } from "./_components/ImportPreview";
+import { ImportUrlForm } from "./_components/ImportUrlForm";
 
-interface IImportedFile {
-  filename: string;
+const METHOD_ICONS: Record<SkillImportMethodType, IconName> = {
+  file: "Upload",
+  url: "Link",
+};
+
+const METHOD_SOURCES: Record<SkillImportMethodType, CreateSkillInput["source"]> = {
+  file: "imported_file",
+  url: "imported_url",
+};
+
+interface IImportedSkill {
+  /** The file name or the link it came from. */
+  origin: string;
+  method: SkillImportMethodType;
   preview: SkillImportPreview;
 }
 
 interface IImportSkillDrawerProps {
+  /** The tab the drawer opens on. */
+  initialMethod?: SkillImportMethodType;
   onClose: () => void;
 }
 
@@ -49,13 +70,17 @@ function readFileBytes(file: File): Promise<ArrayBuffer> {
   });
 }
 
-export function ImportSkillDrawer({ onClose }: IImportSkillDrawerProps) {
+export function ImportSkillDrawer({ initialMethod = "file", onClose }: IImportSkillDrawerProps) {
   const t = useTranslations("skills");
   const router = useRouter();
   const toast = useToast();
   const previewImport = usePreviewSkillImport();
+  const previewUrlImport = usePreviewSkillUrlImport();
   const createSkill = useCreateSkill();
-  const [importedFile, setImportedFile] = useState<IImportedFile | null>(null);
+  const [method, setMethod] = useState<SkillImportMethodType>(initialMethod);
+  const [importedSkill, setImportedSkill] = useState<IImportedSkill | null>(null);
+  const [url, setUrl] = useState("");
+  const [urlErrorKey, setUrlErrorKey] = useState<string | null>(null);
   const [values, setValues] = useState<SkillFormValues | null>(null);
   const [pickErrorKey, setPickErrorKey] = useState<string | null>(null);
   const [isReading, setIsReading] = useState(false);
@@ -63,7 +88,62 @@ export function ImportSkillDrawer({ onClose }: IImportSkillDrawerProps) {
 
   const errorKeys = isSubmitted && values ? getSkillFormErrorKeys(values) : {};
   const serverError = previewImport.error instanceof Error ? previewImport.error.message : null;
-  const isBusy = isReading || previewImport.isPending;
+  const urlServerError = previewUrlImport.error instanceof Error ? previewUrlImport.error.message : null;
+  const isBusy = isReading || previewImport.isPending || previewUrlImport.isPending;
+
+  const methodTabs = SKILL_IMPORT_METHODS.map((importMethod) => {
+    return { key: importMethod, label: t(`drawer.tabs.${importMethod}`), icon: METHOD_ICONS[importMethod] };
+  });
+
+  const showPreview = (imported: IImportedSkill) => {
+    const { preview } = imported;
+
+    setImportedSkill(imported);
+    setValues({ name: preview.name, description: preview.description, type: preview.type, body: preview.body });
+    setIsSubmitted(false);
+  };
+
+  const handleMethodChange = (tabKey: string) => {
+    const nextMethod = SKILL_IMPORT_METHODS.find((importMethod) => {
+      return importMethod === tabKey;
+    });
+
+    // Switching while a preview is on its way would open it under the other tab.
+    if (!nextMethod || isBusy) {
+      return;
+    }
+
+    setMethod(nextMethod);
+  };
+
+  const handleUrlChange = (nextUrl: string) => {
+    setUrl(nextUrl);
+    setUrlErrorKey(null);
+    previewUrlImport.reset();
+  };
+
+  const handleFetchUrl = () => {
+    const link = url.trim();
+
+    if (!link || isBusy) {
+      return;
+    }
+
+    if (!isImportableUrl(link)) {
+      setUrlErrorKey("url.invalid");
+
+      return;
+    }
+
+    previewUrlImport.mutate(
+      { url: link },
+      {
+        onSuccess: (preview) => {
+          showPreview({ origin: link, method: "url", preview });
+        },
+      },
+    );
+  };
 
   const handleFileChange = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -105,9 +185,7 @@ export function ImportSkillDrawer({ onClose }: IImportSkillDrawerProps) {
       { filename: file.name, content_base64: contentBase64 },
       {
         onSuccess: (preview) => {
-          setImportedFile({ filename: file.name, preview });
-          setValues({ name: preview.name, description: preview.description, type: preview.type, body: preview.body });
-          setIsSubmitted(false);
+          showPreview({ origin: file.name, method: "file", preview });
         },
       },
     );
@@ -124,22 +202,23 @@ export function ImportSkillDrawer({ onClose }: IImportSkillDrawerProps) {
   };
 
   const handleBack = () => {
-    setImportedFile(null);
+    setImportedSkill(null);
     setValues(null);
     setPickErrorKey(null);
     previewImport.reset();
+    previewUrlImport.reset();
   };
 
   const handleConfirm = () => {
     setIsSubmitted(true);
     const result = skillFormSchema.safeParse(values);
 
-    if (!result.success) {
+    if (!result.success || !importedSkill) {
       return;
     }
 
     createSkill.mutate(
-      { ...result.data, source: "imported_file", enabled: false },
+      { ...result.data, source: METHOD_SOURCES[importedSkill.method], enabled: false },
       {
         onSuccess: (skill) => {
           toast.success(t("import.importedToast", { name: skill.name }));
@@ -180,24 +259,39 @@ export function ImportSkillDrawer({ onClose }: IImportSkillDrawerProps) {
       title={t("import.title")}
       subtitle={t("import.subtitle")}
       onClose={onClose}
-      footer={importedFile ? previewFooter : pickFooter}
+      footer={importedSkill ? previewFooter : pickFooter}
     >
-      {importedFile && values ? (
+      {importedSkill && values ? (
         <ImportPreview
-          filename={importedFile.filename}
+          origin={importedSkill.origin}
+          injectionCheck={importedSkill.preview.injection_check}
           values={values}
           errorKeys={errorKeys}
-          skippedFiles={importedFile.preview.skipped_files}
-          warnings={importedFile.preview.warnings}
+          skippedFiles={importedSkill.preview.skipped_files}
+          warnings={importedSkill.preview.warnings}
           onChange={handleChange}
         />
       ) : (
-        <ImportFilePicker
-          isBusy={isBusy}
-          pickErrorKey={pickErrorKey}
-          serverError={serverError}
-          onFileChange={handleFileChange}
-        />
+        <div className="flex flex-col gap-5">
+          <Tabs tabs={methodTabs} value={method} onChange={handleMethodChange} pad="0" />
+          {method === "file" ? (
+            <ImportFilePicker
+              isBusy={isBusy}
+              pickErrorKey={pickErrorKey}
+              serverError={serverError}
+              onFileChange={handleFileChange}
+            />
+          ) : (
+            <ImportUrlForm
+              url={url}
+              isBusy={isBusy}
+              urlErrorKey={urlErrorKey}
+              serverError={urlServerError}
+              onUrlChange={handleUrlChange}
+              onSubmit={handleFetchUrl}
+            />
+          )}
+        </div>
       )}
     </Drawer>
   );

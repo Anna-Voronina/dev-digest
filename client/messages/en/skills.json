@@ -46,8 +46,10 @@
     "disabled": "disabled",
     "tabs": {
       "config": "Config",
-      "preview": "Preview"
-    }
+      "preview": "Preview",
+      "versions": "Versions"
+    },
+    "showVersions": "v{version} - show version history"
   },
   "drawer": {
     "title": "Add a skill",
@@ -72,11 +74,13 @@
   },
   "url": {
     "label": "Skill URL",
-    "hint": "Fetched server-side, stored as untrusted, and left disabled until vetted.",
-    "placeholder": "https://example.com/skills/security.md",
+    "hint": "A public https link to one Markdown file. GitHub file pages work too. Nothing is saved until you confirm.",
+    "placeholder": "https://github.com/owner/repo/blob/main/SKILL.md",
     "fetching": "Fetching…",
     "import": "Import from URL",
-    "success": "Imported \"{name}\". Disabled until you vet + enable it."
+    "success": "Imported \"{name}\". Disabled until you vet + enable it.",
+    "fetch": "Fetch",
+    "invalid": "Enter a full link that starts with https://."
   },
   "community": {
     "searchPlaceholder": "Search community skills (e.g. security)…",
@@ -122,7 +126,8 @@
     "agentCount": "{count, plural, one {# agent} other {# agents}}",
     "reviewBeforeEnabling": "review before enabling",
     "reviewBeforeEnablingTitle": "Someone else wrote this skill. Read its body before you enable it.",
-    "toggle": "Enable {name}"
+    "toggle": "Enable {name}",
+    "delete": "Delete {name}"
   },
   "form": {
     "name": "Name",
@@ -158,7 +163,10 @@
     "deleteConfirmTitle": "Delete “{name}”?",
     "deleteConfirm": "Delete skill",
     "deleting": "Deleting…",
-    "deletedToast": "Skill deleted"
+    "deletedToast": "Skill deleted",
+    "versionNote": "What changed",
+    "versionNoteHint": "Optional. Shown next to this version in the Versions tab.",
+    "versionNotePlaceholder": "Added a check for error branches"
   },
   "previewTab": {
     "title": "Preview",
@@ -173,10 +181,10 @@
   },
   "import": {
     "title": "Import a skill",
-    "subtitle": "From a Markdown file, or a .zip that holds a SKILL.md",
+    "subtitle": "From a Markdown file, a .zip that holds a SKILL.md, or a link",
     "pickLabel": "Skill file",
     "pickHint": ".md, .markdown or .zip, up to 1 MB. Nothing is saved until you confirm.",
-    "reading": "Reading the file…",
+    "reading": "Reading and checking the file…",
     "errors": {
       "tooLarge": "The file is larger than 1 MB.",
       "wrongType": "Choose a .md, .markdown or .zip file.",
@@ -197,5 +205,64 @@
   },
   "editor": {
     "unsaved": "unsaved"
+  },
+  "versions": {
+    "title": "Version history",
+    "count": "{count, plural, one {# version} other {# versions}}",
+    "subtitle": "Every change to the skill body is saved as a version. Restoring one adds a new version; nothing is overwritten.",
+    "loadError": "Could not load the version history.",
+    "versionLoadError": "Could not load this version.",
+    "initialNote": "Initial version",
+    "lineChanges": "+{additions} −{deletions} lines",
+    "endLineBreak": "Line break at the end",
+    "noNote": "No note",
+    "current": "Current",
+    "sameAsCurrent": "same text as current",
+    "diff": "Diff",
+    "diffLabel": "Diff v{version}",
+    "restore": "Restore",
+    "restoreLabel": "Restore v{version}",
+    "restoring": "Restoring…",
+    "restoredToast": "Restored v{from} as v{to}",
+    "diffTitle": "v{version} compared with current v{current}",
+    "diffSubtitle": "What restoring v{version} would change: green lines are added, red lines are removed.",
+    "endLineBreakDifference": "Only the line break at the end is different.",
+    "tooDifferent": "This version and the current one differ too much to compare line by line. You can still restore it.",
+    "noDifference": "This version has the same text as the current one.",
+    "close": "Close"
+  },
+  "injection": {
+    "badge": {
+      "flagged": "Injection detected",
+      "unchecked": "Not checked",
+      "clean": "No injection found"
+    },
+    "title": {
+      "flagged": "Injection detected",
+      "unchecked": "Not checked for injection"
+    },
+    "badgeTitle": {
+      "flagged": "Injection detected. Edit the text until it passes the check to enable this skill.",
+      "unchecked": "Check this skill for injection before you enable it.",
+      "clean": "The check found no injection in the current text. It can miss an attack, so read the skill before you enable it."
+    },
+    "lockedTitle": {
+      "flagged": "Injection detected. Edit the text until it passes the check to enable this skill.",
+      "unchecked": "Check this skill for injection before you enable it."
+    },
+    "savedHint": {
+      "flagged": "This skill can't be enabled. Fix the text below and save; it's checked again automatically.",
+      "unchecked": "This skill can't be enabled until its text passes the check."
+    },
+    "previewHint": {
+      "flagged": "You can save this skill, but it stays locked until its text is fixed and passes the check.",
+      "unchecked": "The check could not run. You can save the skill, but it can't be enabled until it passes. Make sure the model and its API key are set in Settings."
+    },
+    "checkNow": "Check now",
+    "checkAgain": "Check again",
+    "checking": "Checking…",
+    "checkLabel": "{action}: {name}",
+    "passedToast": "“{name}” passed the check. You can enable it now.",
+    "flaggedToast": "Injection detected in “{name}”. It can't be enabled."
   }
 }

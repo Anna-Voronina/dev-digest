@@ -2,17 +2,16 @@ import { describe, it, expect } from "vitest";
 import type { AgentSkill, Skill } from "@devdigest/shared";
 import {
   appendAgentSkill,
-  countActiveAgentSkills,
+  getEnabledAgentSkills,
   getUnassignedSkills,
   hasAgentSkillsChanged,
   moveAgentSkill,
   removeAgentSkill,
   toSetAgentSkillsInput,
-  toggleAgentSkill,
 } from "./utils";
 
 function buildSkill(id: string, enabled = true): Skill {
-  return { id, name: id, description: "", type: "custom", source: "manual", body: "", enabled, version: 1 };
+  return { id, name: id, description: "", type: "custom", source: "manual", body: "", enabled, version: 1, injection_check: { status: "clean", findings: [] } };
 }
 
 const LIST: AgentSkill[] = [
@@ -28,21 +27,28 @@ function getIds(agentSkills: AgentSkill[]): string[] {
 }
 
 describe("agent skill draft utils", () => {
-  it("counts only skills on for the agent and on globally", () => {
-    expect(countActiveAgentSkills(LIST)).toBe(1);
+  it("keeps only the skills that are on, renumbered", () => {
+    const enabledSkills = getEnabledAgentSkills(LIST);
+
+    expect(getIds(enabledSkills)).toEqual(["first", "third"]);
+    expect(enabledSkills.map((agentSkill) => agentSkill.order)).toEqual([0, 1]);
   });
 
-  it("moves an item and renumbers the order", () => {
-    const moved = moveAgentSkill(LIST, 2, -1);
+  it("moves a skill to another one's place, in both directions, and renumbers the order", () => {
+    const movedUp = moveAgentSkill(LIST, "third", "first");
 
-    expect(getIds(moved)).toEqual(["first", "third", "second"]);
-    expect(moved.map((agentSkill) => agentSkill.order)).toEqual([0, 1, 2]);
-    expect(moveAgentSkill(LIST, 0, -1)).toBe(LIST);
-    expect(moveAgentSkill(LIST, 2, 1)).toBe(LIST);
+    expect(getIds(movedUp)).toEqual(["third", "first", "second"]);
+    expect(movedUp.map((agentSkill) => agentSkill.order)).toEqual([0, 1, 2]);
+    expect(getIds(moveAgentSkill(LIST, "first", "third"))).toEqual(["second", "third", "first"]);
   });
 
-  it("toggles, removes and appends", () => {
-    expect(toggleAgentSkill(LIST, "second", true)[1]?.enabled).toBe(true);
+  it("leaves the list as it is when there is nothing to move", () => {
+    expect(moveAgentSkill(LIST, "first", "first")).toBe(LIST);
+    expect(moveAgentSkill(LIST, "unknown", "first")).toBe(LIST);
+    expect(moveAgentSkill(LIST, "first", "unknown")).toBe(LIST);
+  });
+
+  it("removes and appends", () => {
     expect(getIds(removeAgentSkill(LIST, "first"))).toEqual(["second", "third"]);
 
     const appended = appendAgentSkill(LIST, buildSkill("fourth"));
@@ -62,8 +68,8 @@ describe("agent skill draft utils", () => {
 
   it("detects changes in order and switches", () => {
     expect(hasAgentSkillsChanged(LIST, LIST)).toBe(false);
-    expect(hasAgentSkillsChanged(moveAgentSkill(LIST, 0, 1), LIST)).toBe(true);
-    expect(hasAgentSkillsChanged(toggleAgentSkill(LIST, "first", false), LIST)).toBe(true);
+    expect(hasAgentSkillsChanged(moveAgentSkill(LIST, "first", "second"), LIST)).toBe(true);
+    expect(hasAgentSkillsChanged([{ ...LIST[0]!, enabled: false }, ...LIST.slice(1)], LIST)).toBe(true);
     expect(hasAgentSkillsChanged(LIST.slice(1), LIST)).toBe(true);
   });
 

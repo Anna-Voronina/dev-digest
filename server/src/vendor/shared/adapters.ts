@@ -286,3 +286,16 @@ export interface SecretsProvider {
    */
   set?(key: SecretKey, value: string): Promise<void>;
 }
+
+// ---------- Remote files ----------
+export interface RemoteFile {
+  /** Where the file was found after redirects. */
+  url: string;
+  contentType: string | null;
+  bytes: Uint8Array;
+}
+
+/** Downloads a file from a link a user typed in. Must refuse anything that isn't a public https address. */
+export interface RemoteFileFetcher {
+  fetchFile(url: string, limits: { maxBytes: number; timeoutMs: number }): Promise<RemoteFile>;
+}

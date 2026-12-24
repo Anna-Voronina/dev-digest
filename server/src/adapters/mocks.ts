@@ -31,6 +31,8 @@ import type {
   AuthWorkspace,
   SecretsProvider,
   SecretKey,
+  RemoteFile,
+  RemoteFileFetcher,
 } from '@devdigest/shared';
 import { parseUnifiedDiff } from './git/diff-parser.js';
 
@@ -326,5 +328,28 @@ export class MockSecretsProvider implements SecretsProvider {
   constructor(private secrets: Partial<Record<string, string>> = {}) {}
   async get(key: SecretKey): Promise<string | undefined> {
     return this.secrets[key as string];
+  }
+}
+
+// ---------- Mock remote files ----------
+/** Answers with the file set for a link; any other link fails like an unreachable one. */
+export class MockRemoteFileFetcher implements RemoteFileFetcher {
+  public requestedUrls: string[] = [];
+
+  constructor(private files: Record<string, { text: string; contentType?: string }> = {}) {}
+
+  async fetchFile(url: string): Promise<RemoteFile> {
+    this.requestedUrls.push(url);
+    const file = this.files[url];
+
+    if (!file) {
+      throw new Error(`MockRemoteFileFetcher has no file for ${url}`);
+    }
+
+    return {
+      url,
+      contentType: file.contentType ?? 'text/plain; charset=utf-8',
+      bytes: new TextEncoder().encode(file.text),
+    };
   }
 }

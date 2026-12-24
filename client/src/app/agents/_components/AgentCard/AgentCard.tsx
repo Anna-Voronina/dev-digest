@@ -16,12 +16,15 @@ export function AgentCard({
   skillCount,
   onClick,
   onToggle,
+  onDeleted,
 }: {
   ag: Agent;
   active?: boolean;
   skillCount?: number;
   onClick?: () => void;
   onToggle?: (enabled: boolean) => void;
+  /** Runs after the agent is deleted from this card. */
+  onDeleted?: () => void;
 }) {
   const t = useTranslations("agents");
   const del = useDeleteAgent();
@@ -41,7 +44,9 @@ export function AgentCard({
         <button
           onClick={(e) => {
             e.stopPropagation();
-            if (window.confirm(`Delete agent "${ag.name}"? This cannot be undone.`)) del.mutate(ag.id);
+            if (window.confirm(`Delete agent "${ag.name}"? This cannot be undone.`)) {
+              del.mutate(ag.id, { onSuccess: onDeleted });
+            }
           }}
           disabled={del.isPending}
           title="Delete agent"

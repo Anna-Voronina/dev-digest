@@ -1,4 +1,4 @@
-/* ImportPreview — the import drawer's second step: the trust warning, the
+/* ImportPreview — the import drawer's second step: the injection check's result, the trust warning, the
    editable fields, the body (rendered or raw) and what the server skipped or
    warned about. The drawer owns the values and saves them. */
 "use client";
@@ -7,9 +7,11 @@ import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { Button, Card, Icon, Markdown } from "@devdigest/ui";
 import { SKILL_BODY_MAX } from "@/domains/skills/constants";
+import type { InjectionCheck } from "@devdigest/shared";
 import type { SkillFormErrorKeysType, SkillFormValues } from "@/domains/skills/schemas";
-import { SkillBodyEditor } from "../../../SkillBodyEditor";
-import { SkillFormFields } from "../../../SkillFormFields";
+import { SkillBodyEditor } from "@/app/_components/SkillBodyEditor";
+import { SkillFormFields } from "@/app/_components/SkillFormFields";
+import { InjectionPanel } from "../../../InjectionPanel";
 
 type BodyViewType = "rendered" | "raw";
 
@@ -17,7 +19,9 @@ type BodyViewType = "rendered" | "raw";
 const IMPORT_BODY_HEIGHT = 360;
 
 interface IImportPreviewProps {
-  filename: string;
+  /** The file name or the link it came from. */
+  origin: string;
+  injectionCheck: InjectionCheck;
   values: SkillFormValues;
   /** Message keys of the errors to show; empty until the user confirms. */
   errorKeys: SkillFormErrorKeysType;
@@ -27,7 +31,15 @@ interface IImportPreviewProps {
   onChange: (patch: Partial<SkillFormValues>) => void;
 }
 
-export function ImportPreview({ filename, values, errorKeys, skippedFiles, warnings, onChange }: IImportPreviewProps) {
+export function ImportPreview({
+  origin,
+  injectionCheck,
+  values,
+  errorKeys,
+  skippedFiles,
+  warnings,
+  onChange,
+}: IImportPreviewProps) {
   const t = useTranslations("skills");
   const [bodyView, setBodyView] = useState<BodyViewType>("rendered");
 
@@ -41,14 +53,18 @@ export function ImportPreview({ filename, values, errorKeys, skippedFiles, warni
 
   return (
     <div className="flex flex-col gap-5">
+      {injectionCheck.status !== "clean" && (
+        <InjectionPanel check={injectionCheck} hint={t(`injection.previewHint.${injectionCheck.status}`)} />
+      )}
+
       <div role="note" className="flex gap-2.5 rounded-lg border border-warn bg-warn-bg p-3 text-[13px] leading-snug">
         <Icon.AlertTriangle size={16} className="mt-px shrink-0 text-warn" />
         <span>{t("import.trustWarning")}</span>
       </div>
 
-      <div className="mono flex items-center gap-1.5 text-xs text-text-muted">
-        <Icon.FileText size={12} />
-        {t("import.fromFile", { filename })}
+      <div className="mono flex items-center gap-1.5 break-all text-xs text-text-muted">
+        <Icon.FileText size={12} className="shrink-0" />
+        {t("import.fromFile", { filename: origin })}
       </div>
 
       <div>

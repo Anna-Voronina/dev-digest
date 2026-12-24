@@ -237,34 +237,6 @@
   },
   {
     "type": "dependency",
-    "from": "src/modules/settings/feature-models.ts",
-    "to": "node_modules/drizzle-orm/index.cjs",
-    "unresolvedTo": "drizzle-orm",
-    "dependencyTypes": [
-      "npm",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "application-no-database"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/modules/settings/feature-models.ts",
-    "to": "src/db/schema.ts",
-    "unresolvedTo": "../../db/schema.js",
-    "dependencyTypes": [
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "application-no-database"
-    }
-  },
-  {
-    "type": "dependency",
     "from": "src/modules/repo-intel/pipeline/full.ts",
     "to": "src/adapters/astgrep/index.ts",
     "unresolvedTo": "../../../adapters/astgrep/index.js",

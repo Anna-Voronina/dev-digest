@@ -9,7 +9,7 @@ Component → hook in `src/lib/hooks/` → `api` in `src/lib/api.ts` → Fastify
 Requests with a new query key use `src/domains/<domain>/` instead of `src/lib/hooks/`: component → `queries.ts` or `mutations.ts` → `service.ts` → `api`. See the `frontend-architecture` skill.
 
 - `apiFetch` is the only place that calls `fetch`. It turns network and HTTP failures into an `ApiError` with a `status`; 0 means the API can't be reached.
-- TanStack Query caches the results. Defaults in `src/lib/providers.tsx`: data counts as fresh for 30 seconds, one retry, no reload when the window gets focus.
+- TanStack Query caches the results. Defaults in `src/lib/providers.tsx` (`createQueryClient`): data counts as fresh for 30 seconds, one retry, no reload when the window gets focus.
 
 ## Main query keys
 
@@ -24,7 +24,10 @@ Requests with a new query key use `src/domains/<domain>/` instead of `src/lib/ho
 | `["repo-intel-state", repoId]` | index status | every 1.5 seconds, if the caller asks for it |
 | `["skills"]` | skill list, with agent counts | no |
 | `["skill", skillId]` | one skill | no |
+| `["skill-versions", skillId, "list"]` | a skill's version history | no |
+| `["skill-versions", skillId, version]` | one version, with its body | no |
 | `["agent-skills", agentId]` | an agent's skills, in prompt order | no |
+| `["conventions", repoId]` | convention candidates and the last scan | no |
 
 ## What an action refreshes
 
@@ -37,7 +40,8 @@ Requests with a new query key use `src/domains/<domain>/` instead of `src/lib/ho
 | Delete a review | `reviews` |
 | Refresh a repo | `repos`, `pulls` |
 | Create a skill | `skills` |
-| Update or delete a skill | `skills`, every `agent-skills`, `agents`; `skill` is set from the response, or removed on delete |
+| Update, check or delete a skill, or restore a version | `skills`, the skill's `skill-versions`, every `agent-skills`, `agents`; `skill` is set from the response. On delete, `skill` and `skill-versions` are removed, or only marked stale while a page shows them (`forgetDeletedData` in `src/lib/query-cache.ts`) |
+| Scan conventions, or change one | `conventions` (set from the response; reloaded when it fails) |
 | Save an agent's skills | `agent-skills` (set from the response), `agents`, `skills` |
 
 None of the review actions refresh `pulls`. After a review, the PR list can show old values until its next reload.
@@ -50,7 +54,7 @@ None of the review actions refresh `pulls`. After a review, the PR list can show
 
 ## Errors
 
-- A failed action always shows a toast.
+- A failed action shows a toast, unless its page shows the error itself: such a mutation sets `meta.showsOwnError` (`src/lib/mutation-errors.ts`). Today only the conventions scan does.
 - A failed load shows a toast only if the API can't be reached or returns a 5xx error. Other errors, such as 404, are left to the component.
 - Errors inside a review run arrive through the live log and also show a toast.
 
@@ -62,4 +66,5 @@ None of the review actions refresh `pulls`. After a review, the PR list can show
 | PR details | `?tab` | `overview` (default), `findings` (labelled "Agent runs") or `diff` (labelled "Files changed") |
 | PR details | `?trace` | id of the run whose trace is open |
 | Agent editor | `?tab` | editor tab; `config` by default, or `skills` |
-| Skill editor | `?tab` | `config` (default) or `preview` |
+| Skill editor | `?tab` | `config` (default), `preview` or `versions` |
+| Conventions | `?tab` | `pending` (default), `accepted` or `rejected` |

@@ -1,5 +1,7 @@
 /* nav.ts — sidebar nav groups + keyboard shortcut registry.
-   hrefs use :repoId token; the web app fills it from the active repo. */
+   hrefs use :repoId token; the web app fills it from the active repo.
+   Groups follow the design (WORKSPACE, SKILLS LAB, GLOBAL), listing only
+   pages that exist: add an item, or the GLOBAL group, when its page ships. */
 import type { IconName } from "./icons";
 
 export interface NavItemDef {
@@ -23,8 +25,14 @@ export const NAV: NavGroup[] = [
     section: "WORKSPACE",
     items: [
       { key: "pulls", label: "Pull Requests", icon: "GitPullRequest", href: "/repos/:repoId/pulls", gKey: "p" },
-      { key: "agents", label: "Agents", icon: "Cpu", href: "/agents", gKey: "a" },
+    ],
+  },
+  {
+    section: "SKILLS LAB",
+    items: [
       { key: "skills", label: "Skills", icon: "Sparkles", href: "/skills" },
+      { key: "agents", label: "Agents", icon: "Cpu", href: "/agents", gKey: "a" },
+      { key: "conventions", label: "Conventions", icon: "ListChecks", href: "/repos/:repoId/conventions" },
     ],
   },
 ];

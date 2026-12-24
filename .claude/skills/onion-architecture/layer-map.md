@@ -19,6 +19,7 @@ Ports are in `vendor/shared/adapters.ts` unless noted. `wiring.ts` gets them fro
 | simple-git | `GitClient` | `adapters/git/simple-git.ts` | `container.git` |
 | ripgrep | `CodeIndex` | `adapters/codeindex/ripgrep.ts` | `container.codeIndex` |
 | Secrets file | `SecretsProvider` | `adapters/secrets/local.ts` | `container.secrets` |
+| Files from a user's link (`node:https`) | `RemoteFileFetcher` | `adapters/http/public-file-fetcher.ts` | `container.remoteFiles` |
 | Local user and workspace | `AuthProvider` | `adapters/auth/local.ts` | through `getContext` |
 | js-tiktoken | `Tokenizer`, declared in the adapter file | `adapters/tokenizer/index.ts` | `container.tokenizer` |
 | dependency-cruiser | `DepGraph`, declared in the adapter file | `adapters/depgraph/index.ts` | `container.depgraph` |
@@ -29,11 +30,13 @@ Ports are in `vendor/shared/adapters.ts` unless noted. `wiring.ts` gets them fro
 
 ## Platform services
 
-These are classes without a shared port. Declare the methods you need in your own `ports.ts`:
+These are classes, and one function, without a shared port. Declare what you need in your own `ports.ts`:
 
 - `container.jobs`: background jobs ([example](examples.md#job-payloads-and-runtime-keys))
 - `container.runBus`: live run events ([example](examples.md#streaming-live-events))
 - `container.repoIntel`: the code index ([example](examples.md#using-another-module))
+- `container.featureModels`: the provider and model a workspace chose for a system feature
+- `container.readCloneFile`: one file of a repo's clone, read safely (`platform/contained-read.ts`)
 
 ## Known exceptions
 
@@ -45,7 +48,7 @@ The full list is in `server/dependency-cruiser/known-layer-violations.json`. Don
 | `modules/reviews` | The service, executor and diff loader take the whole `Container` and pass database rows around. | Own types, ports and `wiring.ts`. |
 | `routes.ts` in `pulls`, `polling`, `settings`, `workspace` | They query the database in the handler and have no service. | Follow the refactoring steps in `SKILL.md`. |
 | Services in `agents` and `repos` | They take `Container` and create their own repository, from before `wiring.ts`. | A `deps` object built in `wiring.ts`. |
-| `settings/feature-models.ts` | It takes `Container` and queries the database. | A repository behind a port. |
+| `settings/feature-models.ts` | Its functions take `Container`. New code uses `container.featureModels` instead. | Remove the file once nothing calls it. |
 | `helpers.ts` in `agents`, `pulls`, `repos`, `reviews` | They map database rows to API types. | Own types in `types.ts`, and the row mapping in the repository. |
 | `repos/service.ts` | It imports job names from `repo-intel`. | Move them to `modules/_shared/constants.ts`. |
 | `adapters/astgrep`, `adapters/depgraph` | They import constants from `repo-intel`. | Move the constants to `platform/`. |

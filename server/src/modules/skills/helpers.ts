@@ -3,7 +3,6 @@ import {
   SKILL_DESCRIPTION_MAX,
   SKILL_NAME_MAX,
   SkillType,
-  type SkillImportPreview,
   type SkillSource,
 } from '@devdigest/shared';
 import { BadRequestError } from '../../platform/errors.js';
@@ -19,11 +18,13 @@ import type {
   FrontMatterSplit,
   ImportFileKind,
   ImportedMarkdown,
+  ParsedSkillImport,
   SkillPatch,
+  SkillText,
 } from './types.js';
 
 /**
- * Pure rules for the skills module: the version-bump rule and the import
+ * Pure rules for the skills module: the version-bump rule, the restore note and the import
  * parsing (file kind, archive entry choice, front matter, preview fields).
  * Nothing here reads files, inflates archives or evaluates code.
  */
@@ -47,17 +48,30 @@ export function isBodyChange(currentBody: string, patch: SkillPatch): boolean {
   return patch.body !== undefined && patch.body !== currentBody;
 }
 
+/** True when both have the same name, description and body: the text the injection check read. */
+export function isSameSkillText(first: SkillText, second: SkillText): boolean {
+  return (
+    first.name === second.name && first.description === second.description && first.body === second.body
+  );
+}
+
+/** The note saved with a version that restores an older one. */
+export function formatRestoreNote(version: number): string {
+  return `Restored from v${version}`;
+}
+
 /**
- * A skill starts enabled unless it came from an import: someone else's
- * instructions stay out of every prompt until the user turns them on.
- * An explicit `enabled` always wins.
+ * Whether a new skill should start enabled, if it passes the injection check: yes
+ * for a hand-written one, no when its text came from an import or a repo. Text the
+ * user didn't write stays out of every prompt until they turn it on. An explicit
+ * `enabled` wins over the source, but never over the check.
  */
 export function resolveInitialEnabled(input: { source?: SkillSource; enabled?: boolean }): boolean {
   if (input.enabled !== undefined) {
     return input.enabled;
   }
 
-  return input.source !== 'imported_file';
+  return input.source === undefined || input.source === 'manual';
 }
 
 /** Decide how to read an upload from its filename. Anything but .md/.markdown/.zip is refused. */
@@ -73,6 +87,42 @@ export function detectImportFileKind(filename: string): ImportFileKind {
   }
 
   throw new BadRequestError('Only .md or .zip files can be imported.');
+}
+
+/** A GitHub file page (`/blob/`) as the link to the file itself; any other link as it is. */
+export function toRawFileUrl(link: string): string {
+  let url: URL;
+
+  try {
+    url = new URL(link);
+  } catch {
+    throw new BadRequestError('This is not a valid link.');
+  }
+
+  const [owner, repo, view, ...refAndPath] = url.pathname.split('/').slice(1);
+  const isGitHubFilePage =
+    (url.hostname === 'github.com' || url.hostname === 'www.github.com') &&
+    view === 'blob' &&
+    refAndPath.length >= 2;
+
+  if (!isGitHubFilePage) {
+    return url.toString();
+  }
+
+  return `https://raw.githubusercontent.com/${owner}/${repo}/${refAndPath.join('/')}`;
+}
+
+/** True when a download is a web page rather than a Markdown file, by its type or its first tag. */
+export function isHtmlPage(contentType: string | null, text: string): boolean {
+  const mediaType = (contentType ?? '').split(';')[0]!.trim().toLowerCase();
+  const start = text.trimStart().slice(0, 15).toLowerCase();
+
+  return (
+    mediaType === 'text/html' ||
+    mediaType === 'application/xhtml+xml' ||
+    start.startsWith('<!doctype html') ||
+    start.startsWith('<html')
+  );
 }
 
 /** The filename without folders and without its last extension. */
@@ -222,7 +272,7 @@ function extractHeadingText(line: string): string | undefined {
 }
 
 /** Turn the chosen markdown file into the fields the user reviews before saving. */
-export function buildImportPreview(markdown: ImportedMarkdown): SkillImportPreview {
+export function buildImportPreview(markdown: ImportedMarkdown): ParsedSkillImport {
   const split = splitFrontMatter(markdown.text);
   const warnings = [...split.warnings];
 
@@ -242,6 +292,10 @@ export function buildImportPreview(markdown: ImportedMarkdown): SkillImportPrevi
     throw new BadRequestError(
       `The skill body is longer than ${SKILL_BODY_MAX} characters.`,
     );
+  }
+
+  if (body.includes('<!--')) {
+    warnings.push('The body has HTML comments. An agent reads them, but the preview may not show them: check the Raw view.');
   }
 
   const rawName =

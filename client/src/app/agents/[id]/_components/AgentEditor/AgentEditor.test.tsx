@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
 import { useState } from "react";
-import { screen, cleanup, fireEvent, within } from "@testing-library/react";
+import { screen, cleanup, fireEvent } from "@testing-library/react";
 import { renderWithProviders } from "@/test/render";
 import type { Agent, AgentSkill, Skill } from "@devdigest/shared";
 import { ToastProvider } from "../../../../../lib/toast";
@@ -33,7 +33,7 @@ const AGENT: Agent = {
 };
 
 function buildSkill(id: string, name: string): Skill {
-  return { id, name, description: `${name} description`, type: "security", source: "manual", body: "# body", enabled: true, version: 1 };
+  return { id, name, description: `${name} description`, type: "security", source: "manual", body: "# body", enabled: true, version: 1, injection_check: { status: "clean", findings: [] } };
 }
 
 const SECRETS = buildSkill("11111111-1111-4111-8111-111111111111", "hardcoded-secrets");
@@ -97,9 +97,8 @@ describe("A2 Agent Editor", () => {
     renderEditor("skills");
     await screen.findByText("hardcoded-secrets");
 
-    fireEvent.click(screen.getByRole("button", { name: "Remove hardcoded-secrets" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Use hardcoded-secrets in this agent" }));
 
-    expect(screen.getAllByRole("listitem")).toHaveLength(1);
     expect(screen.getByRole("button", { name: /Save skills/ })).toBeEnabled();
 
     fireEvent.click(screen.getByRole("button", { name: "Config" }));
@@ -109,10 +108,14 @@ describe("A2 Agent Editor", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Skills" }));
 
-    const rows = screen.getAllByRole("listitem");
-
-    expect(rows).toHaveLength(1);
-    expect(within(rows[0] as HTMLElement).getByText("sql-injection")).toBeInTheDocument();
+    expect(screen.getByRole("switch", { name: "Use hardcoded-secrets in this agent" })).toHaveAttribute(
+      "aria-checked",
+      "false",
+    );
+    expect(screen.getByRole("switch", { name: "Use sql-injection in this agent" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
     expect(screen.getByRole("button", { name: /Save skills/ })).toBeEnabled();
     expect(screen.getByText("Configuration")).not.toBeVisible();
   });

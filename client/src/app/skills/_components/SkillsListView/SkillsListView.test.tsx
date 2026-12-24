@@ -1,8 +1,9 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
 import type { ReactNode } from "react";
-import { screen, cleanup, fireEvent, within } from "@testing-library/react";
+import { screen, cleanup, fireEvent, waitFor, within } from "@testing-library/react";
 import { renderWithProviders } from "@/test/render";
 import type { SkillSummary } from "@devdigest/shared";
+import { ToastProvider } from "@/lib/toast";
 import { SkillsListView } from "./SkillsListView";
 
 const push = vi.fn();
@@ -18,7 +19,7 @@ vi.mock("@/components/app-shell", () => ({
 }));
 
 function buildSkill(id: string, name: string, description: string): SkillSummary {
-  return { id, name, description, type: "rubric", source: "manual", body: "# body", enabled: true, version: 1, agent_count: 0 };
+  return { id, name, description, type: "rubric", source: "manual", body: "# body", enabled: true, version: 1, injection_check: { status: "clean", findings: [] }, agent_count: 0 };
 }
 
 const SKILLS: SkillSummary[] = [
@@ -53,6 +54,43 @@ function getSearchBox() {
 }
 
 describe("SkillsListView", () => {
+  it("moves the focus to the next card after a delete, and to the search box after the last one", async () => {
+    let skills = SKILLS;
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (init?.method === "DELETE") {
+        skills = skills.filter((skill) => {
+          return !url.endsWith(skill.id);
+        });
+
+        return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      }
+
+      return new Response(JSON.stringify(skills), { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    renderWithProviders(
+      <ToastProvider>
+        <SkillsListView />
+      </ToastProvider>,
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: "Delete edge-cases" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete skill" }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "flaky-tests" })).toHaveFocus();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Delete flaky-tests" }));
+    // Not user-event: move the focus into the dialog, where a click would put it.
+    screen.getByRole("button", { name: "Delete skill" }).focus();
+    fireEvent.click(screen.getByRole("button", { name: "Delete skill" }));
+
+    await waitFor(() => {
+      expect(getSearchBox()).toHaveFocus();
+    });
+  });
+
   it("filters the cards by the search text, says when nothing matches, and opens a skill", async () => {
     respondWithSkills(SKILLS);
     renderWithProviders(<SkillsListView />);

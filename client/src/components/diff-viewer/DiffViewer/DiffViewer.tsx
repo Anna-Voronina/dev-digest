@@ -14,9 +14,12 @@ import { FileCard } from "../FileCard";
 export function DiffViewer({
   files,
   commenting,
+  isExpandedByDefault,
 }: {
   files: PrFile[];
   commenting?: DiffCommentApi;
+  /** Open every file at first, also long ones. */
+  isExpandedByDefault?: boolean;
 }) {
   const t = useTranslations("shell");
   if (!files || files.length === 0) {
@@ -25,7 +28,7 @@ export function DiffViewer({
   return (
     <div style={s.list}>
       {files.map((f, i) => (
-        <FileCard key={i} file={f} commenting={commenting} />
+        <FileCard key={i} file={f} commenting={commenting} isExpandedByDefault={isExpandedByDefault} />
       ))}
     </div>
   );

@@ -4,23 +4,74 @@
     "crumbConventions": "Conventions",
     "headingPrefix": "Conventions in ",
     "repoFallback": "repo",
-    "subtitle": "Scan the cloned repo to surface house-rules — each backed by evidence you can turn into a Skill.",
+    "subtitle": "Scan the cloned repo to surface house rules — each backed by evidence you can turn into a skill.",
+    "lastScan": "Detected from {count, plural, one {# sample file} other {# sample files}} · last scan {time}",
+    "acceptedCount": "{accepted} of {total} accepted",
     "scanning": "Scanning…",
+    "scanningHint": "Reading the sample files and asking the model. This can take a minute or two.",
     "rescan": "Re-scan",
-    "runExtraction": "Run extraction",
-    "extractionFailed": "Extraction failed",
+    "rescanHint": "Re-scan replaces pending conventions, edited ones too. Accepted and rejected ones stay.",
+    "createSkill": "Create skill",
+    "loading": "Loading conventions…",
     "loadError": "Could not load conventions.",
     "empty": {
       "title": "No conventions extracted yet",
-      "body": "Scan the repo to surface house-rules — naming, error handling, structure — each backed by evidence you can turn into a Skill.",
+      "body": "Scan the repo to surface house rules — naming, error handling, structure — each backed by evidence you can turn into a skill.",
       "cta": "Run extraction"
     },
-    "candidateCount": "{count, plural, one {# candidate} other {# candidates}} · grounded against sampled files"
+    "noResults": {
+      "title": "No conventions found",
+      "body": "The last scan found no convention with real code evidence in {count, plural, one {# sample file} other {# sample files}}. Try a re-scan, or another model in Settings → Feature Models."
+    },
+    "scanError": {
+      "title": "Scan failed"
+    }
   },
   "card": {
-    "confidence": "Confidence",
+    "confidence": "{percent}% confidence",
+    "accept": "Accept",
     "accepted": "Accepted",
-    "accepting": "Accepting…",
-    "acceptAsSkill": "Accept as Skill"
+    "reject": "Reject",
+    "rejected": "Rejected",
+    "edit": "Edit rule",
+    "ruleLabel": "Convention rule",
+    "save": "Save",
+    "saving": "Saving…",
+    "cancel": "Cancel",
+    "copy": "Copy code",
+    "copied": "Copied",
+    "evidence": "Code from {location}",
+    "status": {
+      "pending": "Not decided yet",
+      "accepted": "Accepted: goes into the skill you create",
+      "rejected": "Rejected: left out of the skill"
+    },
+    "someLines": "Showing {shown} of {total} lines",
+    "allLines": "All {total} lines",
+    "showAllLines": "Show all {total} lines",
+    "showLess": "Show less",
+    "openOnGitHub": "Open {location} on GitHub"
+  },
+  "skill": {
+    "title": "Create skill from conventions",
+    "subtitle": "Merged from {count, plural, one {# accepted convention} other {# accepted conventions}} in {repo}. Everything below is editable before you save.",
+    "enabled": "Enabled",
+    "enabledHint": "Off by default — review the merged body before it reaches an agent's prompt.",
+    "cancel": "Cancel",
+    "create": "Create skill",
+    "creating": "Creating…",
+    "created": "Skill \"{name}\" created."
+  },
+  "tabs": {
+    "pending": "Pending",
+    "accepted": "Accepted",
+    "rejected": "Rejected",
+    "moved": "Moved “{rule}” to {tab}",
+    "empty": {
+      "pending": "All decided. Create the skill from the Accepted tab.",
+      "accepted": "Nothing accepted yet.",
+      "rejected": "Nothing rejected."
+    },
+    "listLabel": "{tab} conventions"
   }
 }

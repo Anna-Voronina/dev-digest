@@ -1,13 +1,10 @@
 import { describe, it, expect, vi } from 'vitest';
-import { buildApp } from '../src/app.js';
-import { loadConfig } from '../src/platform/config.js';
+import { buildTestApp } from './helpers/app.js';
 import type { SecretsProvider } from '../src/domain/ports/secrets.js';
 import type { LLMProvider } from '../src/domain/ports/llm.js';
 import type { GitHubClient } from '../src/domain/ports/github.js';
 
 /** S11 (security hardening) — a failed check must not overwrite the saved key. */
-
-const config = loadConfig({ ...process.env, NODE_ENV: 'test' } as NodeJS.ProcessEnv);
 
 function fakeSecrets() {
   const store = new Map<string, string>([['OPENAI_API_KEY', 'sk-working']]);
@@ -24,7 +21,7 @@ function llm(listModels: () => Promise<unknown[]>): LLMProvider {
   return { listModels } as unknown as LLMProvider;
 }
 
-async function post(app: Awaited<ReturnType<typeof buildApp>>, payload: object) {
+async function post(app: Awaited<ReturnType<typeof buildTestApp>>, payload: object) {
   const res = await app.inject({ method: 'POST', url: '/settings/test-connection', payload });
   expect(res.statusCode).toBe(200);
   return res.json() as { ok: boolean; message: string };
@@ -33,8 +30,7 @@ async function post(app: Awaited<ReturnType<typeof buildApp>>, payload: object) 
 describe('POST /settings/test-connection', () => {
   it('does not persist a key that fails the check, and never echoes it', async () => {
     const { store, secrets } = fakeSecrets();
-    const app = await buildApp({
-      config,
+    const app = await buildTestApp({
       overrides: {
         secrets,
         llm: { openai: llm(async () => Promise.reject(new Error('401 Incorrect API key: sk-typo'))) },
@@ -51,8 +47,7 @@ describe('POST /settings/test-connection', () => {
 
   it('persists the key only after a successful check', async () => {
     const { store, secrets } = fakeSecrets();
-    const app = await buildApp({
-      config,
+    const app = await buildTestApp({
       overrides: { secrets, llm: { openai: llm(async () => [{ id: 'gpt' }]) } },
     });
     const body = await post(app, { provider: 'openai', key: 'sk-new' });
@@ -69,7 +64,7 @@ describe('POST /settings/test-connection', () => {
         throw new Error('Bad credentials');
       },
     } as unknown as GitHubClient;
-    const app = await buildApp({ config, overrides: { secrets, github } });
+    const app = await buildTestApp({ overrides: { secrets, github } });
     const body = await post(app, { provider: 'github', key: 'ghp_typo' });
     expect(body.ok).toBe(false);
     expect(secrets.set).not.toHaveBeenCalled();

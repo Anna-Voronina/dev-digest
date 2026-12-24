@@ -24,7 +24,7 @@ npm run typecheck    # == build
 
 - **No I/O.** No DB, filesystem, GitHub, or env reads. `pnpm check:layers` in `../server` checks the imports, so run it after changing them. The only side effect is the injected `LLMProvider`. Callers own persistence and streaming.
 - **Grounding is mandatory:** findings whose lines don't hit a diff hunk are dropped, and the score is recomputed from the survivors. Never trust the model's score.
-- **Prompt-injection defense is the shared `INJECTION_GUARD` + `<untrusted>` wrapping.** Don't add keyword/denylist scanning of untrusted text; harden the guard instead.
+- **Prompt-injection defense is the shared `INJECTION_GUARD` + `<untrusted>` wrapping.** Don't add keyword/denylist scanning of untrusted text; harden the guard instead. Skills aren't wrapped, so the server checks them before they can be enabled (`../docs/specs/skills.md`).
 - Optional prompt slots (`skills`, `memory`, `specs`, `callers`, `repoMap`) are omitted when empty; keep that contract so the prompt is unchanged when they're absent.
 
 ## Gotchas

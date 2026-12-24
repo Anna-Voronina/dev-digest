@@ -75,7 +75,7 @@ export function SkillBodyEditor({
 
   return (
     <div
-      className={`flex flex-col overflow-hidden rounded-lg border bg-bg-surface ${
+      className={`flex flex-col overflow-hidden rounded-lg border bg-bg-surface has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-offset-1 has-[textarea:focus-visible]:outline-accent ${
         isInvalid ? "border-crit" : "border-border-strong"
       }`}
       style={{ height }}

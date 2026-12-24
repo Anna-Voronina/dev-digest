@@ -1,27 +1,40 @@
-/* SkillsTab — the skills assigned to an agent, in prompt order. The user
-   adds, removes, reorders and switches skills in a local draft, then saves the
-   whole list (PUT /agents/:id/skills). A skill reaches the prompt only when it
-   is on here AND on globally (Skills page). */
+/* SkillsTab — every skill in one list: the ones on for this agent first, in prompt
+   order, then the rest. The user switches, filters and drags in a local draft, then
+   saves the skills that are on (PUT /agents/:id/skills); off means not linked. A
+   skill reaches the prompt only when it is on here AND on globally (Skills page). */
 "use client";
 
-import { useState } from "react";
+import { useId, useState, type ChangeEvent } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { Badge, Button, EmptyState, ErrorState, SearchableSelect, Skeleton } from "@devdigest/ui";
-import type { Agent, AgentSkill } from "@devdigest/shared";
+import {
+  closestCenter,
+  DndContext,
+  KeyboardSensor,
+  PointerSensor,
+  useSensor,
+  useSensors,
+  type Announcements,
+  type DragEndEvent,
+  type Modifier,
+  type UniqueIdentifier,
+} from "@dnd-kit/core";
+import { SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy } from "@dnd-kit/sortable";
+import { Badge, Button, EmptyState, ErrorState, Icon, Skeleton } from "@devdigest/ui";
+import type { Agent, AgentSkill, Skill } from "@devdigest/shared";
 import { useSetAgentSkills } from "@/domains/agents/mutations";
 import { useAgentSkills } from "@/domains/agents/queries";
 import {
   appendAgentSkill,
-  countActiveAgentSkills,
+  getEnabledAgentSkills,
   getUnassignedSkills,
   hasAgentSkillsChanged,
   moveAgentSkill,
   removeAgentSkill,
   toSetAgentSkillsInput,
-  toggleAgentSkill,
 } from "@/domains/agents/utils";
 import { useInvalidateSkills, useSkills } from "@/domains/skills/queries";
+import { filterSkills } from "@/domains/skills/utils";
 import { useToast } from "@/lib/toast";
 import { AgentSkillRow } from "./_components/AgentSkillRow";
 
@@ -29,28 +42,90 @@ interface ISkillsTabProps {
   agent: Agent;
 }
 
+const restrictToVerticalAxis: Modifier = ({ transform }) => {
+  return { ...transform, x: 0 };
+};
+
+function getSkill(agentSkill: AgentSkill): Skill {
+  return agentSkill.skill;
+}
+
 export function SkillsTab({ agent }: ISkillsTabProps) {
   const t = useTranslations("agents");
   const router = useRouter();
   const toast = useToast();
+  const dndId = useId();
   const invalidateSkills = useInvalidateSkills();
-  const { data: savedAgentSkills, isLoading, isError, refetch } = useAgentSkills(agent.id);
-  const { data: skills, isError: hasSkillListError, refetch: refetchSkillList } = useSkills();
+  const { data: savedAgentSkills, isLoading: isLoadingAgentSkills, isError, refetch } = useAgentSkills(agent.id);
+  const {
+    data: skills,
+    isLoading: isLoadingSkillList,
+    isError: hasSkillListError,
+    refetch: refetchSkillList,
+  } = useSkills();
   const setAgentSkills = useSetAgentSkills({ onSaved: invalidateSkills });
-  // null = no local edits; the saved list is shown.
+  // The skills that are on. null = no local edits; the saved list is shown.
   const [draft, setDraft] = useState<AgentSkill[] | null>(null);
+  const [filterText, setFilterText] = useState("");
+  const sensors = useSensors(
+    useSensor(PointerSensor),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
 
-  const savedList = savedAgentSkills ?? [];
-  const agentSkills = draft ?? savedList;
-  const hasChanges = draft !== null && hasAgentSkillsChanged(draft, savedList);
-  const unassignedSkills = getUnassignedSkills(skills ?? [], agentSkills);
-  const hasNoSkillsAtAll = skills !== undefined && skills.length === 0;
+  const savedEnabledSkills = getEnabledAgentSkills(savedAgentSkills ?? []);
+  const enabledSkills = draft ?? savedEnabledSkills;
+  const hasChanges = draft !== null && hasAgentSkillsChanged(draft, savedEnabledSkills);
+  // If the full list can't load, the agent's own links that are off are still known.
+  const knownSkills: Skill[] = skills ?? (savedAgentSkills ?? []).map(getSkill);
+  const assignedSkills = enabledSkills.map(getSkill);
+  const unassignedSkills = getUnassignedSkills(knownSkills, enabledSkills);
+  const totalCount = assignedSkills.length + unassignedSkills.length;
+
+  const visibleAssignedSkills = filterSkills(assignedSkills, filterText);
+  const visibleUnassignedSkills = filterSkills(unassignedSkills, filterText);
+  // One array, so React moves a switched row instead of rebuilding it, and its switch keeps the focus.
+  const rows = [
+    ...visibleAssignedSkills.map((skill) => {
+      return { skill, isAssigned: true };
+    }),
+    ...visibleUnassignedSkills.map((skill) => {
+      return { skill, isAssigned: false };
+    }),
+  ];
+  const hasNoMatches = rows.length === 0;
+  // With hidden rows it would be unclear where a dropped skill lands.
+  const isFiltering = filterText.trim() !== "";
+
+  const isLoading = isLoadingAgentSkills || isLoadingSkillList;
   const isListReady = !isLoading && !isError;
-  const isListEmpty = isListReady && agentSkills.length === 0;
+  const isListVisible = isListReady && totalCount > 0;
+  const hasNoSkillsAtAll = isListReady && skills !== undefined && totalCount === 0;
 
-  const addOptions = unassignedSkills.map((skill) => {
-    return { value: skill.id, label: skill.name };
-  });
+  const getAnnouncementValues = (skillId: UniqueIdentifier, positionId: UniqueIdentifier) => {
+    const positionIndex = assignedSkills.findIndex((skill) => {
+      return skill.id === positionId;
+    });
+    const activeSkill = assignedSkills.find((skill) => {
+      return skill.id === skillId;
+    });
+
+    return { name: activeSkill?.name ?? "", position: positionIndex + 1, total: assignedSkills.length };
+  };
+
+  const announcements: Announcements = {
+    onDragStart: ({ active }) => {
+      return t("skills.drag.start", getAnnouncementValues(active.id, active.id));
+    },
+    onDragOver: ({ active, over }) => {
+      return over ? t("skills.drag.over", getAnnouncementValues(active.id, over.id)) : undefined;
+    },
+    onDragEnd: ({ active, over }) => {
+      return t("skills.drag.end", getAnnouncementValues(active.id, over?.id ?? active.id));
+    },
+    onDragCancel: ({ active }) => {
+      return t("skills.drag.cancel", { name: getAnnouncementValues(active.id, active.id).name });
+    },
+  };
 
   const handleRetry = () => {
     void refetch();
@@ -60,21 +135,25 @@ export function SkillsTab({ agent }: ISkillsTabProps) {
     void refetchSkillList();
   };
 
-  const handleAdd = (skillId: string) => {
-    const skill = unassignedSkills.find((unassignedSkill) => {
-      return unassignedSkill.id === skillId;
-    });
+  const handleFilterChange = (event: ChangeEvent<HTMLInputElement>) => {
+    setFilterText(event.target.value);
+  };
 
-    if (!skill) {
+  const handleToggle = (skill: Skill, isAssigned: boolean) => {
+    setDraft(isAssigned ? appendAgentSkill(enabledSkills, skill) : removeAgentSkill(enabledSkills, skill.id));
+  };
+
+  const handleDragEnd = ({ active, over }: DragEndEvent) => {
+    if (!over || over.id === active.id) {
       return;
     }
 
-    setDraft(appendAgentSkill(agentSkills, skill));
+    setDraft(moveAgentSkill(enabledSkills, String(active.id), String(over.id)));
   };
 
   const handleSave = () => {
     setAgentSkills.mutate(
-      { agentId: agent.id, input: toSetAgentSkillsInput(agentSkills) },
+      { agentId: agent.id, input: toSetAgentSkillsInput(enabledSkills) },
       {
         onSuccess: () => {
           setDraft(null);
@@ -92,36 +171,39 @@ export function SkillsTab({ agent }: ISkillsTabProps) {
     router.push("/skills");
   };
 
-  const handleMove = (index: number, direction: -1 | 1) => {
-    setDraft(moveAgentSkill(agentSkills, index, direction));
-  };
-
-  const handleToggle = (skillId: string, enabled: boolean) => {
-    setDraft(toggleAgentSkill(agentSkills, skillId, enabled));
-  };
-
-  const handleRemove = (skillId: string) => {
-    setDraft(removeAgentSkill(agentSkills, skillId));
-  };
-
   return (
     <div className="max-w-[720px]">
       <div className="mb-2 flex items-center gap-2.5">
         <h2 className="text-base font-bold">{t("skills.title")}</h2>
-        <Badge color="var(--accent-text)" bg="var(--accent-bg)">
-          {t("skills.activeCount", { active: countActiveAgentSkills(agentSkills), assigned: agentSkills.length })}
-        </Badge>
+        {isListVisible && (
+          <Badge color="var(--accent-text)" bg="var(--accent-bg)">
+            {t("skills.enabledCount", { enabled: enabledSkills.length, total: totalCount })}
+          </Badge>
+        )}
+        {/* The focus ring goes on the whole field, not on the input inside it. */}
+        <div className="ml-auto flex w-[200px] items-center gap-2.5 rounded-[7px] border border-border bg-bg-surface px-3 py-[5px] focus-within:outline-2 focus-within:outline-offset-1 focus-within:outline-accent">
+          <Icon.Search size={13} className="text-text-muted" />
+          <input
+            value={filterText}
+            onChange={handleFilterChange}
+            placeholder={t("skills.filterPlaceholder")}
+            aria-label={t("skills.filterPlaceholder")}
+            className="min-w-0 flex-1 border-none bg-transparent text-[12.5px] leading-[1.2] text-text-primary outline-none"
+          />
+        </div>
       </div>
-      <p className="mb-3.5 text-[13px] text-text-muted">{t("skills.orderMatters")}</p>
+      <p className="mb-3.5 text-[13px] text-text-muted">
+        {isFiltering ? t("skills.orderHintFiltered") : t("skills.orderHint")}
+      </p>
 
       {isLoading && (
-        <div className="flex flex-col gap-1.5">
+        <div className="flex flex-col gap-1.5 pb-5">
           <Skeleton height={44} />
           <Skeleton height={44} />
         </div>
       )}
       {isError && <ErrorState body={t("skills.loadError")} onRetry={handleRetry} />}
-      {isListEmpty && hasNoSkillsAtAll && (
+      {hasNoSkillsAtAll && (
         <EmptyState
           icon="Sparkles"
           title={t("skills.noSkillsTitle")}
@@ -130,52 +212,53 @@ export function SkillsTab({ agent }: ISkillsTabProps) {
           onCta={handleGoToSkills}
         />
       )}
-      {isListEmpty && !hasNoSkillsAtAll && (
-        <EmptyState icon="Sparkles" title={t("skills.emptyTitle")} body={t("skills.emptyBody")} />
-      )}
-      {isListReady && agentSkills.length > 0 && (
-        <ol className="m-0 flex list-none flex-col gap-1.5 p-0">
-          {agentSkills.map((agentSkill, index) => {
-            return (
-              <AgentSkillRow
-                key={agentSkill.skill.id}
-                agentSkill={agentSkill}
-                index={index}
-                isLast={index === agentSkills.length - 1}
-                onMove={handleMove}
-                onToggle={handleToggle}
-                onRemove={handleRemove}
-              />
-            );
-          })}
-        </ol>
+      {isListVisible && hasNoMatches && <p className="pb-5 text-[13px] text-text-muted">{t("skills.noMatches")}</p>}
+      {isListVisible && !hasNoMatches && (
+        <DndContext
+          id={dndId}
+          sensors={sensors}
+          collisionDetection={closestCenter}
+          modifiers={[restrictToVerticalAxis]}
+          accessibility={{ announcements, screenReaderInstructions: { draggable: t("skills.drag.instructions") } }}
+          onDragEnd={handleDragEnd}
+        >
+          <SortableContext items={visibleAssignedSkills} strategy={verticalListSortingStrategy}>
+            <ul className="relative m-0 flex max-h-[max(200px,calc(100vh-328px))] list-none flex-col gap-1.5 overflow-y-auto p-0 pb-5">
+              {rows.map(({ skill, isAssigned }) => {
+                return (
+                  <AgentSkillRow
+                    key={skill.id}
+                    skill={skill}
+                    isAssigned={isAssigned}
+                    canReorder={isAssigned && !isFiltering}
+                    onToggle={handleToggle}
+                  />
+                );
+              })}
+            </ul>
+          </SortableContext>
+        </DndContext>
       )}
 
       {isListReady && skills === undefined && hasSkillListError && (
-        <div role="alert" className="mt-3.5 flex items-center gap-2.5">
-          <p className="text-xs text-text-muted">{t("skills.addLoadError")}</p>
+        <div role="alert" className="flex items-center gap-2.5 pb-5">
+          <p className="text-xs text-text-muted">{t("skills.listLoadError")}</p>
           <Button kind="secondary" size="sm" icon="RefreshCw" onClick={handleRetrySkillList}>
-            {t("skills.addRetry")}
+            {t("skills.retry")}
           </Button>
         </div>
       )}
-      {isListReady && skills !== undefined && !hasNoSkillsAtAll && (
-        <div className="mt-3.5">
-          {addOptions.length > 0 ? (
-            <SearchableSelect value="" onChange={handleAdd} options={addOptions} placeholder={t("skills.addSkill")} />
-          ) : (
-            <p className="text-xs text-text-muted">{t("skills.allAssigned")}</p>
-          )}
-        </div>
-      )}
 
-      <div className="mt-5 flex gap-2">
+      <div className="flex items-center gap-2 border-t border-border pt-3.5">
         <Button kind="primary" icon="Check" onClick={handleSave} disabled={!hasChanges || setAgentSkills.isPending}>
           {setAgentSkills.isPending ? t("skills.saving") : t("skills.save")}
         </Button>
         <Button kind="ghost" onClick={handleDiscard} disabled={!hasChanges || setAgentSkills.isPending}>
           {t("skills.discard")}
         </Button>
+        <span role="status" className="ml-auto text-xs text-text-muted">
+          {hasChanges && t("skills.unsavedChanges")}
+        </span>
       </div>
     </div>
   );

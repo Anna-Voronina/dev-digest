@@ -1,11 +1,12 @@
-import { and, asc, count, eq } from 'drizzle-orm';
-import type { Skill, SkillSource, SkillSummary, SkillType } from '@devdigest/shared';
+import { and, asc, count, eq, lt } from 'drizzle-orm';
+import type { InjectionStatus, Skill, SkillSource, SkillSummary, SkillType } from '@devdigest/shared';
 import type { Db } from '../../db/client.js';
 import * as t from '../../db/schema.js';
+import { AppError } from '../../platform/errors.js';
 import { INITIAL_SKILL_VERSION } from './constants.js';
-import { isBodyChange } from './helpers.js';
+import { isBodyChange, isSameSkillText } from './helpers.js';
 import type { SkillStore } from './ports.js';
-import type { NewSkill, SkillPatch } from './types.js';
+import type { NewSkill, SkillPatch, SkillVersionHistory } from './types.js';
 
 type SkillRow = typeof t.skills.$inferSelect;
 
@@ -47,6 +48,9 @@ export class SkillsRepository implements SkillStore {
         source: values.source,
         body: values.body,
         enabled: values.enabled,
+        evidenceFiles: values.evidenceFiles,
+        injectionStatus: values.injectionCheck.status,
+        injectionFindings: values.injectionCheck.findings,
         version: INITIAL_SKILL_VERSION,
       })
       .returning();
@@ -58,6 +62,7 @@ export class SkillsRepository implements SkillStore {
     workspaceId: string,
     skillId: string,
     patch: SkillPatch,
+    basedOn: Skill,
   ): Promise<Skill | undefined> {
     return this.db.transaction(async (transaction) => {
       // Lock the row so two edits can't both save the same old version.
@@ -71,12 +76,21 @@ export class SkillsRepository implements SkillStore {
         return undefined;
       }
 
+      if (!isSameSkillText(existing, basedOn) || existing.injectionStatus !== basedOn.injection_check.status) {
+        throw new AppError('skill_changed', 'This skill was changed in the meantime. Reload it and try again.', 409);
+      }
+
       const shouldBumpVersion = isBodyChange(existing.body, patch);
 
       if (shouldBumpVersion) {
         await transaction
           .insert(t.skillVersions)
-          .values({ skillId, version: existing.version, body: existing.body })
+          .values({
+            skillId,
+            version: existing.version,
+            body: existing.body,
+            note: existing.versionNote,
+          })
           .onConflictDoNothing();
       }
 
@@ -86,7 +100,12 @@ export class SkillsRepository implements SkillStore {
         ...(patch.type !== undefined ? { type: patch.type } : {}),
         ...(patch.body !== undefined ? { body: patch.body } : {}),
         ...(patch.enabled !== undefined ? { enabled: patch.enabled } : {}),
-        ...(shouldBumpVersion ? { version: existing.version + 1 } : {}),
+        ...(patch.injectionCheck !== undefined
+          ? { injectionStatus: patch.injectionCheck.status, injectionFindings: patch.injectionCheck.findings }
+          : {}),
+        ...(shouldBumpVersion
+          ? { version: existing.version + 1, versionNote: patch.versionNote || null }
+          : {}),
       };
 
       if (Object.keys(changes).length === 0) {
@@ -101,6 +120,77 @@ export class SkillsRepository implements SkillStore {
 
       return row ? mapSkillRow(row) : undefined;
     });
+  }
+
+  async getVersionHistory(
+    workspaceId: string,
+    skillId: string,
+  ): Promise<SkillVersionHistory | undefined> {
+    const [skill] = await this.db
+      .select({
+        version: t.skills.version,
+        body: t.skills.body,
+        note: t.skills.versionNote,
+        createdAt: t.skills.createdAt,
+      })
+      .from(t.skills)
+      .where(and(eq(t.skills.workspaceId, workspaceId), eq(t.skills.id, skillId)));
+
+    if (!skill) {
+      return undefined;
+    }
+
+    const archived = await this.db
+      .select({
+        version: t.skillVersions.version,
+        body: t.skillVersions.body,
+        note: t.skillVersions.note,
+        replacedAt: t.skillVersions.createdAt,
+      })
+      .from(t.skillVersions)
+      // An edit between the two queries archives the version read above; don't list it twice.
+      .where(and(eq(t.skillVersions.skillId, skillId), lt(t.skillVersions.version, skill.version)));
+
+    return {
+      current: { version: skill.version, body: skill.body, note: skill.note },
+      skillCreatedAt: skill.createdAt,
+      archived,
+    };
+  }
+
+  async getVersionBody(
+    workspaceId: string,
+    skillId: string,
+    version: number,
+  ): Promise<string | undefined> {
+    const [current] = await this.db
+      .select({ body: t.skills.body })
+      .from(t.skills)
+      .where(
+        and(
+          eq(t.skills.workspaceId, workspaceId),
+          eq(t.skills.id, skillId),
+          eq(t.skills.version, version),
+        ),
+      );
+
+    if (current) {
+      return current.body;
+    }
+
+    const [archived] = await this.db
+      .select({ body: t.skillVersions.body })
+      .from(t.skillVersions)
+      .innerJoin(t.skills, eq(t.skillVersions.skillId, t.skills.id))
+      .where(
+        and(
+          eq(t.skills.workspaceId, workspaceId),
+          eq(t.skillVersions.skillId, skillId),
+          eq(t.skillVersions.version, version),
+        ),
+      );
+
+    return archived?.body;
   }
 
   async deleteSkill(workspaceId: string, skillId: string): Promise<boolean> {
@@ -124,5 +214,6 @@ function mapSkillRow(row: SkillRow): Skill {
     enabled: row.enabled,
     version: row.version,
     evidence_files: row.evidenceFiles ?? null,
+    injection_check: { status: row.injectionStatus as InjectionStatus, findings: row.injectionFindings },
   };
 }

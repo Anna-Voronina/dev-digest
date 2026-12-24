@@ -1,12 +1,16 @@
 import 'dotenv/config';
 import { createDb, type Db } from './client.js';
 import * as t from './schema.js';
-import { eq, and } from 'drizzle-orm';
+import { eq, and, inArray } from 'drizzle-orm';
 import {
   GENERAL_REVIEWER_PROMPT,
   SECURITY_REVIEWER_PROMPT,
   PERFORMANCE_REVIEWER_PROMPT,
+  TEST_QUALITY_REVIEWER_PROMPT,
+  API_CONTRACT_REVIEWER_PROMPT,
 } from './seed-prompts.js';
+import { SEED_AGENT_SKILLS, SEED_SKILLS } from './seed-skills.js';
+import { countPatchLines, SEED_DEMO_PRS, type SeedDemoPr } from './seed-demo-prs.js';
 
 /** Default provider/model for the built-in reviewer agents. */
 const DEFAULT_PROVIDER = 'openrouter' as const;
@@ -18,11 +22,13 @@ const DEFAULT_MODEL = 'deepseek/deepseek-v4-flash';
  *
  * Seeds: default workspace + system user + membership, default settings,
  * demo repo (acme/payments-api), PR #482 with files/commits, a sample review
- * with a few findings, and the three built-in agents (General + Security +
- * Performance), all on the default openrouter/deepseek-v4-flash provider+model.
+ * with a few findings, PRs #483 and #484 with patches for trying skills, and the
+ * five built-in agents (General + Security + Performance + Test Quality + API
+ * Contract), all on the default openrouter/deepseek-v4-flash provider+model.
+ * The last two come with their skills (./seed-skills.ts).
  *
- * Later milestones populate the other tables (skills, conventions, memory, eval,
- * …) once their features are built — they start empty here.
+ * Later milestones populate the other tables (conventions, memory, eval, …) once
+ * their features are built — they start empty here.
  */
 
 export const DEFAULT_WORKSPACE_NAME = 'default';
@@ -175,7 +181,12 @@ export async function seed(db: Db): Promise<{ workspaceId: string; userId: strin
     ]);
   }
 
-  // ---- built-in agents (the three starter presets) ----
+  // ---- demo PRs with patches (one for API Contract, one for Test Quality) ----
+  for (const demoPr of SEED_DEMO_PRS) {
+    await seedDemoPr(db, workspaceId, repoId, demoPr);
+  }
+
+  // ---- built-in agents ----
   // Prompt bodies live in ./seed-prompts.ts (mirrored in docs/agent-prompts/*.md).
   const seedAgents: Array<typeof t.agents.$inferInsert> = [
     {
@@ -211,16 +222,129 @@ export async function seed(db: Db): Promise<{ workspaceId: string; userId: strin
       version: 1,
       createdBy: userId,
     },
+    {
+      workspaceId,
+      name: 'Test Quality Reviewer',
+      description: 'Reviews the tests in a PR for gaps that would let a regression through.',
+      provider: DEFAULT_PROVIDER,
+      model: DEFAULT_MODEL,
+      systemPrompt: TEST_QUALITY_REVIEWER_PROMPT,
+      enabled: true,
+      version: 1,
+      createdBy: userId,
+    },
+    {
+      workspaceId,
+      name: 'API Contract Reviewer',
+      description: 'Flags breaking API changes, response schema drift, missing version bumps and silent removals.',
+      provider: DEFAULT_PROVIDER,
+      model: DEFAULT_MODEL,
+      systemPrompt: API_CONTRACT_REVIEWER_PROMPT,
+      enabled: true,
+      version: 1,
+      createdBy: userId,
+    },
   ];
   for (const a of seedAgents) {
     const [existing] = await db
       .select()
       .from(t.agents)
       .where(and(eq(t.agents.workspaceId, workspaceId), eq(t.agents.name, a.name)));
-    if (!existing) await db.insert(t.agents).values(a);
+    if (existing) continue;
+
+    // One transaction: a half-seeded agent would count as existing next time and never get its skills.
+    await db.transaction(async (transaction) => {
+      const [agent] = await transaction.insert(t.agents).values(a).returning();
+      await seedAgentSkills(transaction, workspaceId, agent!.id, SEED_AGENT_SKILLS[a.name] ?? []);
+    });
   }
 
   return { workspaceId, userId };
+}
+
+type SeedTransaction = Parameters<Parameters<Db['transaction']>[0]>[0];
+
+/**
+ * Links a newly created agent to its skills, creating the missing ones. Runs only
+ * for a new agent: `dev.sh` seeds on every start, so anything else would bring
+ * back skills and links the user removed.
+ */
+async function seedAgentSkills(
+  transaction: SeedTransaction,
+  workspaceId: string,
+  agentId: string,
+  skillNames: string[],
+): Promise<void> {
+  if (skillNames.length === 0) return;
+
+  const existingSkills = await transaction
+    .select({ id: t.skills.id, name: t.skills.name })
+    .from(t.skills)
+    .where(and(eq(t.skills.workspaceId, workspaceId), inArray(t.skills.name, skillNames)));
+
+  for (const [order, skillName] of skillNames.entries()) {
+    let skillId = existingSkills.find((skill) => skill.name === skillName)?.id;
+
+    if (!skillId) {
+      const seedSkill = SEED_SKILLS.find((skill) => skill.name === skillName);
+
+      if (!seedSkill) throw new Error(`Seed skill "${skillName}" is not defined`);
+
+      const [created] = await transaction
+        .insert(t.skills)
+        .values({ ...seedSkill, workspaceId, source: 'manual', enabled: true, injectionStatus: 'clean' })
+        .returning({ id: t.skills.id });
+      skillId = created!.id;
+    }
+
+    await transaction.insert(t.agentSkills).values({ agentId, skillId, order });
+  }
+}
+
+async function seedDemoPr(db: Db, workspaceId: string, repoId: string, demoPr: SeedDemoPr): Promise<void> {
+  const [existing] = await db
+    .select({ id: t.pullRequests.id })
+    .from(t.pullRequests)
+    .where(and(eq(t.pullRequests.repoId, repoId), eq(t.pullRequests.number, demoPr.number)));
+
+  if (existing) return;
+
+  const files = demoPr.files.map((file) => {
+    return { ...file, ...countPatchLines(file.patch) };
+  });
+
+  await db.transaction(async (transaction) => {
+    const [pr] = await transaction
+      .insert(t.pullRequests)
+      .values({
+        workspaceId,
+        repoId,
+        number: demoPr.number,
+        title: demoPr.title,
+        author: demoPr.author,
+        branch: demoPr.branch,
+        base: 'main',
+        headSha: demoPr.headSha,
+        additions: files.reduce((total, file) => total + file.additions, 0),
+        deletions: files.reduce((total, file) => total + file.deletions, 0),
+        filesCount: files.length,
+        status: 'needs_review',
+        body: demoPr.body,
+      })
+      .returning();
+
+    await transaction.insert(t.prFiles).values(
+      files.map((file) => {
+        return { ...file, prId: pr!.id };
+      }),
+    );
+    await transaction.insert(t.prCommits).values({
+      prId: pr!.id,
+      sha: demoPr.headSha,
+      message: demoPr.commitMessage,
+      author: demoPr.author,
+    });
+  });
 }
 
 // CLI entrypoint

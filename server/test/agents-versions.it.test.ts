@@ -1,8 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { startPg, dockerAvailable, type PgFixture } from './helpers/pg.js';
-import { buildApp } from '../src/app.js';
-import { loadConfig } from '../src/platform/config.js';
+import { buildTestApp } from './helpers/app.js';
 import { seed } from '../src/db/seed.js';
 import * as t from '../src/db/schema.js';
 import { MockGitClient, MockGitHubClient } from '../src/adapters/mocks.js';
@@ -36,9 +35,7 @@ d('GET /agents/:id/versions', () => {
   });
 
   function makeApp() {
-    const config = loadConfig({ ...process.env, NODE_ENV: 'test' } as NodeJS.ProcessEnv);
-    return buildApp({
-      config,
+    return buildTestApp({
       db: pg.handle.db,
       overrides: { git: new MockGitClient(), github: new MockGitHubClient() },
     });

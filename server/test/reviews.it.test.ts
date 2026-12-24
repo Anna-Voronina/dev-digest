@@ -1,8 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { startPg, dockerAvailable, type PgFixture } from './helpers/pg.js';
 import { waitForPrRuns } from './helpers/runs.js';
-import { buildApp } from '../src/app.js';
-import { loadConfig } from '../src/platform/config.js';
+import { buildTestApp } from './helpers/app.js';
 import { seed } from '../src/db/seed.js';
 import { MockLLMProvider, MockEmbedder, MockGitClient } from '../src/adapters/mocks.js';
 import * as t from '../src/db/schema.js';
@@ -11,8 +10,6 @@ import type { Review } from '@devdigest/shared';
 
 const hasDocker = await dockerAvailable();
 const describeIfDocker = hasDocker ? describe : describe.skip;
-
-const config = () => loadConfig({ ...process.env, NODE_ENV: 'test' } as NodeJS.ProcessEnv);
 
 /**
  * A unified diff touching src/config.ts (line 11 added) so grounding can keep a
@@ -111,8 +108,7 @@ describeIfDocker('A2 reviews + agents (Testcontainers pg)', () => {
   });
 
   function appWith(structured: unknown, provider: 'openai' | 'anthropic' = 'openai') {
-    return buildApp({
-      config: config(),
+    return buildTestApp({
       db: pg.handle.db,
       overrides: {
         embedder: new MockEmbedder(),
