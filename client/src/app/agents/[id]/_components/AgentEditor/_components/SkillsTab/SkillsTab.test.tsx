@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
-import { act, screen, cleanup, fireEvent, waitFor, within } from "@testing-library/react";
+import { screen, cleanup, fireEvent, waitFor, within } from "@testing-library/react";
 import { renderWithProviders } from "@/test/render";
 import type { Agent, AgentSkill, Skill, SkillSummary } from "@devdigest/shared";
 import { ToastProvider } from "@/lib/toast";
@@ -146,18 +146,22 @@ function mockRowPositions() {
   });
 }
 
-/** Lets the drag library measure the rows and handle the last key. */
-async function waitForDrag() {
-  await act(async () => {
-    await new Promise((resolve) => {
-      setTimeout(resolve, 20);
-    });
-  });
+function pressKey(code: string) {
+  fireEvent.keyDown(document.activeElement ?? document.body, { code });
 }
 
-async function pressKey(code: string) {
-  fireEvent.keyDown(document.activeElement ?? document.body, { code });
-  await waitForDrag();
+async function pickUp(name: string) {
+  getHandle(name).focus();
+  pressKey("Space");
+  await screen.findByText(new RegExp(`^(Picked up ${name}|${name} is now at)`));
+}
+
+/** Presses the key until the move is announced: the library starts listening a moment after the pick-up. */
+async function moveUntilAnnounced(code: string, announcement: string) {
+  await waitFor(() => {
+    pressKey(code);
+    expect(screen.getByText(announcement)).toBeInTheDocument();
+  });
 }
 
 describe("Agent SkillsTab", () => {
@@ -211,13 +215,12 @@ describe("Agent SkillsTab", () => {
     mockRowPositions();
     await renderTab();
 
-    getHandle("over-mocking").focus();
-    await pressKey("Space");
-    await pressKey("ArrowUp");
-    await pressKey("Space");
+    await pickUp("over-mocking");
+    await moveUntilAnnounced("ArrowUp", "over-mocking is now at position 1 of 2.");
+    pressKey("Space");
 
+    expect(await screen.findByText("Dropped over-mocking at position 1 of 2.")).toBeInTheDocument();
     expectRowOrder(["over-mocking", "uncovered-branches", "edge-cases", "flaky-tests"]);
-    expect(screen.getByText("Dropped over-mocking at position 1 of 2.")).toBeInTheDocument();
     expect(getSaveButton()).toBeEnabled();
   });
 
@@ -225,12 +228,12 @@ describe("Agent SkillsTab", () => {
     mockRowPositions();
     await renderTab();
 
-    getHandle("uncovered-branches").focus();
-    await pressKey("Space");
-    await pressKey("ArrowDown");
-    await pressKey("ArrowDown");
-    await pressKey("Space");
+    await pickUp("uncovered-branches");
+    await moveUntilAnnounced("ArrowDown", "uncovered-branches is now at position 2 of 2.");
+    pressKey("ArrowDown");
+    pressKey("Space");
 
+    expect(await screen.findByText("Dropped uncovered-branches at position 2 of 2.")).toBeInTheDocument();
     expectRowOrder(["over-mocking", "uncovered-branches", "edge-cases", "flaky-tests"]);
   });
 

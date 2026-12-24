@@ -1,7 +1,7 @@
 /* AgentSkillRow — one skill in an agent's Skills tab: drag handle (only for
-   assigned skills, dimmed while reordering is off), name, current version, type, a warning when the skill is
-   off globally or didn't pass the injection check, and the switch for this agent.
-   Changes go to the tab's draft through `onToggle` and the tab's DndContext. */
+   assigned skills, dimmed while reordering is off), name, current version, type,
+   a warning when the skill is off globally or didn't pass the injection check,
+   and the switch for this agent. Changes go to the tab's draft through `onToggle` and the tab's DndContext. */
 "use client";
 
 import { useTranslations } from "next-intl";

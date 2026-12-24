@@ -180,14 +180,15 @@ export function SkillsTab({ agent }: ISkillsTabProps) {
             {t("skills.enabledCount", { enabled: enabledSkills.length, total: totalCount })}
           </Badge>
         )}
-        <div className="ml-auto flex w-[200px] items-center gap-2.5 rounded-[7px] border border-border bg-bg-surface px-3 py-[5px]">
+        {/* The focus ring goes on the whole field; `outline-none!` turns off the global one on the input. */}
+        <div className="ml-auto flex w-[200px] items-center gap-2.5 rounded-[7px] border border-border bg-bg-surface px-3 py-[5px] focus-within:outline-2 focus-within:outline-offset-1 focus-within:outline-accent">
           <Icon.Search size={13} className="text-text-muted" />
           <input
             value={filterText}
             onChange={handleFilterChange}
             placeholder={t("skills.filterPlaceholder")}
             aria-label={t("skills.filterPlaceholder")}
-            className="min-w-0 flex-1 border-none bg-transparent text-[12.5px] leading-[1.2] text-text-primary outline-none"
+            className="min-w-0 flex-1 border-none bg-transparent text-[12.5px] leading-[1.2] text-text-primary outline-none!"
           />
         </div>
       </div>
