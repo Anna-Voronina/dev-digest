@@ -65,7 +65,12 @@ Reusable review instructions that can be linked to many agents. A skill is text 
 - **A flagged skill shows "Injection detected"** on its card, on its page above all tabs (with the reasons), in the import preview and in the agent's Skills tab. An unchecked one shows "Not checked". A clean one shows "No injection found" on its page only, so the others stand out in lists. The Enabled switch is locked in all of these.
 - `/skills/[id]`: skill list plus the Config, Preview and Versions tabs. The version in the header opens Versions.
 - Versions tab: every version, newest first, with its note and date. Diff shows what restoring that version would change in the current body, unless more than 2,000 lines differ.
-- Agent editor → Skills tab: each skill's current version; assign, switch on or off for this agent, reorder, remove.
+- Agent editor → Skills tab: every skill in one list with its current version, and a filter.
+  - The skills on for this agent come first, in prompt order. The rest follow by name.
+  - Switching a skill on puts it last in the prompt order. Switching it off unlinks it from the agent.
+  - Only skills that are on can be reordered, by dragging the handle or with the keyboard. While a filter is set, the handle is dimmed and disabled.
+  - Nothing changes for the agent until the user saves. Save and Discard stay visible at the bottom while the list scrolls.
+  - A skill that didn't pass the check can be switched off here, but not on.
 - Agents list: the skill count on each card.
 - Run trace drawer: one block per skill, with its name, version and estimated tokens.
 - Live Log: one `Loaded skill <name> vN (~N tokens)` line per skill, or `No active skills`.
@@ -96,4 +101,4 @@ Reusable review instructions that can be linked to many agents. A skill is text 
 - The run trace shows a skill's version but doesn't link to it, because traces don't store the skill id.
 - Agent version snapshots record skill ids only. Changing a skill or a link's switch doesn't bump the agent's version.
 - Token counts per skill are estimates: characters ÷ 4, rounded up. The live log and the trace use the same rule.
-- Reordering uses up and down buttons; there's no drag and drop.
+- `agent_skills.enabled` can still be false for links made through the API or before the one-list Skills tab. The tab shows them as off, and saving removes them.

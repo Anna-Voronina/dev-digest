@@ -1,38 +1,29 @@
 import type { AgentSkill, SetAgentSkillsInput, Skill } from "@devdigest/shared";
 
-/** True when the skill reaches the agent's prompt: on for this agent and on globally. */
-export function isAgentSkillActive(agentSkill: AgentSkill): boolean {
-  return agentSkill.enabled && agentSkill.skill.enabled;
+/** The skills switched on for the agent, in prompt order. Links that are off are left out. */
+export function getEnabledAgentSkills(agentSkills: AgentSkill[]): AgentSkill[] {
+  const enabledSkills = agentSkills.filter((agentSkill) => {
+    return agentSkill.enabled;
+  });
+
+  return renumberAgentSkills(enabledSkills);
 }
 
-export function countActiveAgentSkills(agentSkills: AgentSkill[]): number {
-  return agentSkills.filter(isAgentSkillActive).length;
-}
+/** A copy of the list with one skill moved to the place of another. */
+export function moveAgentSkill(agentSkills: AgentSkill[], skillId: string, targetSkillId: string): AgentSkill[] {
+  const fromIndex = findAgentSkillIndex(agentSkills, skillId);
+  const toIndex = findAgentSkillIndex(agentSkills, targetSkillId);
+  const movedSkill = agentSkills[fromIndex];
 
-/** A copy of the list with the item at `index` moved one place up (-1) or down (+1). */
-export function moveAgentSkill(agentSkills: AgentSkill[], index: number, direction: -1 | 1): AgentSkill[] {
-  const targetIndex = index + direction;
-
-  if (targetIndex < 0 || targetIndex >= agentSkills.length) {
+  if (!movedSkill || toIndex === -1 || fromIndex === toIndex) {
     return agentSkills;
   }
 
   const reordered = [...agentSkills];
-  const [moved] = reordered.splice(index, 1);
-
-  if (!moved) {
-    return agentSkills;
-  }
-
-  reordered.splice(targetIndex, 0, moved);
+  reordered.splice(fromIndex, 1);
+  reordered.splice(toIndex, 0, movedSkill);
 
   return renumberAgentSkills(reordered);
-}
-
-export function toggleAgentSkill(agentSkills: AgentSkill[], skillId: string, enabled: boolean): AgentSkill[] {
-  return agentSkills.map((agentSkill) => {
-    return agentSkill.skill.id === skillId ? { ...agentSkill, enabled } : agentSkill;
-  });
 }
 
 export function removeAgentSkill(agentSkills: AgentSkill[], skillId: string): AgentSkill[] {
@@ -81,6 +72,12 @@ export function toSetAgentSkillsInput(agentSkills: AgentSkill[]): SetAgentSkills
       return { skill_id: agentSkill.skill.id, enabled: agentSkill.enabled };
     }),
   };
+}
+
+function findAgentSkillIndex(agentSkills: AgentSkill[], skillId: string): number {
+  return agentSkills.findIndex((agentSkill) => {
+    return agentSkill.skill.id === skillId;
+  });
 }
 
 function renumberAgentSkills(agentSkills: AgentSkill[]): AgentSkill[] {

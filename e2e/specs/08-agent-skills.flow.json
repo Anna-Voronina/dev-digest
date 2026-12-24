@@ -1,0 +1,15 @@
+{
+  "name": "Agent Skills tab lists the seeded skills",
+  "description": "Opens API Contract Reviewer from the agents list and its Skills tab: the four seeded skills are on, and a skill of another agent is listed too. Changes nothing (never clicks Save).",
+  "steps": [
+    { "cmd": ["open", "{BASE}/agents"], "label": "load the agents page" },
+    { "cmd": ["wait", "--text", "API Contract Reviewer"], "label": "seeded agent card is visible" },
+    { "cmd": ["find", "text", "API Contract Reviewer", "click"], "label": "open the agent" },
+    { "cmd": ["wait", "--url", "/agents/"], "label": "navigate to the agent editor" },
+    { "cmd": ["wait", "--load", "networkidle"], "label": "agent data settles" },
+    { "cmd": ["find", "role", "button", "click", "--name", "Skills"], "label": "switch to the Skills tab" },
+    { "cmd": ["wait", "--text", "4 of 8 enabled"], "label": "the counter shows the seeded skills" },
+    { "cmd": ["wait", "--text", "breaking-change"], "label": "a skill that is on is listed" },
+    { "cmd": ["wait", "--text", "flaky-tests"], "label": "a skill that is off is listed too" }
+  ]
+}
