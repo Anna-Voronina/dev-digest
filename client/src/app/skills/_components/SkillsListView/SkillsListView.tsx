@@ -68,7 +68,7 @@ export function SkillsListView() {
             <p className="mt-1 text-sm text-text-secondary">{t("page.subtitle")}</p>
           </div>
           {/* Same box as Button size="sm" (5px padding, 12.5px text, line-height 1.2), so both are 27px tall. */}
-          <div className="flex w-[200px] items-center gap-2.5 rounded-[7px] border border-border bg-bg-surface px-3 py-[5px]">
+          <div className="flex w-[200px] items-center gap-2.5 rounded-[7px] border border-border bg-bg-surface px-3 py-[5px] focus-within:outline-2 focus-within:outline-offset-1 focus-within:outline-accent">
             <Icon.Search size={13} className="text-text-muted" />
             <input
               value={searchText}

@@ -4,7 +4,7 @@
    of agents it is linked to and the current version. The name is the button that opens the skill; its
    ::after covers the card, so a click anywhere on the card opens it too, while
    the toggle and the delete button sit above that layer. The focus ring is drawn on that layer;
-   `outline-none!` turns off the global :focus-visible ring on the name. */
+   `outline-none` turns off the global :focus-visible ring on the name. */
 "use client";
 
 import { useState } from "react";
@@ -83,7 +83,7 @@ export function SkillCard({ skill, isActive = false, isCompact = false, onOpen, 
             type="button"
             aria-current={isActive ? "true" : undefined}
             onClick={onOpen}
-            className="mono min-w-0 flex-1 cursor-pointer truncate text-left text-[13px] font-semibold text-text-primary outline-none! after:absolute after:inset-0 after:rounded-lg focus-visible:after:outline-2 focus-visible:after:outline-accent"
+            className="mono min-w-0 flex-1 cursor-pointer truncate text-left text-[13px] font-semibold text-text-primary outline-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:outline-2 focus-visible:after:outline-accent"
           >
             {skill.name}
           </button>

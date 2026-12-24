@@ -115,7 +115,7 @@ export function SkillEditor({ skillId }: ISkillEditorProps) {
               <h1 className="flex-1 text-base font-bold">{t("detail.listTitle")}</h1>
               <AddSkillMenu />
             </div>
-            <div className="flex items-center gap-2 rounded-[7px] border border-border bg-bg-primary px-2.5 py-1.5">
+            <div className="flex items-center gap-2 rounded-[7px] border border-border bg-bg-primary px-2.5 py-1.5 focus-within:outline-2 focus-within:outline-offset-1 focus-within:outline-accent">
               <Icon.Search size={13} className="text-text-muted" />
               <input
                 value={searchText}
