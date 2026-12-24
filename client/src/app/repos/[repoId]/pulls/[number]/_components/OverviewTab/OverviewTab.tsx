@@ -1,7 +1,8 @@
 "use client";
 
 import React from "react";
-import { SectionLabel } from "@devdigest/ui";
+import { useTranslations } from "next-intl";
+import { EmptyState, SectionLabel } from "@devdigest/ui";
 import { s } from "./styles";
 
 interface OverviewTabProps {
@@ -9,14 +10,22 @@ interface OverviewTabProps {
 }
 
 export function OverviewTab({ prBody }: OverviewTabProps) {
+  const t = useTranslations("prReview");
+
+  if (!prBody?.trim()) {
+    return (
+      <EmptyState
+        icon="MessageSquare"
+        title={t("overview.noDescriptionTitle")}
+        body={t("overview.noDescriptionBody")}
+      />
+    );
+  }
+
   return (
-    <>
-      {prBody && (
-        <section>
-          <SectionLabel icon="MessageSquare">Description</SectionLabel>
-          <div style={s.descriptionBox}>{prBody}</div>
-        </section>
-      )}
-    </>
+    <section>
+      <SectionLabel icon="MessageSquare">{t("overview.description")}</SectionLabel>
+      <div style={s.descriptionBox}>{prBody}</div>
+    </section>
   );
 }

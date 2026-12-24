@@ -197,7 +197,7 @@ export function SkillsTab({ agent }: ISkillsTabProps) {
       </p>
 
       {isLoading && (
-        <div className="flex flex-col gap-1.5">
+        <div className="flex flex-col gap-1.5 pb-5">
           <Skeleton height={44} />
           <Skeleton height={44} />
         </div>
@@ -212,7 +212,7 @@ export function SkillsTab({ agent }: ISkillsTabProps) {
           onCta={handleGoToSkills}
         />
       )}
-      {isListVisible && hasNoMatches && <p className="text-[13px] text-text-muted">{t("skills.noMatches")}</p>}
+      {isListVisible && hasNoMatches && <p className="pb-5 text-[13px] text-text-muted">{t("skills.noMatches")}</p>}
       {isListVisible && !hasNoMatches && (
         <DndContext
           id={dndId}
@@ -223,7 +223,7 @@ export function SkillsTab({ agent }: ISkillsTabProps) {
           onDragEnd={handleDragEnd}
         >
           <SortableContext items={visibleAssignedSkills} strategy={verticalListSortingStrategy}>
-            <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
+            <ul className="relative m-0 flex max-h-[max(200px,calc(100vh-328px))] list-none flex-col gap-1.5 overflow-y-auto p-0 pb-5">
               {rows.map(({ skill, isAssigned }) => {
                 return (
                   <AgentSkillRow
@@ -241,7 +241,7 @@ export function SkillsTab({ agent }: ISkillsTabProps) {
       )}
 
       {isListReady && skills === undefined && hasSkillListError && (
-        <div role="alert" className="mt-3.5 flex items-center gap-2.5">
+        <div role="alert" className="flex items-center gap-2.5 pb-5">
           <p className="text-xs text-text-muted">{t("skills.listLoadError")}</p>
           <Button kind="secondary" size="sm" icon="RefreshCw" onClick={handleRetrySkillList}>
             {t("skills.retry")}
@@ -249,8 +249,7 @@ export function SkillsTab({ agent }: ISkillsTabProps) {
         </div>
       )}
 
-      {/* Pinned to the bottom of the scrolling pane. The negative margin covers the pane's 28px padding. */}
-      <div className="sticky bottom-0 z-20 -mb-7 mt-5 flex items-center gap-2 border-t border-border bg-bg-primary pb-7 pt-3.5">
+      <div className="flex items-center gap-2 border-t border-border pt-3.5">
         <Button kind="primary" icon="Check" onClick={handleSave} disabled={!hasChanges || setAgentSkills.isPending}>
           {setAgentSkills.isPending ? t("skills.saving") : t("skills.save")}
         </Button>

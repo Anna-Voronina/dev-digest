@@ -115,8 +115,7 @@ export default function AgentEditorPage() {
                 </Button>
               </div>
             </div>
-            {/* scrollPaddingBottom: a focused row isn't left under the Skills tab's pinned buttons. */}
-            <div style={{ flex: 1, minHeight: 0, overflow: "auto", scrollPaddingBottom: 80 }}>
+            <div style={{ flex: 1, minHeight: 0, overflow: "auto" }}>
               <AgentEditor agent={agent} tab={tab} onTab={setTab} />
             </div>
           </div>
