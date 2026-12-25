@@ -9,6 +9,7 @@
 - Identify the topic, then read its doc from "Use when" below and the relevant package's `docs/`, `specs/` and `INSIGHTS.md` FIRST (if present) — they're curated and may already answer it.
 - Then read code.
 - Record non-obvious findings as you go, and at the end of a meaningful task run the `engineering-insights` skill (`.claude/skills/engineering-insights/SKILL.md`; append-only, no duplicates). Do not skip the wrap-up.
+- Subagents don't record or wrap up: they list what is worth recording in their report, and the main session records it.
 
 ## Commands
 
@@ -26,6 +27,9 @@
 - `@devdigest/shared` exists twice — change both, then diff them:
   - `server/src/vendor/shared` (used by server + reviewer-core)
   - `client/src/vendor/shared` (a copy that has already drifted)
+- Where a skill differs from an `AGENTS.md`, the `AGENTS.md` wins. `server/AGENTS.md` and `client/AGENTS.md` list more differences:
+  - `zod`: version 3 is installed, so v4-only features don't work
+  - `security`: written for Express, MongoDB and JWT, so apply only what fits this stack
 - Package knowledge lives in two folders:
   - `docs/`: how something works now
   - `specs/`: what it must do; a PR that changes this behavior also updates the spec
@@ -42,6 +46,7 @@
 
 - Stack, architecture, review flow, how to run → read `README.md`
 - Adding/moving tests or editing CI workflows → read `TESTING.md`
+- Building a feature or fixing a bug with the agents → pick a track in `.claude/agents/README.md`
 - Before opening a PR → ask the user to run `/pr-self-review`
 - Editing an agent's system prompt or default model → read `docs/agent-prompts/`
 - Working inside a package → read its AGENTS.md: `server/AGENTS.md`, `client/AGENTS.md`, `reviewer-core/AGENTS.md`, `e2e/AGENTS.md`

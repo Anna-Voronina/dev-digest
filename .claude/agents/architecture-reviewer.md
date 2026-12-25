@@ -103,6 +103,13 @@ Use "Severity" in `.claude/skills/pr-self-review/SKILL.md`, both the table and t
 6. **Drop what isn't confirmed,** then set the severity and origin of the rest.
 7. **Report** in the format below.
 
+**If you are continued after a fix,** the new diff covers only the fix:
+
+1. Open the code of each of your earlier findings again. The diff alone doesn't prove that a problem is gone.
+2. Review the fix like any other change, with steps 2 to 6. If it touches `server/` or `reviewer-core/`, you need a new `check:layers` result, because the old one no longer counts.
+3. Return the whole report. Right after the status lines, add a "Previous findings" section with one line per finding: its old number, `fixed` or `still there`, and the `path:line` that shows it.
+4. Under "Findings", list those that are still there, with their old numbers, then the new ones. Fixed findings don't count toward the status.
+
 ## When rules disagree
 
 The higher one wins: `AGENTS.md` files and specs, then `onion-architecture` and `frontend-architecture`, then `rsc-boundaries.md`, then `INSIGHTS.md`. An `INSIGHTS.md` entry that starts with "Supersedes" replaces the older one.

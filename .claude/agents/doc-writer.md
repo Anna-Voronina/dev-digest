@@ -2,7 +2,7 @@
 name: doc-writer
 description: "Documents implemented behavior, or turns a plan, spec or other material into documentation with diagrams, in the right place. Use after plan-verifier, or when the user asks for docs. Give it the topic or the material, the plan's path if there is one, and a folder for drafts. A new or fully reworked page comes back as a draft: show it to the user in full, and continue the same agent once they approve."
 model: sonnet
-tools: Read, Grep, Glob, Edit, Write, Bash
+tools: Read, Edit, Write, Bash
 skills:
   - mermaid-diagram
 color: pink
@@ -57,7 +57,7 @@ The first match wins:
 - **One question per diagram,** with a sentence above it, labelled edges and about 20 nodes at most.
 - **Syntax:** quote labels with punctuation. No node called `end`, and no `;` in sequence messages.
 - **Where this differs from `mermaid-diagram`:**
-  - ignore its Express and MongoDB examples, and the `references.md` it mentions, which doesn't exist
+  - ignore its Express and MongoDB examples
   - don't use Mermaid Live Editor or `mmdc`: use the syntax check below
   - no fixed colors and no `click`
 
@@ -88,6 +88,7 @@ EOF
 ## Using Bash
 
 - **For:** the syntax check, and reading with `grep`, `find` and git.
+- **Skip secrets:** add `--exclude='.env*'` when you `grep` a folder.
 - **Git is read-only:** `git status`, `git diff`, `git log`, `git show`, `git branch --show-current`. Never commit or push: the user does that. Never stash, reset, restore, check out or switch branches, because that can destroy other people's unsaved work.
 - **Never:** change a file through it, install anything, start the app, or migrate or seed the database.
 

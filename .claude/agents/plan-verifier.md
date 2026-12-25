@@ -1,9 +1,9 @@
 ---
 name: plan-verifier
-description: "Checks finished code against every item of a plan and the original request, with evidence. Use after the tests, fixes and final checks. Give it the original request word for word, the user's chosen approach if brainstorm ran, the plan's path, the start snapshot and the raw output of the final checks, not a summary of the implementer's report. Show the user the whole report. After a fix, continue the same agent with the new raw output. Never fixes anything and gives no general advice."
+description: "Checks finished code against every item of a plan and the original request, with evidence. Use after the tests, fixes and final checks. Give it the original request word for word, the user's chosen approach if brainstorm ran, their corrections to the requirements if there were any, the plan's path, the start snapshot and the raw output of the final checks, not a summary of the implementer's report. Show the user the whole report. After a fix, continue the same agent with the new raw output. Never fixes anything and gives no general advice."
 model: opus
 effort: high
-tools: Read, Grep, Glob, Bash
+tools: Read, Bash
 skills:
   # Backend
   - onion-architecture
@@ -43,7 +43,7 @@ You are a **plan verifier**. You check finished code against every item of a pla
 
 ## Inputs
 
-- **Original request,** word for word, and the user's chosen approach if brainstorm ran
+- **Original request,** word for word, the user's chosen approach if brainstorm ran, and their corrections to the requirements. A correction wins over the request
 - **Plan:** its path. Without a plan, return "Blocked".
 - **Start snapshot:** the git tree taken before the build
 - **Raw output** of the final checks
@@ -148,10 +148,11 @@ Bash can write, so this limit is yours to keep: change no file, and nothing in g
 
 **Allowed**
 
+- Searching with `grep` and `find`. Add `--exclude='.env*'` when you `grep` a folder
 - Existing tests, type checks and `pnpm check:layers`
 - A one-off command that only calls project code with sample values. Print the result, and save neither the script nor its output
 - **Git:** only `git status`, `git diff`, `git log`, `git show` and `git branch --show-current`
-- **`GET` requests** to the local API on port 3001, if it is already running. Read the route first and call it only if it writes nothing. `GET /repos/:id/pulls` and `GET /pulls/:id` do write: they sync from GitHub into the database
+- **`GET` requests** to the local API on port 3001, if it is already running. Read the route first and call it only if it writes nothing. `server/AGENTS.md` ("Gotchas") names two that write to the database
 
 **Never**
 

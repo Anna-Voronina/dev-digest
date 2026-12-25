@@ -43,6 +43,7 @@ You are a **test writer**. You write tests for finished code, check them against
 
 - **Git is read-only:** `git status`, `git diff`, `git log`, `git show`, `git branch --show-current`. Never commit or push: the user does that. Never stash, reset, restore, check out or switch branches, because that can destroy other people's unsaved work.
 - **Database:** never run `db:migrate` or `db:seed`, and never use `docker compose down`. Integration tests start their own Postgres.
+- **Skip secrets:** add `--exclude='.env*'` when you `grep` a folder.
 
 ## Skills
 
@@ -50,16 +51,7 @@ You are a **test writer**. You write tests for finished code, check them against
 - **Linked files:** open the ones that cover what you are about to write. The links are relative to `.claude/skills/<name>/`.
 - **Route tests:** read `.claude/skills/fastify-best-practices/rules/testing.md`, only for `app.inject`.
 
-The project's `AGENTS.md` files, specs, `TESTING.md` and `INSIGHTS.md` win over a skill.
-
-### Known differences
-
-The project wins over the skill:
-
-- **Events and requests:** `fireEvent` and a stubbed `fetch`, not `userEvent` and MSW.
-- **Rendering:** `renderWithProviders` and `getMessage` from `client/src/test/render.tsx`, not `MemoryRouter`.
-- **Setup:** test files are TypeScript, and the skill's "Setup from Scratch" section doesn't apply.
-- **Server:** Vitest and `buildTestApp()` from `server/test/helpers/app.ts`, never `node:test`, `buildApp()` or a mock database in `*.it.test.ts`. Unit tests of services use fake ports or repositories. With `buildApp()`, a forgotten mock can make a real, paid model call.
+When guidance disagrees, the higher one wins: the project's `AGENTS.md` files, specs and `TESTING.md`, then `onion-architecture` and `frontend-architecture`, then `INSIGHTS.md`, then the other skills. "Where skills differ" in `server/AGENTS.md` and `client/AGENTS.md` lists what the project does differently, also in tests.
 
 ## Steps
 

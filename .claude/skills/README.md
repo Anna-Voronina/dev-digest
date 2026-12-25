@@ -1,6 +1,6 @@
 # Skills
 
-Reusable AI skills that provide specialized knowledge and workflows. Canonical location is `.claude/skills/` with a symlink at `.cursor/skills/ → ../.claude/skills` for Cursor compatibility. Shared with the team via version control.
+Reusable AI skills that provide specialized knowledge and workflows. They live in `.claude/skills/`. Shared with the team via version control.
 
 ## Catalog
 
@@ -23,16 +23,14 @@ Reusable AI skills that provide specialized knowledge and workflows. Canonical l
 
 ## What Are Skills?
 
-Skills are modular packages that extend the AI agent with specialized knowledge and workflows. Unlike rules (always applied) or agents (invoked for specific tasks), skills are loaded on-demand when the agent determines they're relevant.
+Skills are modular packages that extend the AI agent with specialized knowledge and workflows. Unlike `AGENTS.md` (always applied) or agents (invoked for specific tasks), skills are loaded on-demand when the agent determines they're relevant.
 
-### Skills vs Rules vs Commands vs Agents
+### Skills vs Agents
 
 | Type | Scope | Loaded | Purpose |
 |------|-------|--------|---------|
-| **Rules** (`.mdc`) | Project conventions | Always or by file pattern | Persistent guardrails |
-| **Commands** (`.md`) | User actions | On `/command` invocation | Slash commands |
 | **Skills** (`.md`) | Domain knowledge | On-demand by agent | Specialized knowledge |
-| **Agents** (`.md`) | Workflows | Via Task tool | Subagent orchestration |
+| **Agents** (`.md`) | Workflows | Via the Agent tool | Subagent orchestration |
 
 ## Creating New Skills
 
