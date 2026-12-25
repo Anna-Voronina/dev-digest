@@ -48,11 +48,6 @@ These change behavior.
 - **Fix:** one repository method that locks the PR row, replaces files and commits and updates the PR, including `head_sha`. Keep the GitHub call outside it, and catch only GitHub errors.
 - Create `pulls/repository.ts` for this. Item 12 builds on it.
 
-### 6. Safe errors (S) ✔
-
-- **Problem:** an `agentId` that isn't a uuid returns 500 with the SQL text. Any unexpected database error does the same.
-- **Fix:** send a generic message for 5xx and keep the details in the log. Give Fastify's own 4xx errors a proper code. Make `agentId` a uuid in both copies of the contract, and move the body into the route schema. An empty body must still work.
-
 ### 7. Keep stored keys (S) ✔
 
 - **Problem:** `LocalSecretsProvider` treats an unreadable file as empty. After a typo in the file, saving one key deletes the others.

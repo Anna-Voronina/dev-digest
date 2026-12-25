@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, onTestFinished } from 'vitest';
 import { startPg, dockerAvailable, type PgFixture } from './helpers/pg.js';
 import { waitForPrRuns } from './helpers/runs.js';
 import { buildTestApp } from './helpers/app.js';
@@ -331,6 +331,43 @@ describeIfDocker('A2 reviews + agents (Testcontainers pg)', () => {
     const list = (await app.inject({ method: 'GET', url: `/repos/${pr.repoId}/pulls` })).json();
     expect(list.find((listedPr: { id: string }) => listedPr.id === pr.id).cost_usd).toBeNull();
     await app.close();
+  });
+
+  it.each([
+    { name: 'no body', request: {} },
+    {
+      name: 'a JSON null body',
+      request: { headers: { 'content-type': 'application/json' }, payload: 'null' },
+    },
+    { name: 'an empty object', request: { payload: {} } },
+  ])('a review request with $name is 400 invalid_run_request', async ({ request }) => {
+    const app = await appWith(REVIEW_FIXTURE);
+    onTestFinished(async () => {
+      await app.close();
+    });
+    const { pr } = await setupRepoAndPr(pg.handle.db, workspaceId);
+
+    const res = await app.inject({ method: 'POST', url: `/pulls/${pr.id}/review`, ...request });
+
+    expect(res.statusCode).toBe(400);
+    expect(res.json().error.code).toBe('invalid_run_request');
+  });
+
+  it('a review request with the uuid of an unknown agent is 404 not_found', async () => {
+    const app = await appWith(REVIEW_FIXTURE);
+    onTestFinished(async () => {
+      await app.close();
+    });
+    const { pr } = await setupRepoAndPr(pg.handle.db, workspaceId);
+
+    const res = await app.inject({
+      method: 'POST',
+      url: `/pulls/${pr.id}/review`,
+      payload: { agentId: '00000000-0000-0000-0000-000000000000' },
+    });
+
+    expect(res.statusCode).toBe(404);
+    expect(res.json().error.code).toBe('not_found');
   });
 
   it('dual-provider structured output: anthropic provider returns the same Review shape', async () => {

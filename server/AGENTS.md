@@ -34,7 +34,7 @@ pnpm db:seed                   # idempotent; required — the API fails without 
   2. Add one import + one entry in `src/modules/index.ts` (static on purpose — no autoload).
 - **Routes:**
   - use `app.withTypeProvider<ZodTypeProvider>()` and declare zod `params`/`body` schemas
-  - don't hand-parse `req.body` in new routes (`POST /pulls/:id/review` is a legacy exception)
+  - don't hand-parse `req.body` in routes
   - scope every query by `workspaceId` from `getContext(container, req)`
   - add a tight per-route `rateLimit` to any endpoint that triggers LLM or GitHub fan-out
 - Throw `AppError` subclasses (`src/platform/errors.ts`); the global handler maps them to status codes.

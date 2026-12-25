@@ -42,7 +42,7 @@ flowchart LR
   ADP -->|"tests"| MOCK["src/adapters/mocks.ts<br/>MockLLMProvider · MockGitClient · …"]
   SVC --> DB[("Drizzle → Postgres")]
   SVC -. "run traces" .-> SSE["SSE stream → client"]
-  VAL -. "invalid" .-> ERR["error handler (structured envelope)<br/>validation → 422 · AppError → status<br/>response serialization → 500"]
+  VAL -. "invalid" .-> ERR["error handler (structured envelope)<br/>validation → 422 · AppError → status<br/>framework 4xx → its status<br/>anything else → general 500/5xx"]
   SVC -. "throws" .-> ERR
 ```
 
@@ -52,6 +52,7 @@ flowchart LR
 - **Validation is schema-first.** Each route declares zod `params`/`body` schemas
   (`fastify-type-provider-zod`); invalid input is rejected with a `422` **before**
   the handler runs — handlers no longer hand-roll `Schema.parse(req.body)`.
+- **Error answers:** a 4xx from the framework keeps its message and gets its own code (`bad_request`, `payload_too_large`, `unsupported_media_type`, `rate_limited`). Anything unexpected becomes a general "Internal error" (`internal_error`), and only the API log has the details. To show the user a reason, throw an `AppError`.
 - **Rate limiting:** a global 120/min limit (disabled under `NODE_ENV=test`), with
   tighter per-route caps on expensive endpoints (e.g. `POST /pulls/:id/review`,
   `POST /repos/:id/conventions/extract`);
