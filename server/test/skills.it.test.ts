@@ -593,7 +593,7 @@ describeIfDocker('skills (Testcontainers pg)', () => {
 
     const trace = await waitForRunTrace(app, runId);
     expect(
-      trace.prompt_assembly.skill_blocks.map((block: { name: string; version: number }) => {
+      trace.prompt_assembly.skill_blocks?.map((block: { name: string; version: number }) => {
         return [block.name, block.version];
       }),
     ).toEqual([

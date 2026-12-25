@@ -178,7 +178,7 @@ describe('error handler: expected errors', () => {
     const app = await buildTestApp({ overrides: { auth } });
     onTestFinished(() => app.close());
 
-    app.get('/needs-seed', () => app.container.auth[method]());
+    app.get('/needs-seed', (req) => app.container.auth[method](req));
 
     const res = await app.inject({ method: 'GET', url: '/needs-seed' });
 
