@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, onTestFinished } from 'vitest';
 import { z } from 'zod';
 import { buildTestApp } from './helpers/app.js';
+import { LocalNoAuthProvider } from '../src/adapters/auth/local.js';
+import type { Db } from '../src/db/client.js';
 import { ConfigError } from '../src/platform/errors.js';
 
 /**
@@ -163,5 +165,24 @@ describe('error handler: expected errors', () => {
         details: { provider: 'openai' },
       },
     });
+  });
+
+  it.each([
+    { method: 'currentUser', message: 'No system user found — run `pnpm db:seed`.' },
+    { method: 'currentWorkspace', message: 'No default workspace found — run `pnpm db:seed`.' },
+  ] as const)('tells the user to seed when $method finds nothing', async ({ method, message }) => {
+    const emptyDb = {
+      select: () => ({ from: () => ({ where: async () => [] }) }),
+    } as unknown as Db;
+    const auth = new LocalNoAuthProvider(emptyDb);
+    const app = await buildTestApp({ overrides: { auth } });
+    onTestFinished(() => app.close());
+
+    app.get('/needs-seed', () => app.container.auth[method]());
+
+    const res = await app.inject({ method: 'GET', url: '/needs-seed' });
+
+    expect(res.statusCode).toBe(500);
+    expect(res.json()).toEqual({ error: { code: 'config_error', message } });
   });
 });
