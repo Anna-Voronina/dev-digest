@@ -40,7 +40,8 @@ need to repeat any of this in your prompt — it is always there.
 delimiter-wrapped (`prompt.ts:104-122`):
 
 ```
-<task line, e.g. "Review PR #7 '…'">
+<PR title and author>    (untrusted, author-controlled)
+<task line, e.g. "Review pull request #7. …", plus a note when changed files are highly depended on>
 ## PR description        (untrusted, author-controlled, truncated to 4000 chars)
 ## Skills / rules        (one block per active skill, in the agent's order)
 ## Relevant memory       (curated memory items)
