@@ -1,5 +1,7 @@
-import { describe, it, expect } from 'vitest';
+import { Readable } from 'node:stream';
+import { describe, it, expect, vi } from 'vitest';
 import type { ChatMessage, InjectionCheck, Skill } from '@devdigest/shared';
+import { PublicFileFetcher, type FileResponse } from '../src/adapters/http/public-file-fetcher.js';
 import { MockLLMProvider, MockRemoteFileFetcher } from '../src/adapters/mocks.js';
 import { INJECTION_QUOTE_MAX, INJECTION_SCHEMA_NAME } from '../src/modules/skills/constants.js';
 import { resolveInitialEnabled, toRawFileUrl } from '../src/modules/skills/helpers.js';
@@ -236,6 +238,39 @@ describe('import from a link', () => {
     expect(toRawFileUrl('https://github.com/acme/skills/tree/main/a')).toBe('https://github.com/acme/skills/tree/main/a');
     expect(toRawFileUrl('https://github.com.evil.com/acme/skills/blob/main/a.md')).toContain('github.com.evil.com');
   });
+
+  it.each([
+    ['https://user:pw@github.com/a/b/blob/main/S.md', 'Links with a user name or password are not supported.'],
+    ['https://user@github.com/a/b/blob/main/S.md', 'Links with a user name or password are not supported.'],
+    ['https://github.com:8443/a/b/blob/main/S.md', 'Links with a custom port are not supported.'],
+    ['http://github.com/a/b/blob/main/S.md', 'Only https:// links can be imported.'],
+    ['ftp://github.com/a/b/blob/main/S.md', 'Only https:// links can be imported.'],
+  ])('refuses the GitHub file page %s without sending a request', async (link, message) => {
+    const sendRequest = vi.fn(async (_url: URL): Promise<FileResponse> => {
+      return {
+        status: 200,
+        location: null,
+        contentType: 'text/plain',
+        contentEncoding: null,
+        body: Readable.from([Buffer.from('# Skill')]),
+      };
+    });
+    const fetcher = new PublicFileFetcher({ sendRequest });
+    const limits = { maxBytes: 1_024, timeoutMs: 1_000 };
+
+    await expect(fetcher.fetchFile(toRawFileUrl(link), limits)).rejects.toThrow(message);
+    expect(sendRequest).not.toHaveBeenCalled();
+
+    await fetcher.fetchFile(toRawFileUrl('https://github.com/a/b/blob/main/S.md'), limits);
+    expect(sendRequest).toHaveBeenCalledOnce();
+  });
+
+  it.each(['https://www.github.com/a/b/blob/main/S.md', 'https://github.com:443/a/b/blob/main/S.md'])(
+    'still reads %s as the raw file',
+    (link) => {
+      expect(toRawFileUrl(link)).toBe('https://raw.githubusercontent.com/a/b/main/S.md');
+    },
+  );
 
   it('reads a Markdown file and falls back to its file name', () => {
     expect(parseRemoteSkill(createFile('Flag sleeps.'))).toMatchObject({ name: 'flaky', body: 'Flag sleeps.' });

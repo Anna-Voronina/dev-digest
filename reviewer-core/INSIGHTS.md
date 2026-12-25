@@ -11,6 +11,7 @@
 
 ## Codebase Patterns
 <!-- - **YYYY-MM-DD** — <convention or design decision not visible from one file>. Evidence: `path/file.ts` (`symbol`). -->
+- **2026-12-25** — Putting PR or repo text into `task` → `assemblePrompt` adds `task` unwrapped, and the server appends its rank note to the end → wrap that text with `wrapUntrusted` in the caller, block first and our instructions last, so the note stays outside it. `wrapUntrusted` escapes only the exact text `</untrusted>`: variants such as `</UNTRUSTED>` pass through, and how models read them is untested. Evidence: `src/prompt.ts` (`assemblePrompt`, `wrapUntrusted`), `../server/src/modules/reviews/helpers.ts` (`taskLine`).
 
 ## Tool & Library Notes
 <!-- - **YYYY-MM-DD** — <dependency quirk, version gotcha, surprising default> → <how to handle it>. -->
