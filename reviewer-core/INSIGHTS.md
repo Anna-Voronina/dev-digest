@@ -11,7 +11,8 @@
 
 ## Codebase Patterns
 <!-- - **YYYY-MM-DD** — <convention or design decision not visible from one file>. Evidence: `path/file.ts` (`symbol`). -->
-- **2026-12-25** — Putting PR or repo text into `task` → `assemblePrompt` adds `task` unwrapped, and the server appends its rank note to the end → wrap that text with `wrapUntrusted` in the caller, block first and our instructions last, so the note stays outside it. `wrapUntrusted` escapes only the exact text `</untrusted>`: variants such as `</UNTRUSTED>` pass through, and how models read them is untested. Evidence: `src/prompt.ts` (`assemblePrompt`, `wrapUntrusted`), `../server/src/modules/reviews/helpers.ts` (`taskLine`).
+- **2026-12-25** — Putting PR or repo text into `task` → `assemblePrompt` adds `task` unwrapped, and the server appends its rank note to the end → wrap that text with `wrapUntrusted` in the caller, block first and our instructions last, so the note stays outside it. Evidence: `src/prompt.ts` (`assemblePrompt`), `../server/src/modules/reviews/helpers.ts` (`taskLine`).
+- **2026-12-25** — Relying on `wrapUntrusted` as a hard boundary → it neutralizes closing tags in any case and spacing, but fake opening tags and invisible or look-alike characters still pass, and how models read them is untested. Extending the regex to opening tags → don't just make the slash optional: the two `\s*` groups would touch, and a long run of spaces would take quadratic time. Put the slash and its spaces in one optional group. Evidence: `src/prompt.ts` (`UNTRUSTED_CLOSING_TAG_START`), `test/prompt.test.ts` ("stays fast on").
 
 ## Tool & Library Notes
 <!-- - **YYYY-MM-DD** — <dependency quirk, version gotcha, surprising default> → <how to handle it>. -->

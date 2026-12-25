@@ -71,7 +71,8 @@ export interface ReviewInput {
   /** PR author's description/body (untrusted; truncated + delimiter-wrapped in
       the prompt). Empty/undefined → section omitted. */
   prDescription?: string;
-  /** Task framing line, e.g. "Review PR #482 …". */
+  /** Task framing line, e.g. "Review PR #482 …". Added to the prompt as is:
+      wrap any untrusted text in it with `wrapUntrusted`. */
   task?: string;
   /** Override the structured-output retry budget. */
   maxRetries?: number;
