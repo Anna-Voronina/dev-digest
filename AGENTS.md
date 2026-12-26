@@ -49,5 +49,6 @@
 - Building a feature or fixing a bug with the agents → pick a track in `.claude/agents/README.md`
 - Before opening a PR → ask the user to run `/pr-self-review`
 - Editing an agent's system prompt or default model → read `docs/agent-prompts/`
+- How the PR intent is generated, what it's based on, what it hides in a review or which text goes to which model → read `docs/specs/intent-layer.md`
 - Working inside a package → read its AGENTS.md: `server/AGENTS.md`, `client/AGENTS.md`, `reviewer-core/AGENTS.md`, `e2e/AGENTS.md`
 - Exception: `e2e/specs/` holds test-flow JSON, not requirements.

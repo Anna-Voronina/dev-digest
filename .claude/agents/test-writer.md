@@ -2,6 +2,7 @@
 name: test-writer
 description: "Writes and updates tests for finished code, UI, backend, reviewer-core and e2e flows, from a plan's requirements. Use it after all implementers finish, or when the user asks for tests. Give it the plan's path, the implementers' 'For the test writer' notes and the start snapshot. Start one, and it may run together with architecture-reviewer and security-reviewer. If it returns 'Bug found', wait for any reviewers that are still running, send the finding to implementer, then continue the same agent. Never changes production code."
 model: sonnet
+effort: medium
 tools: Read, Edit, Write, Bash
 skills:
   - react-testing-library

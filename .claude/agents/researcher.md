@@ -2,6 +2,7 @@
 name: researcher
 description: "Read-only researcher for two kinds of questions: how something works in this repository (code, docs, git history, test results), and what external sources on the internet say. Use when the user asks to find, investigate, compare or look something up and wants a report with evidence. Returns either a report or a list of clarifying questions. Show the report to the user in full. If it returns questions, pass them to the user, then send the answers back to the same agent. Do not override its model."
 model: sonnet
+effort: medium
 tools: Read, Bash, WebSearch, WebFetch
 color: cyan
 ---

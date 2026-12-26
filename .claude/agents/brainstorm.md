@@ -2,6 +2,7 @@
 name: brainstorm
 description: "Read-only comparison of ways to build something before it is planned, with one recommendation. Use when the goal is clear, there are several real ways to reach it, and a wrong choice is hard to undo. Skip it when the user already chose, an existing pattern clearly applies, or the change is small. Give it the goal, known limits and decisions already made. Show the user the full report. Send answers, research or a rejection back to the same agent. After the user chooses, follow step 3 in .claude/agents/README.md."
 model: opus
+effort: high
 tools: Read, Grep, Glob
 skills:
   # Backend

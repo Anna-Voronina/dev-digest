@@ -18,6 +18,7 @@ Ports are in `vendor/shared/adapters.ts` unless noted. `wiring.ts` gets them fro
 | OpenAI embeddings | `Embedder` | `adapters/embedder/openai.ts` | `() => container.embedder()` |
 | simple-git | `GitClient` | `adapters/git/simple-git.ts` | `container.git` |
 | ripgrep | `CodeIndex` | `adapters/codeindex/ripgrep.ts` | `container.codeIndex` |
+| Linear GraphQL API (`fetch`) | `IssueTracker` | `adapters/linear/linear-issue-tracker.ts` | `() => container.issueTracker()` (null without a key) |
 | Secrets file | `SecretsProvider` | `adapters/secrets/local.ts` | `container.secrets` |
 | Files from a user's link (`node:https`) | `RemoteFileFetcher` | `adapters/http/public-file-fetcher.ts` | `container.remoteFiles` |
 | Local user and workspace | `AuthProvider` | `adapters/auth/local.ts` | through `getContext` |
@@ -25,7 +26,7 @@ Ports are in `vendor/shared/adapters.ts` unless noted. `wiring.ts` gets them fro
 | dependency-cruiser | `DepGraph`, declared in the adapter file | `adapters/depgraph/index.ts` | `container.depgraph` |
 | ast-grep | none, used only by `repo-intel` | `adapters/astgrep/index.ts` | - |
 
-- The ones in `() => ...` are async and depend on a key, so inject the function, not the client. They throw `ConfigError` when the key is missing or embeddings are turned off.
+- The ones in `() => ...` are async and depend on a key, so inject the function, not the client. They throw `ConfigError` when the key is missing or embeddings are turned off, except `issueTracker()`, which returns null because the tracker is optional.
 - `adapters/git/diff-parser.ts` and `adapters/codeindex/extract.ts` are pure parsers without a port. They do no I/O, so they could move to the domain ring.
 
 ## Platform services
@@ -36,6 +37,8 @@ These are classes, and one function, without a shared port. Declare what you nee
 - `container.runBus`: live run events ([example](examples.md#streaming-live-events))
 - `container.repoIntel`: the code index ([example](examples.md#using-another-module))
 - `container.featureModels`: the provider and model a workspace chose for a system feature
+- `container.pullRepo`: saves a PR refreshed from GitHub. Only this replaces a PR's files and commits
+- `container.prIntent`: the PR's intent, shared by the `intent` routes and the review runs. `container.ts` builds it from the module's service and repository, and must never import its `wiring.ts`
 - `container.readCloneFile`: one file of a repo's clone, read safely (`platform/contained-read.ts`)
 
 ## Known exceptions

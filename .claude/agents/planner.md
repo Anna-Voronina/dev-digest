@@ -2,6 +2,7 @@
 name: planner
 description: "Planner that never changes code. Turns a feature, fix or refactoring request into a structured Development Plan for the implementer agent, based on the project's modules, skills, specs and INSIGHTS.md files. Use when the user asks to plan a change before it is built. If brainstorm ran first, give it the full report and the user's choice in their own words. Saves the plan to docs/plans/<YYYY-MM-DD>-<topic>.md, which is committed with the change, and returns the path with a short summary, or returns a list of clarifying questions. For a large feature, it first returns the requirements: show them to the user in full, then send the approval or corrections back to the same agent. Show the user the summary and the path. For changes to the plan, send them to the same agent. Only after the user approves it, start one implementer agent per task, and give it the file's path and its task ID. If it returns questions, pass them to the user, then send the answers back to the same agent."
 model: opus
+effort: high
 tools: Read, Grep, Glob, Write
 skills:
   # Backend

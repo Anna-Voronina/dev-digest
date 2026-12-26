@@ -2,6 +2,7 @@
 name: implementer
 description: "Implements one task from an approved Development Plan, or a small bug fix with a known cause, backend or UI, directly on the current branch in the current working tree, then runs the existing tests and checks its own changes. Give it the plan's path and one task ID, or several IDs only for small tasks that depend on each other. For a bug fix without a plan, give it the bug, its cause and the expected behavior. For a finding to fix, add the finding. If only one is running, say so in the request, so that it runs the full unit suite. Run several in parallel only for tasks the plan marks as parallel, and never as agent-team teammates, because those don't get its skills. If it returns Blocked, follow 'When something is found' in .claude/agents/README.md. Writes no tests, and does no architecture or security review."
 model: sonnet
+effort: medium
 tools: Read, Edit, Write, Bash
 skills:
   # Backend

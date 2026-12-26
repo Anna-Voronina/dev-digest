@@ -2,6 +2,7 @@
 name: doc-writer
 description: "Documents implemented behavior, or turns a plan, spec or other material into documentation with diagrams, in the right place. Use after plan-verifier, or when the user asks for docs. Give it the topic or the material, the plan's path if there is one, and a folder for drafts. A new or fully reworked page comes back as a draft: show it to the user in full, and continue the same agent once they approve."
 model: sonnet
+effort: medium
 tools: Read, Edit, Write, Bash
 skills:
   - mermaid-diagram

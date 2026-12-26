@@ -20,7 +20,7 @@ These agents help to build DevDigest. The review agents inside the product are d
 
 **Why these models:** a wrong approach or a mistake in the plan carries over into every task, so `brainstorm` and `planner` use `opus`. So do the two reviewers and `plan-verifier`, because a miss may not be caught later. Research, building and writing have a narrower scope, so they use `sonnet`: the verifier checks the tests, and the user checks new pages.
 
-**Why `effort: high`:** both reviewers and `plan-verifier` look for cases that are easy to miss. The other agents use the session's or the model's default level.
+**Why these effort levels:** the `opus` agents use `high`, because they decide what gets built or check it. The `sonnet` agents use `medium`, because their scope is narrower and their results are checked. Every agent sets its own level, so it doesn't depend on the session or on the model's default.
 
 ## Inputs and outputs
 
@@ -74,7 +74,7 @@ The main session runs these steps and passes everything on: agents don't talk to
 10. **Finish:** the migration if there is one, then the final checks. Go on only when they pass.
 11. **Verify:** `plan-verifier`. Show the user the whole report.
 12. **Document, if needed:** `doc-writer`, for a new or reworked page. Show the user each draft in full, and continue the same agent once they approve.
-13. **Wrap up:** `engineering-insights` in the main session. The user runs `/pr-self-review` before opening a PR. If it finds something critical, see "When something is found".
+13. **Wrap up:** `engineering-insights` in the main session. When you write the PR description, name the plan and the changed specs by their full path, and link the issue or ticket. The user runs `/pr-self-review` before opening a PR. If it finds something critical, see "When something is found".
 
 ### The review package
 
