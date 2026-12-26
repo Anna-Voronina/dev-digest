@@ -11,6 +11,7 @@ import type { PrFile } from "@/lib/types";
 import { type DiffCommentApi } from "../comments";
 import type { IDiffNotes } from "../notes";
 import { s } from "../styles";
+import { useOpenFiles, type IOpenFiles } from "../useOpenFiles";
 import { FileCard } from "../FileCard";
 
 export function DiffViewer({
@@ -18,14 +19,20 @@ export function DiffViewer({
   commenting,
   notes,
   isExpandedByDefault,
+  openFiles,
 }: {
   files: PrFile[];
   commenting?: DiffCommentApi;
   notes?: IDiffNotes;
   /** Open every file at first, also long ones. */
   isExpandedByDefault?: boolean;
+  /** From `useOpenFiles`, to control the files from outside. Without it the viewer keeps them itself. */
+  openFiles?: IOpenFiles;
 }) {
   const t = useTranslations("shell");
+  const ownOpenFiles = useOpenFiles(isExpandedByDefault);
+  const { isFileOpen, toggleFile } = openFiles ?? ownOpenFiles;
+
   if (!files || files.length === 0) {
     return <div style={s.empty}>{t("diffViewer.noChangedFiles")}</div>;
   }
@@ -38,7 +45,8 @@ export function DiffViewer({
             file={file}
             commenting={commenting}
             notes={notes}
-            isExpandedByDefault={isExpandedByDefault}
+            isOpen={isFileOpen(file)}
+            onToggle={() => toggleFile(file)}
           />
         );
       })}

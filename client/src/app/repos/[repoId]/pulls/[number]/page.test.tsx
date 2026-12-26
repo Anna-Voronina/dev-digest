@@ -377,7 +377,7 @@ describe("PR page — Files changed when the last run ends", () => {
     searchString = "tab=diff";
     renderPage();
     await screen.findByText(getMessage("prReview.smartDiff.noReview"));
-    await screen.findByRole("button", { name: /Core logic/ });
+    await screen.findByRole("button", { name: /^Core logic/ });
     expect(screen.queryByText("Fresh finding")).not.toBeInTheDocument();
 
     hasEnded = true;
@@ -388,14 +388,14 @@ describe("PR page — Files changed when the last run ends", () => {
     expect(screen.queryByText(getMessage("prReview.smartDiff.noReview"))).not.toBeInTheDocument();
     // The old groups stay until the new ones arrive; the file they don't know goes to core.
     expect(await screen.findByText("src/new.ts")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Core logic/ })).toHaveTextContent("2 files");
-    expect(screen.getByRole("button", { name: /Tests/ })).toHaveTextContent("0 files");
+    expect(screen.getByRole("button", { name: /^Core logic/ })).toHaveTextContent("2 files");
+    expect(screen.getByRole("button", { name: /^Tests/ })).toHaveTextContent("0 files");
 
     releaseGroups();
 
     await waitFor(() => {
-      expect(screen.getByRole("button", { name: /Tests/ })).toHaveTextContent("1 file");
+      expect(screen.getByRole("button", { name: /^Tests/ })).toHaveTextContent("1 file");
     });
-    expect(screen.getByRole("button", { name: /Core logic/ })).toHaveTextContent("1 file");
+    expect(screen.getByRole("button", { name: /^Core logic/ })).toHaveTextContent("1 file");
   });
 });

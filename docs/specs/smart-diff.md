@@ -40,6 +40,8 @@ The PR's author chooses the file paths. Code in the root `docs/`, `dist/` or `bu
 - A group starts open or closed as in the table above, also when it has findings.
 - Files keep the PR's order inside a group. A file without a role goes to Core logic, so it is never hidden.
 - A file starts open if it has 200 changed lines or fewer.
+- A button at the end of the header closes all files of the group if at least one is open. Otherwise it opens them all, also long ones. In a closed group it opens the group and all its files.
+- Files stay as they were after closing and opening their group.
 - A PR without files shows the "no changed files" message, without groups or an order switch.
 
 ## Order of the files

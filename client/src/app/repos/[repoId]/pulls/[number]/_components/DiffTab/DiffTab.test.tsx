@@ -263,11 +263,11 @@ function renderTab(files?: PrFile[]) {
 }
 
 function findGroup(label: string): Promise<HTMLElement> {
-  return screen.findByRole("button", { name: new RegExp(label) });
+  return screen.findByRole("button", { name: new RegExp(`^${label}`) });
 }
 
 function getGroup(label: string): HTMLElement {
-  return screen.getByRole("button", { name: new RegExp(label) });
+  return screen.getByRole("button", { name: new RegExp(`^${label}`) });
 }
 
 /** The file cards' paths, in the order they show. */
@@ -325,7 +325,7 @@ describe("DiffTab — Smart order", () => {
     });
     expect(screen.getByText(getMessage("prReview.smartDiff.smartOrderTitle"))).toBeInTheDocument();
     expect(screen.getByText(/^6 files ·/)).toHaveTextContent("6 files · +247 −38");
-    expect(headings[0]).toHaveStyle({ top: "57px" });
+    expect(headings[0]!.closest(".sticky")).toHaveStyle({ top: "57px" });
 
     expect(getGroup("Core logic")).toHaveAttribute("aria-expanded", "true");
     expect(getGroup("Tests")).toHaveAttribute("aria-expanded", "true");
@@ -528,6 +528,54 @@ describe("DiffTab — findings in the diff", () => {
     expect(screen.queryByText(getMessage("prReview.finding.dismissed"))).not.toBeInTheDocument();
     expect(queryDot("src/z.ts")).toBeInTheDocument();
     expect(screen.getByText("1 file with findings")).toBeInTheDocument();
+  });
+});
+
+describe("DiffTab — all files of a group", () => {
+  const expandCore = () => screen.getByRole("button", { name: "Expand all files in Core logic" });
+  const collapseCore = () => screen.getByRole("button", { name: "Collapse all files in Core logic" });
+
+  it("closes and opens all files of its group only, also long ones, and follows single files", async () => {
+    stubApi();
+    renderTab();
+    await findGroup("Core logic");
+
+    fireEvent.click(collapseCore());
+
+    expect(screen.queryByText("src/z.ts line 1")).not.toBeInTheDocument();
+    expect(screen.queryByText("src/a.ts line 1")).not.toBeInTheDocument();
+    expect(screen.getByText("src/z.ts")).toBeInTheDocument();
+    expect(screen.getByText("src/a.test.ts line 1")).toBeInTheDocument();
+
+    fireEvent.click(expandCore());
+
+    expect(screen.getByText("src/z.ts line 1")).toBeInTheDocument();
+    expect(screen.getByText("src/big.ts line 1")).toBeInTheDocument();
+
+    fireEvent.click(collapseCore());
+    fireEvent.click(screen.getByText("src/a.ts"));
+
+    expect(screen.getByText("src/a.ts line 1")).toBeInTheDocument();
+    expect(collapseCore()).toBeInTheDocument();
+  });
+
+  it("opens a closed group with all its files, keeps closed files after reopening, and is disabled when empty", async () => {
+    stubApi();
+    renderTab();
+    await findGroup("Core logic");
+
+    fireEvent.click(screen.getByRole("button", { name: "Expand all files in Boilerplate" }));
+
+    expect(getGroup("Boilerplate")).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText("pnpm-lock.yaml line 1")).toBeInTheDocument();
+
+    fireEvent.click(collapseCore());
+    fireEvent.click(getGroup("Core logic"));
+    fireEvent.click(getGroup("Core logic"));
+
+    expect(screen.getByText("src/z.ts")).toBeInTheDocument();
+    expect(screen.queryByText("src/z.ts line 1")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Expand all files in Wiring" })).toBeDisabled();
   });
 });
 

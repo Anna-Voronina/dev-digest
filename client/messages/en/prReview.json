@@ -78,6 +78,8 @@
     "fileHasFindings": "Has findings",
     "smartOrderTitle": "Reviewer-ordered diff",
     "originalOrderTitle": "Files changed",
+    "expandAllFiles": "Expand all files in {group}",
+    "collapseAllFiles": "Collapse all files in {group}",
     "orderLabel": "File order",
     "smartOrder": "Smart order",
     "originalOrder": "Original order",
