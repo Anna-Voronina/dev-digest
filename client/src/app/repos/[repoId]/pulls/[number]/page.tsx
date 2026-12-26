@@ -196,6 +196,8 @@ export default function PRDetailPage() {
             repoFullName={repoFullName}
             headSha={pr.head_sha}
             filesCount={pr.files_count}
+            additions={pr.additions}
+            deletions={pr.deletions}
             files={pr.files}
             canComment={pr.status === "open"}
             stickyTop={headerHeight}

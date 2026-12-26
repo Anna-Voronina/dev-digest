@@ -249,6 +249,8 @@ function createTab(files: PrFile[] = FILES, headSha = "abc") {
       repoFullName="acme/api"
       headSha={headSha}
       filesCount={files.length}
+      additions={247}
+      deletions={38}
       files={files}
       canComment
       stickyTop={57}
@@ -321,7 +323,8 @@ describe("DiffTab — Smart order", () => {
       expect(header.getByText(getMessage(`prReview.smartDiff.${descriptionKey}`))).toBeInTheDocument();
       expect(header.getByText(count!)).toBeInTheDocument();
     });
-    expect(screen.getByText("Files changed · 6 files")).toBeInTheDocument();
+    expect(screen.getByText(getMessage("prReview.smartDiff.smartOrderTitle"))).toBeInTheDocument();
+    expect(screen.getByText(/^6 files ·/)).toHaveTextContent("6 files · +247 −38");
     expect(headings[0]).toHaveStyle({ top: "57px" });
 
     expect(getGroup("Core logic")).toHaveAttribute("aria-expanded", "true");
@@ -541,6 +544,7 @@ describe("DiffTab — file order", () => {
         return file.path;
       }),
     );
+    expect(screen.getByText(/^6 files ·/)).toHaveTextContent("6 files · +247 −38");
     expect(queryDot("src/z.ts")).toBeInTheDocument();
     expect(screen.getByText(getMessage("prReview.smartDiff.markWarning"))).toBeInTheDocument();
     expect(server.requests).not.toContain("GET /pulls/pr-1/smart-diff");
@@ -548,11 +552,14 @@ describe("DiffTab — file order", () => {
     fireEvent.click(screen.getByRole("button", { name: getMessage("prReview.smartDiff.smartOrder") }));
 
     expect(await findGroup("Core logic")).toBeInTheDocument();
+    expect(screen.getByText(getMessage("prReview.smartDiff.smartOrderTitle"))).toBeInTheDocument();
     expect(navigation.replaced).toEqual(["/repos/r1/pulls/482?tab=diff"]);
 
     fireEvent.click(screen.getByRole("button", { name: getMessage("prReview.smartDiff.originalOrder") }));
 
     expect(navigation.replaced[1]).toBe("/repos/r1/pulls/482?tab=diff&order=original");
+    expect(screen.getByText(getMessage("prReview.smartDiff.originalOrderTitle"))).toBeInTheDocument();
+    expect(screen.queryByText(getMessage("prReview.smartDiff.smartOrderTitle"))).not.toBeInTheDocument();
     expect(screen.queryAllByRole("heading", { level: 3 })).toEqual([]);
   });
 

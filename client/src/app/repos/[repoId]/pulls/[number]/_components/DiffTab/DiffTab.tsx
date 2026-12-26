@@ -30,7 +30,10 @@ interface DiffTabProps {
   repoFullName: string | null;
   /** The groups of Smart order reload when it changes. */
   headSha: string;
+  /** The PR's totals from GitHub, the same as in the PR header. */
   filesCount: number;
+  additions: number;
+  deletions: number;
   files: PrFile[];
   /** Inline commenting is offered only on open PRs (GitHub rejects otherwise). */
   canComment?: boolean;
@@ -38,7 +41,17 @@ interface DiffTabProps {
   stickyTop: number;
 }
 
-export function DiffTab({ prId, repoFullName, headSha, filesCount, files, canComment, stickyTop }: DiffTabProps) {
+export function DiffTab({
+  prId,
+  repoFullName,
+  headSha,
+  filesCount,
+  additions,
+  deletions,
+  files,
+  canComment,
+  stickyTop,
+}: DiffTabProps) {
   const t = useTranslations("prReview");
   const { order, setOrder } = useDiffOrder();
   const { data: comments } = usePrComments(prId);
@@ -116,26 +129,29 @@ export function DiffTab({ prId, repoFullName, headSha, filesCount, files, canCom
 
   return (
     <section>
-      <SectionLabel
-        icon="Code"
-        right={
-          <div className="flex flex-wrap items-center justify-end gap-2">
-            {hasFiles && <DiffOrderSwitch order={order} onChange={setOrder} />}
-            {contentCount > 0 && (
-              <Button
-                kind="ghost"
-                size="sm"
-                icon={isContentVisible ? "EyeOff" : "Eye"}
-                onClick={() => setIsContentVisible((wasVisible) => !wasVisible)}
-              >
-                {t(isContentVisible ? "smartDiff.hideComments" : "smartDiff.showComments", { count: contentCount })}
-              </Button>
-            )}
-          </div>
-        }
-      >
-        {t("smartDiff.sectionTitle", { count: filesCount })}
-      </SectionLabel>
+      <SectionLabel icon="Code">{t(isGrouped ? "smartDiff.smartOrderTitle" : "smartDiff.originalOrderTitle")}</SectionLabel>
+      <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2">
+        <p className="text-[13px] text-text-secondary">
+          {t("smartDiff.filesCount", { count: filesCount })} ·{" "}
+          <span className="mono tnum">
+            <span className="text-(--code-add-text)">+{additions}</span>{" "}
+            <span className="text-(--code-del-text)">−{deletions}</span>
+          </span>
+        </p>
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {hasFiles && <DiffOrderSwitch order={order} onChange={setOrder} />}
+          {contentCount > 0 && (
+            <Button
+              kind="ghost"
+              size="sm"
+              icon={isContentVisible ? "EyeOff" : "Eye"}
+              onClick={() => setIsContentVisible((wasVisible) => !wasVisible)}
+            >
+              {t(isContentVisible ? "smartDiff.hideComments" : "smartDiff.showComments", { count: contentCount })}
+            </Button>
+          )}
+        </div>
+      </div>
       {hasFindingsFailed && (
         <div className="mb-3 flex flex-wrap items-center gap-3">
           <p role="alert" className="text-[13px] text-crit">
