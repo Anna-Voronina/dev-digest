@@ -873,4 +873,3 @@ describeIfDocker('A2 reviews + agents (Testcontainers pg)', () => {
     expect(diff.split_suggestion.total_lines).toBe(11);
   });
 });
-

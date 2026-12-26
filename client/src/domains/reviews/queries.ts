@@ -6,7 +6,7 @@ import { fetchSmartDiff } from "./service";
  * `headSha` and the PR's paths. The paths can change under the same head commit, for
  * example with another base branch. The groups then reload by themselves after the PR did.
  */
-export function getSmartDiffQueryOptions(prId: string | null, headSha: string, paths: string[] = []) {
+export function getSmartDiffQueryOptions(prId: string | null, headSha: string, paths: string[]) {
   return queryOptions({
     // Sorted, so that the files' order doesn't matter.
     queryKey: ["smart-diff", prId, headSha, [...paths].sort()],
@@ -21,6 +21,6 @@ export function getSmartDiffQueryOptions(prId: string | null, headSha: string, p
   });
 }
 
-export function useSmartDiff(prId: string | null, headSha: string, paths?: string[]) {
+export function useSmartDiff(prId: string | null, headSha: string, paths: string[]) {
   return useQuery(getSmartDiffQueryOptions(prId, headSha, paths));
 }

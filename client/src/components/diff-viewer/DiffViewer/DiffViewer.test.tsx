@@ -1,5 +1,7 @@
 import { describe, it, expect, afterEach } from "vitest";
-import { cleanup, fireEvent, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
+import { LOCALE, loadMessages } from "@/i18n/load-messages";
 import { getMessage, renderWithProviders } from "@/test/render";
 import type { PrFile } from "@/lib/types";
 import type { CommentDraftsType, DiffCommentApi } from "../comments";
@@ -143,5 +145,43 @@ describe("DiffViewer unsent comments", () => {
     openComposer();
     expect(screen.getByPlaceholderText(getMessage("shell.diffViewer.commentPlaceholder"))).toHaveValue("");
   });
-});
 
+  it("keeps an open composer on its line number when the patch gains a line above", () => {
+    const commenting: DiffCommentApi = {
+      comments: [],
+      canComment: true,
+      showComments: true,
+      posting: false,
+      drafts: new Map(),
+      onSubmit: async () => {},
+    };
+    const buildViewer = (patch: string) => {
+      return <DiffViewer files={[{ path: "src/a.ts", additions: 2, deletions: 0, patch }]} commenting={commenting} />;
+    };
+    const getRow = (text: string) => {
+      return screen.getByText(text).parentElement!.parentElement!;
+    };
+    const view = render(buildViewer("@@ -5,1 +5,3 @@\n line five\n+line six\n+line seven"), {
+      wrapper: ({ children }) => {
+        return (
+          <NextIntlClientProvider locale={LOCALE} messages={loadMessages(LOCALE)} timeZone="UTC">
+            {children}
+          </NextIntlClientProvider>
+        );
+      },
+    });
+    fireEvent.mouseEnter(getRow("line six"));
+    fireEvent.click(screen.getByRole("button", { name: "Add a comment on this line" }));
+    fireEvent.change(screen.getByPlaceholderText(getMessage("shell.diffViewer.commentPlaceholder")), {
+      target: { value: "about line six" },
+    });
+
+    // The same lines keep their numbers, but each now sits one row lower.
+    view.rerender(buildViewer("@@ -4,2 +4,4 @@\n line four\n line five\n+line six\n+line seven"));
+
+    const composer = screen.getByPlaceholderText(getMessage("shell.diffViewer.commentPlaceholder"));
+    expect(screen.getByText("line four")).toBeInTheDocument();
+    expect(getRow("line six")).toContainElement(composer);
+    expect(composer).toHaveValue("about line six");
+  });
+});

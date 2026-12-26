@@ -1017,4 +1017,3 @@ describe.each(COMPOSERS)("DiffTab — an unsent $kind", ({ kind, openComposer })
     });
   }
 });
-
