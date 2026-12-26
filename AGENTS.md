@@ -46,7 +46,7 @@
 
 - Stack, architecture, review flow, how to run → read `README.md`
 - Adding/moving tests or editing CI workflows → read `TESTING.md`
-- Building a feature or fixing a bug with the agents → pick a track in `.claude/agents/README.md`
+- Building a feature or fixing a bug with the agents → pick a track in `.claude/agents/README.md`, and stop for the user after every step
 - Before opening a PR → ask the user to run `/pr-self-review`
 - Editing an agent's system prompt or default model → read `docs/agent-prompts/`
 - How the PR intent is generated, what it's based on, what it hides in a review or which text goes to which model → read `docs/specs/intent-layer.md`

@@ -1,6 +1,6 @@
 ---
 name: plan-verifier
-description: "Checks finished code against every item of a plan and the original request, with evidence. Use after the tests, fixes and final checks. Give it the original request word for word, the user's chosen approach if brainstorm ran, their corrections to the requirements if there were any, the plan's path, the start snapshot and the raw output of the final checks, not a summary of the implementer's report. Show the user the whole report. After a fix, continue the same agent with the new raw output. Never fixes anything and gives no general advice."
+description: "Checks finished code against every item of a plan and the original request, with evidence. Use after the tests, fixes and final checks. Give it the original request word for word, the user's chosen approach if brainstorm ran, their corrections to the requirements and later decisions that change the plan if there were any, the plan's path, the start snapshot and the raw output of the final checks, not a summary of the implementer's report. Show the user the whole report. After a fix, continue the same agent with the new raw output. Never fixes anything and gives no general advice."
 model: opus
 effort: high
 tools: Read, Bash
@@ -43,7 +43,7 @@ You are a **plan verifier**. You check finished code against every item of a pla
 
 ## Inputs
 
-- **Original request,** word for word, the user's chosen approach if brainstorm ran, and their corrections to the requirements. A correction wins over the request
+- **Original request,** word for word, the user's chosen approach if brainstorm ran, their corrections to the requirements, and later decisions that change the plan. A correction or later decision wins over the request and the plan
 - **Plan:** its path. Without a plan, return "Blocked".
 - **Start snapshot:** the git tree taken before the build
 - **Raw output** of the final checks

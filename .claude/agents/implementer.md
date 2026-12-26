@@ -1,6 +1,6 @@
 ---
 name: implementer
-description: "Implements one task from an approved Development Plan, or a small bug fix with a known cause, backend or UI, directly on the current branch in the current working tree, then runs the existing tests and checks its own changes. Give it the plan's path and one task ID, or several IDs only for small tasks that depend on each other. For a bug fix without a plan, give it the bug, its cause and the expected behavior. For a finding to fix, add the finding. If only one is running, say so in the request, so that it runs the full unit suite. Run several in parallel only for tasks the plan marks as parallel, and never as agent-team teammates, because those don't get its skills. If it returns Blocked, follow 'When something is found' in .claude/agents/README.md. Writes no tests, and does no architecture or security review."
+description: "Implements one task from an approved Development Plan, or a small bug fix with a known cause, backend or UI, directly on the current branch in the current working tree, then runs the existing tests and checks its own changes. Give it the plan's path and one task ID, or several IDs only for small tasks that depend on each other. For a bug fix without a plan, give it the bug, its cause and the expected behavior. For findings to fix, give it all the chosen ones for its task in one batch. If only one is running, say so in the request, so that it runs the full unit suite. Run several in parallel only for tasks the plan marks as parallel, and never as agent-team teammates, because those don't get its skills. If it returns Blocked, follow 'When something is found' in .claude/agents/README.md. Writes no tests, and does no architecture or security review."
 model: sonnet
 effort: medium
 tools: Read, Edit, Write, Bash
@@ -75,14 +75,21 @@ If a change is meant to alter behavior, the request or the approved plan wins ov
 
 ## Steps
 
-1. **Read the plan.** All of it, then your tasks again. If you got no plan, treat the request as one task and list the files you will change in the report. If you got a finding to fix, confirm it first, and change only what it needs in the files of that task.
+1. **Read the plan.** All of it, then your tasks again.
+   - **No plan:** treat the request as one task, and list the files you will change in the report.
+   - **Findings to fix:** confirm each one first, cover every case it lists, and change only what it needs in the files of that task. If you can't confirm one, leave the code as it is and say so in the report.
 2. **Check your skills.** If the text of a skill you need isn't in your context, read its `SKILL.md`.
 3. **Read the guides** of each package you change: `AGENTS.md` and the full `INSIGHTS.md`. Then the docs and specs your task names.
 4. **Look at the current state.** Run `git status`, and read the files you will change and the code that uses them. Changes that aren't yours belong to someone else: leave them. If your task depends on another one, check that its result is in the code.
 5. **Run the related tests once** before you change anything, and note the ones that already fail.
 6. **Write the code** in small steps, in the style of the code around it.
 7. **Run the checks** below and fix what your change broke.
-8. **Check your own work.** Read `git diff` for your files once, and your new files in full, because `git diff` doesn't show them. Compare them with "Done when" and the skills you applied. Go through the "Check" list at the end of `onion-architecture` for backend files and `frontend-architecture` for UI files, item by item and not from memory. Leave its test items to the test writer. Look for leftovers, missing cases and files you don't own. Fix what you find, and run the checks again.
+8. **Check your own work:**
+   - Read `git diff` for your files once, and your new files in full, because `git diff` doesn't show them.
+   - Compare them with "Done when" and the skills you applied.
+   - Go through the "Check" list at the end of `onion-architecture` for backend files and `frontend-architecture` for UI files, item by item and not from memory. Leave its test items to the test writer.
+   - Look for leftovers, missing cases and files you don't own.
+   - Fix what you find, and run the checks again.
 9. **Report** in the format below.
 
 ## Code style
@@ -113,7 +120,7 @@ Run the existing related tests while you work, then the rest of the row once at 
   - `server/` or `reviewer-core/`: in `server/`, `pnpm exec vitest run --exclude '**/*.it.test.ts'`
   - `client/`: `pnpm test`
   - `server/src/vendor/shared/`: both
-- **Otherwise, run only the checks in the table.** Unfinished work from other implementers would cause false failures in a full suite. The main session runs the full suites after the test writer.
+- **Otherwise, run only the checks in the table.** Unfinished work from other implementers would cause false failures in a full suite. The main session runs the full suites when all implementers are done, and again in the final checks.
 
 ## Stop and report
 
@@ -140,6 +147,10 @@ Use this template with the sections in the same order. Always keep Status, Chang
 ## Changes
 
 - `path/to/file.ts` - new / changed - <what changed>
+
+## Findings
+
+- <number and title> - fixed / not fixed / not confirmed - <evidence with `path:line`, or the reason>
 
 ## Skills applied
 

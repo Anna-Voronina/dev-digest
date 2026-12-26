@@ -198,17 +198,12 @@ Write the plan in English. Use this template with every section in the same orde
 
 ## Order
 
-The details, the review package and the checks between steps are in `.claude/agents/README.md`, "Steps".
+Only the order of the tasks. The steps, stops and reviews around them are in `.claude/agents/README.md`, "Steps".
 
-1. The main session takes the start snapshot: `node .claude/skills/pr-self-review/scripts/review.mjs plan`
-2. <T1, alone>
-3. <T2 and T3, in parallel>
-4. `architecture-reviewer`, `security-reviewer` and `test-writer`, in parallel
-5. <only if they found something: fixes>
-6. <only with a migration: `pnpm db:migrate` in `server/`, run by the main session>
-7. Final checks
-8. `plan-verifier`
-9. <only for a new or reworked page: `doc-writer`>
+1. <T1, alone>
+2. <T2 and T3, in parallel>
+
+- **Migration:** <`pnpm db:migrate` in `server/`, run by the main session before the final checks, or "None">
 
 ## Final checks
 

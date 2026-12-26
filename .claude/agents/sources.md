@@ -9,7 +9,7 @@ Where the practices in the agent files come from. How the agents work together i
 - **Project rules:** the root and package `AGENTS.md` files, `docs/`, `specs/` and `INSIGHTS.md`. `TESTING.md` tells `planner` which suite a test belongs to.
 - **Skills:** both agents load the same seven [skills](../skills/README.md), so plans and code follow the same rules. They read `security` and `postgresql-table-design` only when a task needs them.
 - **Skill for each file:** [`skill-map.mjs`](../skills/pr-self-review/scripts/skill-map.mjs), also used by `/pr-self-review`.
-- **Team decisions:** one `implementer` for backend and UI, committed plans, tests written by a different agent than the code, and the code style. No worktrees: implementers share the current branch, and file ownership keeps parallel tasks apart.
+- **Team decisions:** one `implementer` for backend and UI, committed plans, tests written by a different agent than the code, a stop for the user after every step, tests only after the reviews, and the code style. No worktrees: implementers share the current branch, and file ownership keeps parallel tasks apart.
 
 ### From official Anthropic guides
 
