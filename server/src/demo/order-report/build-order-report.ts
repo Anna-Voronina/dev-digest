@@ -1,4 +1,4 @@
-import { findOrdersByEmail, findProductNames, type IDatabase } from "./find-orders.ts";
+import { findOrdersByEmail, findProductNames, type IDatabase } from './find-orders.js';
 
 export interface IOrderReport {
   total: number;
