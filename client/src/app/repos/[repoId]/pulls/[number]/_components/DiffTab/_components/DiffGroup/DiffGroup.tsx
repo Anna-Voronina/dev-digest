@@ -70,10 +70,7 @@ export function DiffGroup({ role, files, commenting, notes, pathsWithFindings, s
               onClick={() => setIsOpen((wasOpen) => !wasOpen)}
               className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-[13px] font-semibold text-text-primary disabled:cursor-default! disabled:text-text-muted"
             >
-              {/* The empty box keeps the labels aligned when there is no chevron. */}
-              <span aria-hidden="true" className="flex w-[13px] shrink-0">
-                {!isEmpty && <Chevron size={13} />}
-              </span>
+              <Chevron aria-hidden="true" size={13} className={isEmpty ? "shrink-0 opacity-40" : "shrink-0"} />
               <span aria-hidden="true" className="size-2.5 shrink-0 rounded-xs" style={{ backgroundColor: color }} />
               <span className="shrink-0 whitespace-nowrap">{label}</span>
               {/* The only part that gives way on a narrow screen. */}

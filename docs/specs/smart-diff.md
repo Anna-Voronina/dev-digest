@@ -35,7 +35,7 @@ The PR's author chooses the file paths. Code in the root `docs/`, `dist/` or `bu
 ## Groups on the page
 
 - Above the groups, one line shows the PR's number of files and its added and deleted lines, in both orders.
-- All five headers show, also with "0 files". An empty group can't be opened.
+- All five headers show, also with "0 files". An empty group can't be opened: its arrow is faded and its buttons are disabled.
 - A header has the group's name, a short description and its number of files. It stays under the PR header while its group scrolls by.
 - A group starts open or closed as in the table above, also when it has findings.
 - Files keep the PR's order inside a group. A file without a role goes to Core logic, so it is never hidden.
