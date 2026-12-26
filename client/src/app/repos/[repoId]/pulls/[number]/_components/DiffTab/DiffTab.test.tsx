@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach, vi } from "vitest";
+import { describe, it, expect, afterEach, onTestFinished, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NextIntlClientProvider } from "next-intl";
@@ -576,6 +576,38 @@ describe("DiffTab — all files of a group", () => {
     expect(screen.getByText("src/z.ts")).toBeInTheDocument();
     expect(screen.queryByText("src/z.ts line 1")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Expand all files in Wiring" })).toBeDisabled();
+  });
+
+  it("scrolls back to the group only when closing its files while the header is stuck", async () => {
+    let groupTop = 57;
+    const scrolledElements: Element[] = [];
+
+    // jsdom has no layout: a stuck header stays at 57px while its group moves up.
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function getRect(this: Element) {
+      return new DOMRect(0, this.classList.contains("sticky") ? 57 : groupTop, 0, 0);
+    });
+    // jsdom doesn't implement scrollIntoView, so there is nothing to spy on.
+    Element.prototype.scrollIntoView = function recordScroll(this: Element) {
+      scrolledElements.push(this);
+    };
+    onTestFinished(() => {
+      Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+    });
+
+    stubApi();
+    renderTab();
+    const coreGroup = (await findGroup("Core logic")).closest(".sticky")!.parentElement!;
+
+    fireEvent.click(collapseCore());
+    expect(scrolledElements).toEqual([]);
+
+    groupTop = -300;
+    fireEvent.click(expandCore());
+    expect(scrolledElements).toEqual([]);
+
+    fireEvent.click(collapseCore());
+    expect(scrolledElements).toEqual([coreGroup]);
+    expect(coreGroup).toHaveStyle({ scrollMarginTop: "57px" });
   });
 });
 
