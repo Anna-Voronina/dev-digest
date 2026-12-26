@@ -144,7 +144,7 @@ Not run: integration tests. They need Docker: cd server && pnpm exec vitest run 
   - `server/src/db/`, a repository or a `*.it.test.ts` file changed: the "Not run" line
   - you learned something worth keeping: `Worth recording: <insight>`
 - End with the report. Fixing is a separate request from the user.
-- After a fix, the user runs the skill again. If the old snapshot id is known:
+- After a fix, the user runs the skill again. Review everything, unless the last run got through step 7 and its snapshot id is known. Then:
   - steps 3 to 5 cover only `git diff <old snapshot> <new snapshot>`
   - keep the old findings that still apply
   - count the skills applied in the earlier review
