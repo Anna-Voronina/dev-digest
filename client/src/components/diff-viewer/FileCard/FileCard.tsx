@@ -121,7 +121,8 @@ export function FileCard({
           ) : (
             lines.map((ln, i) => (
               <CodeLine
-                key={i}
+                // The line numbers too: a changed patch must not move an open composer to another line.
+                key={`${i}:${ln.oldNo}:${ln.newNo}`}
                 ln={ln}
                 path={file.path}
                 threads={threadsForLine(ln, matched)}

@@ -3,7 +3,12 @@
 import React from "react";
 import { useTranslations } from "next-intl";
 import { SectionLabel, Button, SEV } from "@devdigest/ui";
-import { DiffViewer, type DiffCommentApi, type IDiffNotes } from "@/components/diff-viewer";
+import {
+  DiffViewer,
+  type CommentDraftsType,
+  type DiffCommentApi,
+  type IDiffNotes,
+} from "@/components/diff-viewer";
 import { usePrComments, useCreatePrComment, usePrReviews, useFindingAction } from "@/lib/hooks/reviews";
 import { notify } from "@/lib/toast";
 import { SEVERITY_MARK_KEYS } from "@/domains/reviews/constants";
@@ -42,6 +47,9 @@ export function DiffTab({ prId, repoFullName, headSha, filesCount, files, canCom
   const findingAction = useFindingAction();
   // One switch for the GitHub comments and the finding cards. Both start visible.
   const [isContentVisible, setIsContentVisible] = React.useState(true);
+  // Unsent comments live as long as the tab: the list under them is rebuilt on an order
+  // switch, a closed group or a groups reload.
+  const [commentDrafts] = React.useState<CommentDraftsType>(() => new Map());
 
   const hasFiles = files.length > 0;
   // Smart order is the only one that needs the roles, so only it asks for them.
@@ -52,6 +60,7 @@ export function DiffTab({ prId, repoFullName, headSha, filesCount, files, canCom
     canComment: !!canComment && !!prId,
     showComments: isContentVisible,
     posting: create.isPending,
+    drafts: commentDrafts,
     onSubmit: async (input) => {
       try {
         const res = await create.mutateAsync(input);

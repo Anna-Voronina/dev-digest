@@ -8,10 +8,10 @@ function createReader(pull: { id: string } | undefined) {
     getPull: vi.fn<SmartDiffReader['getPull']>(async () => {
       return pull;
     }),
-    getPrFiles: vi.fn<SmartDiffReader['getPrFiles']>(async () => {
+    getPrFileStats: vi.fn<SmartDiffReader['getPrFileStats']>(async () => {
       return [];
     }),
-    reviewsForPull: vi.fn<SmartDiffReader['reviewsForPull']>(async () => {
+    listReviewFindingLines: vi.fn<SmartDiffReader['listReviewFindingLines']>(async () => {
       return [];
     }),
   };
@@ -24,7 +24,7 @@ describe('SmartDiffService', () => {
     const diff = await new SmartDiffService({ reader }).getSmartDiff('ws-1', 'pr-1');
 
     expect(reader.getPull).toHaveBeenCalledWith('ws-1', 'pr-1');
-    expect(reader.getPrFiles).toHaveBeenCalledWith('pr-1');
+    expect(reader.getPrFileStats).toHaveBeenCalledWith('pr-1');
     expect(diff.groups).toHaveLength(5);
     expect(
       diff.groups.flatMap((group) => {
@@ -39,7 +39,7 @@ describe('SmartDiffService', () => {
     await expect(new SmartDiffService({ reader }).getSmartDiff('ws-1', 'pr-1')).rejects.toThrow(
       NotFoundError,
     );
-    expect(reader.getPrFiles).not.toHaveBeenCalled();
-    expect(reader.reviewsForPull).not.toHaveBeenCalled();
+    expect(reader.getPrFileStats).not.toHaveBeenCalled();
+    expect(reader.listReviewFindingLines).not.toHaveBeenCalled();
   });
 });

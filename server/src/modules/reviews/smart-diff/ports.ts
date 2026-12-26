@@ -4,7 +4,7 @@ import type { SmartDiffPrFile, SmartDiffReview } from './types.js';
 export interface SmartDiffReader {
   getPull(workspaceId: string, prId: string): Promise<{ id: string } | undefined>;
   /** Not scoped by workspace: check the PR with `getPull` first. */
-  getPrFiles(prId: string): Promise<SmartDiffPrFile[]>;
+  getPrFileStats(prId: string): Promise<SmartDiffPrFile[]>;
   /** Newest first. Not scoped by workspace: check the PR with `getPull` first. */
-  reviewsForPull(prId: string): Promise<SmartDiffReview[]>;
+  listReviewFindingLines(prId: string): Promise<SmartDiffReview[]>;
 }

@@ -30,7 +30,10 @@ export function SmartDiffGroups({
   stickyTop,
 }: ISmartDiffGroupsProps) {
   const t = useTranslations("prReview");
-  const { data: smartDiff, isError, refetch } = useSmartDiff(prId, headSha);
+  const paths = files.map((file) => {
+    return file.path;
+  });
+  const { data: smartDiff, isError, refetch } = useSmartDiff(prId, headSha, paths);
 
   // Decided by missing data, so a failed reload in the background keeps the groups.
   if (smartDiff) {

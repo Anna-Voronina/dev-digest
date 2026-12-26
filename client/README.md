@@ -13,14 +13,14 @@ dashboard screens.)
   (`@devdigest/shared`).
 - **API base:** `NEXT_PUBLIC_API_BASE` (default `http://localhost:3001`), used by
   `src/lib/api.ts`. Data hooks live in `src/lib/hooks/*` and
-  `src/domains/*/queries.ts`.
+  `src/domains/*/{queries,mutations}.ts`.
 - **Run:** `pnpm dev` (`:3000`). **Test:** `pnpm test` (vitest + jsdom, fetch
   mocked — no API needed). **Typecheck:** `pnpm typecheck`.
 
 ## UI route map
 
 Routes (`src/app/**/page.tsx`) and the API surface each leans on (via
-`src/lib/hooks/*` and `src/domains/*/queries.ts` → `src/lib/api.ts`):
+`src/lib/hooks/*` and `src/domains/*/{queries,mutations}.ts` → `src/lib/api.ts`):
 
 ```mermaid
 flowchart TD

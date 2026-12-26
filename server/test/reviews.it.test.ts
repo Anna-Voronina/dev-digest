@@ -820,4 +820,57 @@ describeIfDocker('A2 reviews + agents (Testcontainers pg)', () => {
       }),
     );
   });
+
+  it('GET /pulls/:id/smart-diff puts each finding line on its own file, from this PR only', async () => {
+    const app = await appWith(REVIEW_FIXTURE);
+    onTestFinished(async () => {
+      await app.close();
+    });
+    const { pr } = await setupRepoAndPr(pg.handle.db, workspaceId);
+    const { pr: otherPr } = await setupRepoAndPr(pg.handle.db, workspaceId);
+    await pg.handle.db
+      .insert(t.prFiles)
+      .values({ prId: pr.id, path: 'src/auth.ts', additions: 7, deletions: 3 });
+
+    const [sec, perf, foreign] = await pg.handle.db
+      .insert(t.reviews)
+      .values([
+        { workspaceId, prId: pr.id, agentId: '00000000-0000-4000-8000-000000000001', kind: 'review' },
+        { workspaceId, prId: pr.id, agentId: '00000000-0000-4000-8000-000000000002', kind: 'review' },
+        { workspaceId, prId: otherPr.id, agentId: '00000000-0000-4000-8000-000000000003', kind: 'review' },
+      ])
+      .returning();
+    const createFinding = (reviewId: string, file: string, startLine: number, acceptedAt: Date | null = null) => {
+      return {
+        reviewId,
+        file,
+        startLine,
+        endLine: startLine,
+        acceptedAt,
+        severity: 'WARNING',
+        category: 'bug',
+        title: 'title',
+        rationale: 'why',
+        confidence: 0.9,
+      };
+    };
+    await pg.handle.db.insert(t.findings).values([
+      createFinding(sec!.id, 'src/config.ts', 20),
+      createFinding(sec!.id, 'src/auth.ts', 8, new Date('2026-12-01T00:00:00Z')),
+      createFinding(sec!.id, 'src/auth.ts', 2),
+      createFinding(perf!.id, 'src/config.ts', 11),
+      createFinding(perf!.id, 'src/auth.ts', 8),
+      createFinding(foreign!.id, 'src/config.ts', 99),
+    ]);
+
+    const res = await app.inject({ method: 'GET', url: `/pulls/${pr.id}/smart-diff` });
+    const diff = SmartDiffResponse.parse(res.json());
+
+    expect(diff.groups[0]!.files).toEqual([
+      { path: 'src/auth.ts', additions: 7, deletions: 3, finding_lines: [2, 8] },
+      { path: 'src/config.ts', additions: 1, deletions: 0, finding_lines: [11, 20] },
+    ]);
+    expect(diff.split_suggestion.total_lines).toBe(11);
+  });
 });
+

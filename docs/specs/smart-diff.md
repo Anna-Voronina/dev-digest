@@ -75,13 +75,14 @@ The PR list differs: its FINDINGS column and popover also include dismissed find
 - Dots, counts, line bars and labels stay when it's off.
 - It shows if there is at least one comment or finding card.
 - It starts on. It keeps its state when the order changes, and is on again after leaving the tab. Posting a comment also turns it on.
+- An unsent comment or reply stays when the order changes, a group or file is closed, or the groups are loaded again. It is lost after leaving the tab.
 
 ## Loading and errors
 
 - While the groups load, a placeholder shows in their place.
 - If the groups can't be loaded, the files show as one list in the PR's order, with a message and "Try again".
 - If the findings can't be loaded, a message with "Try again" says so, and files and groups still work.
-- If a later reload fails, the groups or findings already shown stay. The exception is a new commit whose groups can't be loaded: the message and the plain list replace the old groups.
+- If a later reload fails, the groups or findings already shown stay. The exception is a new commit or list of files whose groups can't be loaded: the message and the plain list replace the old groups.
 
 ## API
 
@@ -97,7 +98,7 @@ The PR list differs: its FINDINGS column and popover also include dismissed find
 - Each file has its additions, deletions and `finding_lines`: the first lines of its active findings, sorted and without repeats.
 - `split_suggestion` has `too_big: false`, the total of added and deleted lines and no splits.
 
-The page takes only the roles from this answer. Files come from the PR details and findings from `GET /pulls/:id/reviews`, so it doesn't read `finding_lines`. The groups reload when the PR's newest commit changes, and the old ones stay until the new ones arrive.
+The page takes only the roles from this answer. Files come from the PR details and findings from `GET /pulls/:id/reviews`, so it doesn't read `finding_lines`. The groups reload when the PR's newest commit or its list of files changes, and the old ones stay until the new ones arrive.
 
 ## Known limits
 

@@ -5,7 +5,13 @@
 
 import React from "react";
 import { Icon } from "@devdigest/ui";
-import { commentTargetFor, type CommentThread, type DiffCommentApi, cs } from "../comments";
+import {
+  commentTargetFor,
+  getDraftKey,
+  type CommentThread,
+  type DiffCommentApi,
+  cs,
+} from "../comments";
 import { type Line } from "../helpers";
 import type { IDiffNote } from "../notes";
 import { s, lineRowFor, lineSignFor } from "../styles";
@@ -28,7 +34,16 @@ export function CodeLine({
   isNoteContentVisible?: boolean;
 }) {
   const [hover, setHover] = React.useState(false);
-  const [composing, setComposing] = React.useState(false);
+  // A line with an unsent comment starts with its composer open.
+  const [composing, setComposing] = React.useState(() => {
+    const draftTarget = commentTargetFor(ln);
+
+    if (!draftTarget) {
+      return false;
+    }
+
+    return commenting?.drafts?.has(getDraftKey({ path, ...draftTarget })) ?? false;
+  });
 
   if (ln.kind === "hunk") {
     return (

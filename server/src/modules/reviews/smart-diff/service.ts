@@ -18,8 +18,8 @@ export class SmartDiffService {
     }
 
     const [files, reviews] = await Promise.all([
-      this.deps.reader.getPrFiles(prId),
-      this.deps.reader.reviewsForPull(prId),
+      this.deps.reader.getPrFileStats(prId),
+      this.deps.reader.listReviewFindingLines(prId),
     ]);
 
     return buildSmartDiff(files, reviews);

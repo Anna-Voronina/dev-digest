@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NextIntlClientProvider } from "next-intl";
 import type { FindingRecord, PrFile, PrReviewComment, ReviewRecord, SmartDiffRole } from "@devdigest/shared";
 import { LOCALE, loadMessages } from "@/i18n/load-messages";
@@ -242,12 +242,12 @@ function stubApi({ findings = [], reviews, comments = [], smartDiffPaths }: ISer
   return server;
 }
 
-function createTab(files: PrFile[] = FILES) {
+function createTab(files: PrFile[] = FILES, headSha = "abc") {
   return (
     <DiffTab
       prId="pr-1"
       repoFullName="acme/api"
-      headSha="abc"
+      headSha={headSha}
       filesCount={files.length}
       files={files}
       canComment
@@ -754,3 +754,267 @@ describe("DiffTab — the comments switch", () => {
     expect(screen.getByText("Posted comment")).toBeInTheDocument();
   });
 });
+
+describe("DiffTab — the switch and a changed PR", () => {
+  it("keeps the comments switch off when the order changes", async () => {
+    stubApi({ findings: [createFinding("only")] });
+    renderTab();
+    await findGroup("Core logic");
+    fireEvent.click(await screen.findByRole("button", { name: HIDE }));
+
+    for (const order of ["originalOrder", "smartOrder"]) {
+      fireEvent.click(screen.getByRole("button", { name: getMessage(`prReview.smartDiff.${order}`) }));
+
+      expect(screen.getByText("src/z.ts")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Show comments (1)" })).toBeInTheDocument();
+      expect(screen.queryByText("Title only")).not.toBeInTheDocument();
+    }
+  });
+
+  it.each([
+    ["a new commit", FILES, "def"],
+    ["another list of files", [...FILES, createFile("src/new.ts")], "abc"],
+  ])("replaces the old groups with the message and the plain list when %s can't be grouped", async (_, files, headSha) => {
+    const server = stubApi();
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const buildTree = (tab: ReturnType<typeof createTab>) => {
+      return (
+        <QueryClientProvider client={queryClient}>
+          <NextIntlClientProvider locale={LOCALE} messages={loadMessages(LOCALE)} timeZone="UTC">
+            {tab}
+          </NextIntlClientProvider>
+        </QueryClientProvider>
+      );
+    };
+    const view = render(buildTree(createTab()));
+    await findGroup("Core logic");
+
+    server.failing.add("/pulls/pr-1/smart-diff");
+    view.rerender(buildTree(createTab(files, headSha)));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(getMessage("prReview.smartDiff.groupsFailed"));
+    expect(screen.queryAllByRole("heading", { level: 3 })).toEqual([]);
+    expect(listShownPaths()).toEqual(
+      files.map((file) => {
+        return file.path;
+      }),
+    );
+  });
+});
+
+function queryComposer(): HTMLElement | null {
+  return screen.queryByPlaceholderText(getMessage("shell.diffViewer.commentPlaceholder"));
+}
+
+function typeDraft(text: string) {
+  fireEvent.change(queryComposer()!, { target: { value: text } });
+}
+
+function clickButton(name: string) {
+  fireEvent.click(screen.getByRole("button", { name }));
+}
+
+function switchOrderAndBack() {
+  clickButton(getMessage("prReview.smartDiff.originalOrder"));
+  clickButton(getMessage("prReview.smartDiff.smartOrder"));
+}
+
+function reopenGroup() {
+  fireEvent.click(getGroup("Core logic"));
+  expect(queryComposer()).not.toBeInTheDocument();
+  fireEvent.click(getGroup("Core logic"));
+}
+
+function reopenFile() {
+  fireEvent.click(screen.getByText("src/z.ts"));
+  expect(queryComposer()).not.toBeInTheDocument();
+  fireEvent.click(screen.getByText("src/z.ts"));
+}
+
+const COMPOSERS = [
+  {
+    kind: "comment",
+    openComposer() {
+      fireEvent.mouseEnter(screen.getByText("src/z.ts line 1").parentElement!.parentElement!);
+      clickButton("Add a comment on this line");
+    },
+  },
+  {
+    kind: "reply",
+    openComposer() {
+      clickButton(getMessage("shell.diffViewer.reply"));
+    },
+  },
+];
+
+describe.each(COMPOSERS)("DiffTab — an unsent $kind", ({ kind, openComposer }) => {
+  const POST = () => getMessage("shell.diffViewer.post");
+
+  /** The tab with one existing thread on line 2, and an open composer with a text. */
+  async function writeDraft() {
+    const server = stubApi({ comments: [createComment(1, 2, "Existing comment")] });
+    renderTab();
+    await findGroup("Core logic");
+    await screen.findByText("Existing comment");
+    openComposer();
+    typeDraft("half a thought");
+
+    return server;
+  }
+
+  function delayPost(server: ReturnType<typeof stubApi>) {
+    let release = () => {};
+    server.delayed.set(
+      "/pulls/pr-1/comments",
+      new Promise<void>((resolve) => {
+        release = resolve;
+      }),
+    );
+
+    return () => {
+      release();
+    };
+  }
+
+  function countPosts(server: ReturnType<typeof stubApi>): number {
+    return server.requests.filter((request) => {
+      return request === "POST /pulls/pr-1/comments";
+    }).length;
+  }
+
+  it("stays through an order switch, a closed group and a closed file", async () => {
+    await writeDraft();
+
+    for (const rebuild of [switchOrderAndBack, reopenGroup, reopenFile]) {
+      rebuild();
+
+      // One composer only, with the text.
+      expect(queryComposer()).toHaveValue("half a thought");
+    }
+  });
+
+  it("stays when failed groups are loaded again", async () => {
+    const server = stubApi({ comments: [createComment(1, 2, "Existing comment")] });
+    server.failing.add("/pulls/pr-1/smart-diff");
+    renderTab();
+    await screen.findByRole("alert");
+    await screen.findByText("Existing comment");
+    openComposer();
+    typeDraft("half a thought");
+
+    server.failing.clear();
+    clickButton(getMessage("prReview.smartDiff.tryAgain"));
+    await findGroup("Core logic");
+
+    expect(queryComposer()).toHaveValue("half a thought");
+  });
+
+  it.each(["cancel", "Escape"])("is removed by %s, also in a composer that was rebuilt", async (way) => {
+    await writeDraft();
+    const closeComposer = () => {
+      if (way === "Escape") {
+        fireEvent.keyDown(queryComposer()!, { key: "Escape" });
+      } else {
+        clickButton(getMessage("shell.diffViewer.cancel"));
+      }
+    };
+
+    switchOrderAndBack();
+    expect(queryComposer()).toHaveValue("half a thought");
+    closeComposer();
+    switchOrderAndBack();
+
+    expect(queryComposer()).not.toBeInTheDocument();
+    openComposer();
+    expect(queryComposer()).toHaveValue("");
+  });
+
+  it("isn't reopened after the text was erased", async () => {
+    await writeDraft();
+    typeDraft("");
+
+    switchOrderAndBack();
+
+    expect(queryComposer()).not.toBeInTheDocument();
+  });
+
+  it("keeps the text of a failed post after a rebuild", async () => {
+    const toast = vi.spyOn(notify, "error").mockImplementation(() => {});
+    const server = await writeDraft();
+    server.failing.add("/pulls/pr-1/comments");
+
+    clickButton(POST());
+    await waitFor(() => {
+      expect(toast).toHaveBeenCalledWith("Server broke");
+    });
+    switchOrderAndBack();
+
+    expect(queryComposer()).toHaveValue("half a thought");
+  });
+
+  it("keeps the text when the post fails after the list was rebuilt", async () => {
+    const toast = vi.spyOn(notify, "error").mockImplementation(() => {});
+    const server = await writeDraft();
+    const release = delayPost(server);
+    server.failing.add("/pulls/pr-1/comments");
+
+    clickButton(POST());
+    await waitFor(() => {
+      expect(countPosts(server)).toBe(1);
+    });
+    switchOrderAndBack();
+    release();
+    await waitFor(() => {
+      expect(toast).toHaveBeenCalled();
+    });
+    await flushScheduledUpdates();
+
+    expect(queryComposer()).toHaveValue("half a thought");
+  });
+
+  it("is removed by a successful post", async () => {
+    await writeDraft();
+
+    clickButton(POST());
+
+    await waitFor(() => {
+      expect(queryComposer()).not.toBeInTheDocument();
+    });
+    switchOrderAndBack();
+    expect(queryComposer()).not.toBeInTheDocument();
+  });
+
+  it("is removed when the post succeeds after the list was rebuilt", async () => {
+    const server = await writeDraft();
+    const release = delayPost(server);
+
+    clickButton(POST());
+    await waitFor(() => {
+      expect(countPosts(server)).toBe(1);
+    });
+    switchOrderAndBack();
+    expect(queryComposer()).toHaveValue("half a thought");
+
+    release();
+
+    await waitFor(() => {
+      expect(queryComposer()).not.toBeInTheDocument();
+    });
+    switchOrderAndBack();
+    expect(queryComposer()).not.toBeInTheDocument();
+    expect(countPosts(server)).toBe(1);
+  });
+
+  if (kind === "reply") {
+    it("stays while the comments are hidden and shown again", async () => {
+      await writeDraft();
+
+      fireEvent.click(screen.getByRole("button", { name: HIDE }));
+      expect(queryComposer()).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: SHOW }));
+
+      expect(queryComposer()).toHaveValue("half a thought");
+    });
+  }
+});
+

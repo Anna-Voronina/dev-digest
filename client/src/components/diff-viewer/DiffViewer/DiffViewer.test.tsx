@@ -1,7 +1,8 @@
 import { describe, it, expect, afterEach } from "vitest";
-import { cleanup, screen } from "@testing-library/react";
-import { renderWithProviders } from "@/test/render";
+import { cleanup, fireEvent, screen } from "@testing-library/react";
+import { getMessage, renderWithProviders } from "@/test/render";
 import type { PrFile } from "@/lib/types";
+import type { CommentDraftsType, DiffCommentApi } from "../comments";
 import type { IDiffLineMark, IDiffNote, IDiffNotes } from "../notes";
 import { DiffViewer } from "./DiffViewer";
 
@@ -100,3 +101,47 @@ describe("DiffViewer notes", () => {
     expect(plain.container.querySelectorAll("*")).toHaveLength(elementCount - 2);
   });
 });
+
+describe("DiffViewer unsent comments", () => {
+  function renderCommenting(drafts?: CommentDraftsType) {
+    const commenting: DiffCommentApi = {
+      comments: [],
+      canComment: true,
+      showComments: true,
+      posting: false,
+      drafts,
+      onSubmit: async () => {},
+    };
+
+    return renderWithProviders(<DiffViewer files={FILES} commenting={commenting} />);
+  }
+
+  function openComposer() {
+    fireEvent.mouseEnter(screen.getByText("second line").parentElement!.parentElement!);
+    fireEvent.click(screen.getByRole("button", { name: "Add a comment on this line" }));
+  }
+
+  function typeThenReopenFile() {
+    openComposer();
+    fireEvent.change(screen.getByPlaceholderText(getMessage("shell.diffViewer.commentPlaceholder")), {
+      target: { value: "half a thought" },
+    });
+    fireEvent.click(screen.getByText("src/a.ts"));
+    fireEvent.click(screen.getByText("src/a.ts"));
+  }
+
+  it("brings an unsent comment back after closing the file only when the caller keeps drafts", () => {
+    const { unmount } = renderCommenting(new Map());
+    typeThenReopenFile();
+    expect(screen.getByPlaceholderText(getMessage("shell.diffViewer.commentPlaceholder"))).toHaveValue("half a thought");
+    unmount();
+
+    renderCommenting();
+    typeThenReopenFile();
+
+    expect(screen.queryByPlaceholderText(getMessage("shell.diffViewer.commentPlaceholder"))).not.toBeInTheDocument();
+    openComposer();
+    expect(screen.getByPlaceholderText(getMessage("shell.diffViewer.commentPlaceholder"))).toHaveValue("");
+  });
+});
+

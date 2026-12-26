@@ -24,8 +24,10 @@ import * as pullRepo from './repository/pull.repo.js';
 import * as skillRepo from './repository/skill.repo.js';
 import type { ActiveSkillReader } from './ports.js';
 import type { ActiveSkill } from './types.js';
+import type { SmartDiffReader } from './smart-diff/ports.js';
+import type { SmartDiffPrFile, SmartDiffReview } from './smart-diff/types.js';
 
-export class ReviewRepository implements ActiveSkillReader {
+export class ReviewRepository implements ActiveSkillReader, SmartDiffReader {
   constructor(private db: Db) {}
 
   // ---- PR lookup (workspace-scoped) --------------------------------------
@@ -40,6 +42,10 @@ export class ReviewRepository implements ActiveSkillReader {
 
   getPrFiles(prId: string): Promise<(typeof t.prFiles.$inferSelect)[]> {
     return pullRepo.getPrFiles(this.db, prId);
+  }
+
+  getPrFileStats(prId: string): Promise<SmartDiffPrFile[]> {
+    return pullRepo.getPrFileStats(this.db, prId);
   }
 
   // ---- reviews + findings -------------------------------------------------
@@ -65,6 +71,11 @@ export class ReviewRepository implements ActiveSkillReader {
   /** Reviews for a PR (newest first), each with its findings. */
   reviewsForPull(prId: string): Promise<{ review: ReviewRow; findings: FindingRow[] }[]> {
     return reviewRepo.reviewsForPull(this.db, prId);
+  }
+
+  /** Reviews for a PR (newest first), each with the lines of its findings. */
+  listReviewFindingLines(prId: string): Promise<SmartDiffReview[]> {
+    return reviewRepo.listReviewFindingLines(this.db, prId);
   }
 
   getReview(reviewId: string): Promise<ReviewRow | undefined> {

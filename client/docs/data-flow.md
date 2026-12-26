@@ -18,7 +18,7 @@ Requests with a new query key use `src/domains/<domain>/` instead of `src/lib/ho
 | `["pulls", repoId]` | PR list | every 60 seconds, and on window focus if older than 30 seconds |
 | `["pull", prId]` | PR details | no |
 | `["reviews", prId]` | reviews with their findings | no |
-| `["smart-diff", prId, headSha]` | the PR's files grouped by role | no, but a new commit changes the key |
+| `["smart-diff", prId, headSha, paths]` | the PR's files grouped by role | no, but a new commit or another list of files changes the key |
 | `["pr-runs", prId]` | all runs, for the Timeline | every 4 seconds while one of them is active |
 | `["pr-active-runs", prId]` | active runs only | every 4 seconds while there are any |
 | `["run-trace", runId]` | one run's trace | no |
