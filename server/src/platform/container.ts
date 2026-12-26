@@ -7,6 +7,7 @@ import type {
   Embedder,
   LLMProvider,
   RemoteFileFetcher,
+  IssueTracker,
 } from '@devdigest/shared';
 import type { AppConfig } from './config.js';
 import type { Db } from '../db/client.js';
@@ -15,6 +16,7 @@ import { runBus, type RunBus } from './sse.js';
 import { LocalSecretsProvider } from '../adapters/secrets/local.js';
 import { LocalNoAuthProvider } from '../adapters/auth/local.js';
 import { OctokitGitHubClient } from '../adapters/github/octokit.js';
+import { LinearIssueTracker } from '../adapters/linear/linear-issue-tracker.js';
 import { SimpleGitClient } from '../adapters/git/simple-git.js';
 import { RipgrepCodeIndex } from '../adapters/codeindex/ripgrep.js';
 import { OpenAIProvider } from '../adapters/llm/openai.js';
@@ -28,6 +30,9 @@ import { ConfigError } from './errors.js';
 import { AgentsRepository } from '../modules/agents/repository.js';
 import { ReviewRepository } from '../modules/reviews/repository.js';
 import { FeatureModelRepository } from '../modules/settings/repository.js';
+import { PullRepository } from '../modules/pulls/repository.js';
+import { IntentRepository } from '../modules/intent/repository.js';
+import { IntentService } from '../modules/intent/service.js';
 import { readContainedFile } from './contained-read.js';
 import type { RepoIntel } from '../modules/repo-intel/types.js';
 import { RepoIntelService } from '../modules/repo-intel/service.js';
@@ -46,6 +51,7 @@ export interface ContainerOverrides {
   auth?: AuthProvider;
   github?: GitHubClient;
   git?: GitClient;
+  issueTracker?: IssueTracker;
   codeIndex?: CodeIndex;
   embedder?: Embedder;
   /** Pre-built providers by id (skip key lookup). */
@@ -71,6 +77,7 @@ export class Container {
 
   private _git?: GitClient;
   private _github?: GitHubClient;
+  private _issueTracker?: IssueTracker;
   private _codeIndex?: CodeIndex;
   private _embedder?: Embedder;
   private llmCache = new Map<string, LLMProvider>();
@@ -80,7 +87,9 @@ export class Container {
   // `container.agentsRepo` instead of reaching into another module's folder.
   private _agentsRepo?: AgentsRepository;
   private _reviewRepo?: ReviewRepository;
+  private _pullRepo?: PullRepository;
   private _featureModels?: FeatureModelRepository;
+  private _prIntent?: IntentService;
   private _repoIntel?: RepoIntel;
   private _depgraph?: DepGraph;
   private _tokenizer?: Tokenizer;
@@ -112,9 +121,35 @@ export class Container {
     return (this._reviewRepo ??= new ReviewRepository(this.db));
   }
 
+  get pullRepo(): PullRepository {
+    this._pullRepo ??= new PullRepository(this.db);
+
+    return this._pullRepo;
+  }
+
   /** Which provider and model each system LLM feature uses in a workspace. */
   get featureModels(): FeatureModelRepository {
     return (this._featureModels ??= new FeatureModelRepository(this.db));
+  }
+
+  /** PR intents. One instance, so the API and review runs share running calls. */
+  get prIntent(): IntentService {
+    this._prIntent ??= new IntentService({
+      store: new IntentRepository(this.db),
+      prRefreshes: this.pullRepo,
+      featureModels: this.featureModels,
+      getGitHub: () => {
+        return this.github();
+      },
+      getLlm: (provider) => {
+        return this.llm(provider);
+      },
+      getIssueTracker: () => {
+        return this.issueTracker();
+      },
+    });
+
+    return this._prIntent;
   }
 
   get codeIndex(): CodeIndex {
@@ -189,6 +224,32 @@ export class Container {
     if (!token) throw new ConfigError('GITHUB_TOKEN is not configured');
     this._github = new OctokitGitHubClient(token);
     return this._github;
+  }
+
+  /** The issue tracker, or null without a key: it is optional. */
+  async issueTracker(): Promise<IssueTracker | null> {
+    if (this.overrides.issueTracker) {
+      return this.overrides.issueTracker;
+    }
+
+    if (this._issueTracker) {
+      return this._issueTracker;
+    }
+
+    const key = await this.secrets.get('LINEAR_API_KEY');
+
+    if (!key) {
+      return null;
+    }
+
+    this._issueTracker = new LinearIssueTracker(key);
+
+    return this._issueTracker;
+  }
+
+  /** An issue tracker for a candidate key, not persisted or cached. */
+  issueTrackerWithKey(key: string): IssueTracker {
+    return this.overrides.issueTracker ?? new LinearIssueTracker(key);
   }
 
   /** Resolve an LLM provider by id; constructs from the secret key, cached. */
@@ -266,6 +327,7 @@ export class Container {
   invalidateSecretCaches(): void {
     this.llmCache.clear();
     this._github = undefined;
+    this._issueTracker = undefined;
     this._embedder = undefined;
   }
 }

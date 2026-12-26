@@ -1,9 +1,14 @@
-import { describe, it, expect, beforeAll, afterAll, onTestFinished } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, onTestFinished, vi } from 'vitest';
 import { startPg, dockerAvailable, type PgFixture } from './helpers/pg.js';
 import { waitForPrRuns, waitForRunTrace } from './helpers/runs.js';
-import { buildTestApp } from './helpers/app.js';
+import { buildTestApp, DEFAULT_PR_INTENT } from './helpers/app.js';
 import { seed } from '../src/db/seed.js';
-import { MockLLMProvider, MockEmbedder, MockGitClient } from '../src/adapters/mocks.js';
+import {
+  MockLLMProvider,
+  MockEmbedder,
+  MockGitClient,
+  MockGitHubClient,
+} from '../src/adapters/mocks.js';
 import * as t from '../src/db/schema.js';
 import { eq } from 'drizzle-orm';
 import type { Review } from '@devdigest/shared';
@@ -456,5 +461,214 @@ describeIfDocker('A2 reviews + agents (Testcontainers pg)', () => {
     // seed has 2 enabled agents; we may have created more above in this PR's ws.
     expect(body.runs.length).toBeGreaterThanOrEqual(2);
     await app.close();
+  });
+
+  // ---- intent and scope filter ---------------------------------------------
+
+  const SCOPED_FINDINGS = [
+    { title: 'Minor outside', severity: 'WARNING', category: 'perf', scope: 'out_of_scope' },
+    { title: 'Bug outside', severity: 'WARNING', category: 'bug', scope: 'out_of_scope' },
+    { title: 'Critical outside', severity: 'CRITICAL', category: 'bug', scope: 'out_of_scope' },
+    { title: 'Security outside', severity: 'WARNING', category: 'security', scope: 'out_of_scope' },
+    { title: 'Inside', severity: 'WARNING', category: 'bug', scope: 'in_scope' },
+    { title: 'No label', severity: 'WARNING', category: 'bug' },
+  ];
+  const SCOPED_REVIEW = {
+    verdict: 'request_changes',
+    summary: 'Several problems.',
+    score: 1,
+    findings: SCOPED_FINDINGS.map((finding) => {
+      return {
+        ...finding,
+        id: finding.title,
+        file: 'src/config.ts',
+        start_line: 11,
+        end_line: 11,
+        rationale: 'why',
+        confidence: 0.9,
+      };
+    }),
+  };
+
+  /** An app whose agents and intent both use the `openrouter` mock. */
+  async function setupIntentApp(
+    answers: Record<string, unknown>,
+    github?: MockGitHubClient,
+  ) {
+    const openrouter = new MockLLMProvider('openai', { structuredBySchema: answers });
+    const app = await buildTestApp({
+      db: pg.handle.db,
+      overrides: {
+        embedder: new MockEmbedder(),
+        git: new MockGitClient({ diff: DIFF }),
+        llm: { openrouter },
+        ...(github ? { github } : {}),
+      },
+    });
+    onTestFinished(async () => {
+      await app.close();
+    });
+    const { pr } = await setupRepoAndPr(pg.handle.db, workspaceId);
+    const createAgent = async (name: string) => {
+      const res = await app.inject({
+        method: 'POST',
+        url: '/agents',
+        payload: {
+          name,
+          provider: 'openrouter',
+          model: 'deepseek/deepseek-v4-flash',
+          system_prompt: 'review',
+          ci_fail_on: 'warning',
+        },
+      });
+      expect(res.statusCode).toBe(201);
+
+      return res.json<{ id: string }>().id;
+    };
+    const countCalls = (schemaName: string) => {
+      return openrouter.calls.filter((call) => {
+        return (call.req as { schemaName?: string } | null)?.schemaName === schemaName;
+      }).length;
+    };
+    const startReview = async (payload: object) => {
+      const res = await app.inject({ method: 'POST', url: `/pulls/${pr.id}/review`, payload });
+      expect(res.statusCode).toBe(200);
+
+      return res.json<{ runs: { run_id: string }[] }>().runs;
+    };
+
+    return { app, pr, openrouter, createAgent, countCalls, startReview };
+  }
+
+  async function readLog(app: Awaited<ReturnType<typeof buildTestApp>>, runId: string) {
+    const trace = await waitForRunTrace(app, runId);
+    const lines = trace.log.map((line) => {
+      return line.msg;
+    });
+
+    return { trace, lines };
+  }
+
+  it('puts the intent in the prompt and the trace, hides the minor out-of-scope finding and returns the labels', async () => {
+    const setup = await setupIntentApp({ PrIntent: DEFAULT_PR_INTENT, Review: SCOPED_REVIEW });
+    const agentId = await setup.createAgent('Intent reviewer');
+
+    const [run] = await setup.startReview({ agentId });
+    await waitForPrRuns(pg.handle.db, setup.pr.id, { expected: 1 });
+    const { trace, lines } = await readLog(setup.app, run!.run_id);
+    const [review] = (
+      await setup.app.inject({ method: 'GET', url: `/pulls/${setup.pr.id}/reviews` })
+    ).json();
+
+    const labels = review.findings.map((finding: { title: string; scope: string | null }) => {
+      return [finding.title, finding.scope];
+    });
+    expect(labels).toHaveLength(5);
+    expect(labels).toEqual(
+      expect.arrayContaining([
+        ['Critical outside', 'out_of_scope'],
+        ['Security outside', 'out_of_scope'],
+        ['Bug outside', 'out_of_scope'],
+        ['Inside', 'in_scope'],
+        ['No label', null],
+      ]),
+    );
+    // 100 - 35 - 4 x 12: the hidden warning counts nowhere.
+    expect(review.score).toBe(17);
+    expect(review.verdict).toBe('request_changes');
+    const [runRow] = await pg.handle.db.select().from(t.agentRuns).where(eq(t.agentRuns.id, run!.run_id));
+    expect(runRow).toMatchObject({ status: 'done', findingsCount: 5, blockers: 5, score: 17 });
+
+    const reviewCall = setup.openrouter.calls.find((call) => {
+      return (call.req as { schemaName: string }).schemaName === 'Review';
+    });
+    const userPrompt = (reviewCall!.req as { messages: { content: string }[] }).messages[1]!.content;
+    expect(userPrompt).toContain('<untrusted source="pr-intent">');
+    expect(userPrompt).toContain(DEFAULT_PR_INTENT.summary);
+    expect(trace.prompt_assembly.intent).toContain(DEFAULT_PR_INTENT.summary);
+    expect(lines).toContain('scope filter hid "Minor outside" in src/config.ts');
+    expect(lines.some((line) => line.startsWith('Intent call → openrouter/'))).toBe(true);
+    expect(lines.some((line) => line.startsWith('Review call → '))).toBe(true);
+  });
+
+  it('prepares the intent once for two agents and shows it in each log', async () => {
+    const setup = await setupIntentApp({ PrIntent: DEFAULT_PR_INTENT, Review: REVIEW_FIXTURE });
+    await setup.createAgent('Twin A');
+    await setup.createAgent('Twin B');
+
+    const runs = await setup.startReview({ all: true });
+    const openrouterRuns = await waitForPrRuns(pg.handle.db, setup.pr.id, { expected: runs.length });
+
+    expect(runs.length).toBeGreaterThanOrEqual(2);
+    expect(openrouterRuns).toHaveLength(runs.length);
+    expect(setup.countCalls('PrIntent')).toBe(1);
+
+    for (const run of runs) {
+      const { lines } = await readLog(setup.app, run.run_id);
+      expect(lines.some((line) => line.startsWith('Intent call → '))).toBe(true);
+    }
+  });
+
+  it('runs without intent and filter when the intent call fails, and still ends as done', async () => {
+    // No `PrIntent` answer, so the mock refuses the intent call.
+    const setup = await setupIntentApp({ Review: SCOPED_REVIEW });
+    const agentId = await setup.createAgent('No intent reviewer');
+
+    const [run] = await setup.startReview({ agentId });
+    const [finished] = await waitForPrRuns(pg.handle.db, setup.pr.id, { expected: 1 });
+    const { trace, lines } = await readLog(setup.app, run!.run_id);
+    const [review] = (
+      await setup.app.inject({ method: 'GET', url: `/pulls/${setup.pr.id}/reviews` })
+    ).json();
+
+    expect(finished!.status).toBe('done');
+    expect(review.findings).toHaveLength(SCOPED_FINDINGS.length);
+    expect(review.findings.filter((finding: { scope: unknown }) => finding.scope !== null)).toEqual([]);
+    expect(trace.prompt_assembly.intent).toBeNull();
+    expect(lines.some((line) => line.startsWith('Review runs without intent: '))).toBe(true);
+    expect(lines).toContain('Scope filter off: no intent');
+  });
+
+  it('reads as generating as soon as the review request has answered', async () => {
+    const setup = await setupIntentApp({ PrIntent: DEFAULT_PR_INTENT, Review: REVIEW_FIXTURE });
+    const agentId = await setup.createAgent('Slow intent reviewer');
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const answer = setup.openrouter.completeStructured.bind(setup.openrouter);
+    vi.spyOn(setup.openrouter, 'completeStructured').mockImplementation(async (request) => {
+      await gate;
+
+      return answer(request);
+    });
+    onTestFinished(() => {
+      release();
+    });
+
+    await setup.startReview({ agentId });
+    const during = (
+      await setup.app.inject({ method: 'GET', url: `/pulls/${setup.pr.id}/intent` })
+    ).json();
+    release();
+    await waitForPrRuns(pg.handle.db, setup.pr.id, { expected: 1 });
+
+    expect(during).toMatchObject({ intent: null, is_generating: true });
+  });
+
+  it('reviews the commit the refresh brought in', async () => {
+    const github = new MockGitHubClient({ detail: { head_sha: 'newcommit', files_count: 1 } });
+    const setup = await setupIntentApp(
+      { PrIntent: DEFAULT_PR_INTENT, Review: REVIEW_FIXTURE },
+      github,
+    );
+    const agentId = await setup.createAgent('Refreshing reviewer');
+
+    await setup.startReview({ agentId });
+    await waitForPrRuns(pg.handle.db, setup.pr.id, { expected: 1 });
+
+    const [row] = await pg.handle.db.select().from(t.pullRequests).where(eq(t.pullRequests.id, setup.pr.id));
+    expect(row!.headSha).toBe('newcommit');
+    expect(row!.lastReviewedSha).toBe('newcommit');
   });
 });

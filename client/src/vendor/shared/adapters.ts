@@ -133,8 +133,26 @@ export interface GitHubClient {
   ): Promise<PrReviewComment>;
   openPullRequest(repo: RepoRef, payload: OpenPrPayload): Promise<{ url: string }>;
   getIssue(repo: RepoRef, n: number): Promise<IssueMeta>;
+  /** A text file at a commit. Null when it doesn't exist, isn't a file or is too big for GitHub to return. */
+  readTextFile(repo: RepoRef, path: string, ref: string): Promise<string | null>;
   /** GET /user — for "posting as @user". */
   currentLogin(): Promise<string>;
+}
+
+// ---------- Issue tracker ----------
+export interface IssueTicket {
+  id: string;
+  title: string;
+  description: string | null;
+  state: string | null;
+  url: string | null;
+}
+
+export interface IssueTracker {
+  /** Null when the tracker doesn't know the ticket. */
+  getTicket(id: string): Promise<IssueTicket | null>;
+  /** Name of the key's owner, for the key check. */
+  currentUserName(): Promise<string>;
 }
 
 // ---------- Git (simple-git, heavy) ----------
@@ -232,6 +250,7 @@ export type SecretKey =
   | 'OPENAI_API_KEY'
   | 'ANTHROPIC_API_KEY'
   | 'GITHUB_TOKEN'
+  | 'LINEAR_API_KEY'
   | 'DATABASE_URL'
   | (string & {});
 

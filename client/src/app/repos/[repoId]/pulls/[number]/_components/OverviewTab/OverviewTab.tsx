@@ -2,7 +2,7 @@
 
 import React from "react";
 import { useTranslations } from "next-intl";
-import { EmptyState, SectionLabel } from "@devdigest/ui";
+import { Card, CardEmptyState, SectionLabel } from "@devdigest/ui";
 import { s } from "./styles";
 
 interface OverviewTabProps {
@@ -12,20 +12,20 @@ interface OverviewTabProps {
 export function OverviewTab({ prBody }: OverviewTabProps) {
   const t = useTranslations("prReview");
 
-  if (!prBody?.trim()) {
-    return (
-      <EmptyState
-        icon="MessageSquare"
-        title={t("overview.noDescriptionTitle")}
-        body={t("overview.noDescriptionBody")}
-      />
-    );
-  }
-
   return (
     <section>
-      <SectionLabel icon="MessageSquare">{t("overview.description")}</SectionLabel>
-      <div style={s.descriptionBox}>{prBody}</div>
+      <Card>
+        <SectionLabel icon="MessageSquare">{t("overview.description")}</SectionLabel>
+        {prBody?.trim() ? (
+          <div style={s.description}>{prBody}</div>
+        ) : (
+          <CardEmptyState
+            icon="MessageSquare"
+            title={t("overview.noDescriptionTitle")}
+            description={t("overview.noDescriptionBody")}
+          />
+        )}
+      </Card>
     </section>
   );
 }

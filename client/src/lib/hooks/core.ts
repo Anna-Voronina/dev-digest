@@ -111,12 +111,25 @@ export function usePulls(repoId: string | null | undefined) {
   });
 }
 
+function getPullDetailQueryKey(prId: string | number | null | undefined) {
+  return ["pull", prId] as const;
+}
+
 export function usePullDetail(prId: string | number | null | undefined) {
   return useQuery({
-    queryKey: ["pull", prId],
+    queryKey: getPullDetailQueryKey(prId),
     queryFn: () => api.get<PrDetail>(`/pulls/${prId}`),
     enabled: prId != null,
   });
+}
+
+/** Reloads a PR's detail, for actions that make the server refresh the PR from GitHub. */
+export function useInvalidatePullDetail(prId: string | null) {
+  const queryClient = useQueryClient();
+
+  return () => {
+    return queryClient.invalidateQueries({ queryKey: getPullDetailQueryKey(prId) });
+  };
 }
 
 // ---- Project Context (A3 contract; safe to call once API exposes it) ----

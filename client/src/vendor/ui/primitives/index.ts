@@ -14,6 +14,7 @@ export { Kbd } from "./Kbd";
 export { SectionLabel } from "./SectionLabel";
 export { Card } from "./Card";
 export { EmptyState } from "./EmptyState";
+export { CardEmptyState } from "./CardEmptyState";
 export { Skeleton } from "./Skeleton";
 export { ErrorState } from "./ErrorState";
 export { Markdown } from "./Markdown";

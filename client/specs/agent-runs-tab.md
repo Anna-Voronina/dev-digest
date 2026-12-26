@@ -17,6 +17,18 @@ Each open review run shows one pill per severity above its findings, such as "3 
 
 Findings are sorted by severity, the most severe first.
 
+## Out of scope findings
+
+A review can hide findings that are outside the PR's intent. Critical findings, bug warnings, security findings, leaked secrets and `lethal_trifecta` findings stay visible anyway, and their title row has an "Out of scope" tag. Findings with another scope label, or none, have no tag.
+
+Hidden findings aren't listed on this tab, only in the run log and in the run details' "Raw output".
+
+## Links in findings
+
+A finding's rationale and suggestion show each link's full address as plain text after the link text, so it can be read before a click. Long addresses wrap and are never shortened. The address isn't repeated when the link text already is that address. A bare URL with non-ASCII letters, such as `https://example.com/café`, is followed by its percent-encoded form, which exposes look-alike letters.
+
+The link and its address always read left to right and stand together, link first, also after a right-to-left override character or between right-to-left text. So one link's address can't appear next to another link.
+
 ## Timeline
 
 Runs and commits in one list, newest first. The badge shows the result of a run:

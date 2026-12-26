@@ -1,15 +1,21 @@
 import type {
-  Finding,
+  ChatMessage,
   LLMProvider,
   PromptAssembly,
-  Review,
   RunEventKind,
+  ScopedFinding,
+  ScopedReview,
   UnifiedDiff,
 } from '@devdigest/shared';
-import { Review as ReviewSchema } from '@devdigest/shared';
-import { assemblePrompt } from '../prompt.js';
-import { groundFindings, groundingSummary } from '../grounding.js';
+import {
+  Review as ReviewSchema,
+  ScopedReview as ScopedReviewSchema,
+} from '@devdigest/shared';
+import { estimateTokens } from '../estimate-tokens.js';
+import { assemblePrompt, type PromptParts } from '../prompt.js';
+import { groundFindings, groundingSummary, type GroundingResult } from '../grounding.js';
 import { reduceReviews, scoreFromFindings, sliceDiff } from './reduce.js';
+import { filterByScope, shouldLabelScope, type ReviewIntent } from './scope.js';
 
 /**
  * reviewPullRequest — the review engine entry point.
@@ -18,9 +24,10 @@ import { reduceReviews, scoreFromFindings, sliceDiff } from './reduce.js';
  *
  * This is the pure core lifted out of the server's `ReviewService.runOneAgent`:
  * assemble prompt → single-pass OR map-reduce per file → reduce → SHARED
- * citation-grounding gate. It performs NO I/O beyond the injected LLM provider
- * (no DB, GitHub, fs, memory retrieval, intent, or persistence) — those stay in
- * the caller (server persists + streams SSE; runner posts + writes an artifact).
+ * citation-grounding gate → scope filter (only with a trusted enough intent).
+ * It performs NO I/O beyond the injected LLM provider (no DB, GitHub, fs,
+ * memory retrieval, intent generation, or persistence) — those stay in the
+ * caller (server persists + streams SSE; runner posts + writes an artifact).
  *
  * Skill bodies / memory / specs are RESOLVED strings here: the caller turns
  * AgentManifest skill slugs into bodies (DB in the studio, fs in the runner).
@@ -71,6 +78,12 @@ export interface ReviewInput {
   /** PR author's description/body (untrusted; truncated + delimiter-wrapped in
       the prompt). Empty/undefined → section omitted. */
   prDescription?: string;
+  /**
+   * The PR intent. Untrusted; rendered after the PR description. At high or
+   * medium confidence findings are labelled and minor out-of-scope ones are
+   * hidden. Undefined → the prompt and answer format don't change.
+   */
+  intent?: ReviewIntent;
   /** Task framing line, e.g. "Review PR #482 …". Added to the prompt as is:
       wrap any untrusted text in it with `wrapUntrusted`. */
   task?: string;
@@ -94,12 +107,12 @@ export interface ReviewInput {
 }
 
 export interface ReviewOutcome {
-  /** The reduced, GROUNDED review (findings that survived the citation gate). */
-  review: Review;
+  /** The reduced, GROUNDED review, without the findings the scope filter removed. */
+  review: ScopedReview;
   /** Human-readable grounding summary, e.g. "3/4 passed". */
   grounding: string;
   /** Findings dropped by grounding, with reasons (for logs / "never go silent"). */
-  dropped: { finding: Finding; reason: string }[];
+  dropped: GroundingResult<ScopedFinding>['dropped'];
   /** Which path ran. */
   mode: ReviewMode;
   /** Prompt assembly (for the run trace). Single-pass: the one call; map-reduce: the whole-diff assembly. */
@@ -121,6 +134,37 @@ function selectMode(strategy: ReviewStrategy, diff: UnifiedDiff, threshold: numb
   return totalLines > threshold && diff.files.length > 1 ? 'map-reduce' : 'single-pass';
 }
 
+/** The log line written before a model call: sizes only, never prompt text. */
+function describeReviewCall(
+  model: string,
+  parts: PromptParts,
+  assembly: PromptAssembly,
+  messages: ChatMessage[],
+): string {
+  const namedParts: [string, string | null | undefined][] = [
+    ['system', assembly.system],
+    ['task', parts.task],
+    ['description', assembly.pr_description],
+    ['intent', assembly.intent],
+    ['skills', assembly.skills],
+    ['memory', assembly.memory],
+    ['repo map', parts.repoMap?.trim()],
+    ['specs', assembly.specs],
+    ['callers', parts.callers?.trim()],
+    ['diff', parts.diff],
+  ];
+  const sizes = namedParts
+    .flatMap(([name, text]) => {
+      return text ? [`${name} ~${estimateTokens(text)}`] : [];
+    })
+    .join(', ');
+  const total = messages.reduce((sum, message) => {
+    return sum + estimateTokens(message.content);
+  }, 0);
+
+  return `Review call → ${model}, ~${total} tokens: ${sizes}`;
+}
+
 export async function reviewPullRequest(input: ReviewInput): Promise<ReviewOutcome> {
   const threshold = input.mapThresholdLines ?? DEFAULT_MAP_THRESHOLD_LINES;
   const maxRetries = input.maxRetries ?? DEFAULT_REVIEW_MAX_RETRIES;
@@ -136,8 +180,12 @@ export async function reviewPullRequest(input: ReviewInput): Promise<ReviewOutco
     callers: input.callers,
     repoMap: input.repoMap,
     prDescription: input.prDescription,
+    intent: input.intent,
     task: input.task,
   };
+
+  // Labels change the answer format, so they are asked for only when they are used.
+  const isLabellingScope = shouldLabelScope(input.intent);
 
   // Whole-diff assembly is the trace default; overwritten below for single-pass.
   let assembly: PromptAssembly = assemblePrompt({ ...promptParts, diff: input.diff.raw }).assembly;
@@ -154,7 +202,7 @@ export async function reviewPullRequest(input: ReviewInput): Promise<ReviewOutco
       : `Reviewing ${input.diff.files.length} changed file(s) in one pass`,
   );
 
-  const partials: Review[] = [];
+  const partials: ScopedReview[] = [];
   let tokensIn = 0;
   let tokensOut = 0;
   let costUsd: number | null = 0;
@@ -170,11 +218,13 @@ export async function reviewPullRequest(input: ReviewInput): Promise<ReviewOutco
       mode === 'map-reduce' ? `map: reviewing ${chunk.label}` : `Reviewing ${chunk.label} in one pass`,
       { file: chunk.label },
     );
-    const a = assemblePrompt({ ...promptParts, diff: chunk.diffText });
+    const chunkParts = { ...promptParts, diff: chunk.diffText };
+    const a = assemblePrompt(chunkParts);
     if (mode === 'single-pass') assembly = a.assembly;
-    const res = await input.llm.completeStructured<Review>({
+    emit('info', describeReviewCall(input.model, chunkParts, a.assembly, a.messages));
+    const res = await input.llm.completeStructured<ScopedReview>({
       model: input.model,
-      schema: ReviewSchema,
+      schema: isLabellingScope ? ScopedReviewSchema : ReviewSchema,
       schemaName: 'Review',
       messages: a.messages,
       maxRetries,
@@ -184,6 +234,8 @@ export async function reviewPullRequest(input: ReviewInput): Promise<ReviewOutco
     tokensOut += res.tokensOut;
     costUsd = costUsd == null || res.costUsd == null ? null : costUsd + res.costUsd;
     raws.push(res.raw);
+    const cost = res.costUsd == null ? 'unknown' : `$${res.costUsd.toFixed(6)}`;
+    emit('info', `Review call done: ${res.tokensIn} in / ${res.tokensOut} out tokens, cost ${cost}`);
     partials.push(res.data);
     emit('result', `${chunk.label}: ${res.data.findings.length} candidate finding(s)`);
   }
@@ -202,11 +254,39 @@ export async function reviewPullRequest(input: ReviewInput): Promise<ReviewOutco
   }
   emit('result', `Citation grounding: ${grounding}`);
 
-  // Score is derived from the findings that SURVIVED grounding (not the model's
-  // self-reported number, and not the pre-grounding set) so the score, the
-  // findings list, and the deterministic event always agree.
+  // One filter for both modes, over the merged and grounded findings.
+  let visible = ground.kept;
+
+  if (isLabellingScope) {
+    const filtered = filterByScope(ground.kept);
+    visible = filtered.kept;
+
+    for (const finding of filtered.hidden) {
+      emit('info', `scope filter hid "${finding.title}" in ${finding.file}`);
+    }
+
+    for (const finding of filtered.duplicates) {
+      emit('info', `scope filter removed duplicate "${finding.title}" in ${finding.file}`);
+    }
+
+    const taggedCount = visible.filter((finding) => {
+      return finding.scope === 'out_of_scope';
+    }).length;
+
+    emit(
+      'result',
+      `Scope filter: ${visible.length} kept (${taggedCount} tagged out of scope), ` +
+        `${filtered.hidden.length} hidden, ${filtered.duplicates.length} duplicate`,
+    );
+  } else {
+    emit('info', `Scope filter off: ${input.intent ? 'low confidence' : 'no intent'}`);
+  }
+
+  // Score is derived from the findings that stay visible (not the model's
+  // self-reported number) so the score, the findings list, and the
+  // deterministic event always agree.
   return {
-    review: { ...merged, findings: ground.kept, score: scoreFromFindings(ground.kept) },
+    review: { ...merged, findings: visible, score: scoreFromFindings(visible) },
     grounding,
     dropped: ground.dropped,
     mode,

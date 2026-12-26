@@ -78,6 +78,18 @@ export const Review = z.object({
 });
 export type Review = z.infer<typeof Review>;
 
+/** Whether a finding belongs to the PR's intent. */
+export const FindingScope = z.enum(['in_scope', 'out_of_scope', 'unclear']);
+export type FindingScope = z.infer<typeof FindingScope>;
+
+/** A finding with its scope label; `Finding` stays the answer format without an intent. */
+export const ScopedFinding = Finding.extend({ scope: FindingScope.nullish() });
+export type ScopedFinding = z.infer<typeof ScopedFinding>;
+
+/** The answer format of a review that gets an intent to label against. */
+export const ScopedReview = Review.extend({ findings: z.array(ScopedFinding) });
+export type ScopedReview = z.infer<typeof ScopedReview>;
+
 /** Action taken on a finding (accept/dismiss/learn/reply). */
 export const FindingActionKind = z.enum(['accept', 'dismiss', 'learn', 'reply']);
 export type FindingActionKind = z.infer<typeof FindingActionKind>;

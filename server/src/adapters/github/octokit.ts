@@ -24,7 +24,7 @@ function mapStatus(state: string, merged: boolean | undefined): PrStatus {
 
 /**
  * GitHubClient over Octokit REST — thin. PAT auth (fine-grained).
- * Reads PR list/detail/files/commits/issue; posts reviews; opens PRs.
+ * Reads PR list/detail/files/commits/issue/text files; posts reviews; opens PRs.
  */
 export class OctokitGitHubClient implements GitHubClient {
   private octokit: Octokit;
@@ -361,6 +361,35 @@ export class OctokitGitHubClient implements GitHubClient {
       body: res.data.body,
       state: res.data.state,
     };
+  }
+
+  async readTextFile(repo: RepoRef, path: string, ref: string): Promise<string | null> {
+    try {
+      const { data } = await withRetry(() =>
+        withTimeout(
+          this.octokit.rest.repos.getContent({ owner: repo.owner, repo: repo.name, path, ref }),
+          TIMEOUT,
+        ),
+      );
+
+      // A directory comes back as a list; symlinks and submodules have their own type.
+      if (Array.isArray(data) || data.type !== 'file') {
+        return null;
+      }
+
+      // Too big for this endpoint: GitHub sends the file with encoding "none".
+      if (data.encoding !== 'base64') {
+        return null;
+      }
+
+      return Buffer.from(data.content, 'base64').toString('utf8');
+    } catch (error) {
+      if ((error as { status?: number }).status === 404) {
+        return null;
+      }
+
+      throw error;
+    }
   }
 
   async currentLogin(): Promise<string> {

@@ -61,6 +61,7 @@ export function FindingCard({
           <div style={s.titleRow}>
             <span style={s.title(muted, dismissed)}>{f.title}</span>
             <CategoryTag category={f.category as Category} />
+            {f.scope === "out_of_scope" && <span style={s.outOfScopeTag}>{t("finding.outOfScope")}</span>}
             {accepted && <span style={s.acceptedTag}>{t("finding.accepted")}</span>}
             {dismissed && <span style={s.dismissedTag}>{t("finding.dismissed")}</span>}
           </div>
@@ -77,13 +78,13 @@ export function FindingCard({
       {expanded && (
         <div style={s.body}>
           <div style={s.prose}>
-            <Markdown>{f.rationale}</Markdown>
+            <Markdown showLinkAddresses>{f.rationale}</Markdown>
           </div>
           {f.suggestion && (
             <div style={s.suggestionWrap}>
               <div style={s.suggestionLabel}>{t("finding.suggestedFix")}</div>
               <div style={s.prose}>
-                <Markdown>{f.suggestion}</Markdown>
+                <Markdown showLinkAddresses>{f.suggestion}</Markdown>
               </div>
             </div>
           )}

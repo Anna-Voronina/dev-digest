@@ -33,6 +33,8 @@ import type {
   SecretKey,
   RemoteFile,
   RemoteFileFetcher,
+  IssueTicket,
+  IssueTracker,
 } from '@devdigest/shared';
 import { parseUnifiedDiff } from './git/diff-parser.js';
 
@@ -127,6 +129,10 @@ export interface MockGitHubOptions {
   login?: string;
   /** Existing inline review comments returned by listReviewComments. */
   comments?: PrReviewComment[];
+  /** Text files returned by readTextFile, by path; an unlisted path returns null. */
+  files?: Record<string, string>;
+  /** Makes getIssue reject; delete it from the options to make the issue readable again. */
+  issueError?: Error;
 }
 
 export class MockGitHubClient implements GitHubClient {
@@ -233,11 +239,52 @@ export class MockGitHubClient implements GitHubClient {
   }
 
   async getIssue(_repo: RepoRef, n: number): Promise<IssueMeta> {
+    if (this.opts.issueError) {
+      throw this.opts.issueError;
+    }
+
     return { number: n, title: `Issue #${n}`, body: 'mock issue', state: 'open' };
+  }
+
+  async readTextFile(_repo: RepoRef, path: string, _ref: string): Promise<string | null> {
+    return this.opts.files?.[path] ?? null;
   }
 
   async currentLogin(): Promise<string> {
     return this.opts.login ?? 'mock-user';
+  }
+}
+
+// ---------- Mock issue tracker ----------
+export interface MockIssueTrackerOptions {
+  /** Tickets returned by getTicket, by ID; an unlisted ID returns null. */
+  tickets?: Record<string, IssueTicket>;
+  userName?: string;
+  /** Makes every call reject. */
+  error?: Error;
+}
+
+export class MockIssueTracker implements IssueTracker {
+  public requestedIds: string[] = [];
+
+  constructor(private opts: MockIssueTrackerOptions = {}) {}
+
+  async getTicket(id: string): Promise<IssueTicket | null> {
+    this.requestedIds.push(id);
+
+    if (this.opts.error) {
+      throw this.opts.error;
+    }
+
+    return this.opts.tickets?.[id] ?? null;
+  }
+
+  async currentUserName(): Promise<string> {
+    if (this.opts.error) {
+      throw this.opts.error;
+    }
+
+    return this.opts.userName ?? 'Mock User';
   }
 }
 

@@ -21,8 +21,16 @@ export function RunStatus({
   const wasRunning = React.useRef(false);
 
   React.useEffect(() => {
-    if (running) wasRunning.current = true;
-    if (!running && wasRunning.current) onDone?.();
+    if (running) {
+      wasRunning.current = true;
+
+      return;
+    }
+
+    if (wasRunning.current) {
+      wasRunning.current = false;
+      onDone?.();
+    }
   }, [running, onDone]);
 
   if (runIds.length === 0) return null;

@@ -22,6 +22,7 @@ import {
   SectionLabel,
   Card,
   EmptyState,
+  CardEmptyState,
   ErrorState,
   Skeleton,
   Markdown,
@@ -135,6 +136,19 @@ export function Gallery() {
         <div style={s.w280}>
           <EmptyState icon="GitPullRequest" title="No pull requests" body="Refresh to sync from GitHub." cta="Add repo" />
         </div>
+        <Card style={s.w300}>
+          <SectionLabel icon="Target">Card title</SectionLabel>
+          <CardEmptyState
+            icon="Target"
+            title="Nothing here yet"
+            description="The card keeps its title."
+            action={
+              <Button kind="primary" size="sm" icon="Sparkles">
+                Generate
+              </Button>
+            }
+          />
+        </Card>
         <div style={s.w300}>
           <ErrorState title="Engine unreachable" body="Is the API running on :3001?" onRetry={() => {}} />
         </div>
@@ -148,6 +162,7 @@ export function Gallery() {
       <Group title="Markdown">
         <div style={s.w420}>
           <Markdown>{"A finding with **bold**, `inline code`, and a [link](https://example.com).\n\n- one\n- two"}</Markdown>
+          <Markdown showLinkAddresses>{"Model text shows where a [link](https://example.com/docs) leads."}</Markdown>
         </div>
       </Group>
 

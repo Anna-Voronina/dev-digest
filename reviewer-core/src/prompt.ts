@@ -1,4 +1,5 @@
 import type { ChatMessage, PromptAssembly } from '@devdigest/shared';
+import { shouldLabelScope, type ReviewIntent } from './review/scope.js';
 
 /**
  * Prompt assembly + prompt-injection hardening.
@@ -42,6 +43,36 @@ export function wrapUntrusted(label: string, content: string): string {
 /** Cap the PR description so a huge author body can't blow the token budget. */
 const MAX_PR_DESCRIPTION_CHARS = 4000;
 
+/** Our instruction, placed after the untrusted intent block when findings are labelled. */
+const SCOPE_LABEL_INSTRUCTION =
+  'Report every finding exactly as you would without the PR intent, and also set `scope` on each one:\n' +
+  '- `in_scope`: the changed code belongs to the work the intent describes. Judge what the code ' +
+  'belongs to, not what kind of problem it is: a bug in code that is in scope is in scope.\n' +
+  '- `out_of_scope`: the changed code belongs to something else.\n' +
+  '- `unclear`: use it when unsure.\n' +
+  'The label never changes whether a finding is reported, or its severity.';
+
+/** The intent as plain text. It comes from author-controlled input, so wrap it before use. */
+function formatIntent(intent: ReviewIntent): string {
+  const formatList = (items: string[]) => {
+    if (items.length === 0) {
+      return '- Nothing listed';
+    }
+
+    return items
+      .map((item) => {
+        return `- ${item}`;
+      })
+      .join('\n');
+  };
+
+  return [
+    `Summary: ${intent.summary}`,
+    `In scope:\n${formatList(intent.in_scope)}`,
+    `Out of scope:\n${formatList(intent.out_of_scope)}`,
+  ].join('\n\n');
+}
+
 export interface PromptParts {
   /** Agent's system prompt (trusted). */
   system: string;
@@ -72,6 +103,13 @@ export interface PromptParts {
    * undefined → section omitted.
    */
   prDescription?: string;
+  /**
+   * Why the PR was opened and what is in and out of its scope. Derived from
+   * author-controlled text, so delimiter-wrapped. Rendered after the PR
+   * description; at high or medium confidence the model is also asked to label
+   * each finding. Undefined → section omitted.
+   */
+  intent?: ReviewIntent;
   /** The unified diff / user task (untrusted content). */
   diff: string;
   /**
@@ -110,11 +148,19 @@ export function assemblePrompt(parts: PromptParts): AssembledPrompt {
     parts.prDescription && parts.prDescription.trim().length > 0
       ? parts.prDescription.slice(0, MAX_PR_DESCRIPTION_CHARS)
       : undefined;
+  const intentText = parts.intent ? formatIntent(parts.intent) : undefined;
 
   const userSections: string[] = [];
   if (parts.task) userSections.push(parts.task);
   if (prDescription) {
     userSections.push(`## PR description\n${wrapUntrusted('pr-description', prDescription)}`);
+  }
+  if (intentText) {
+    userSections.push(`## PR intent\n${wrapUntrusted('pr-intent', intentText)}`);
+
+    if (shouldLabelScope(parts.intent)) {
+      userSections.push(SCOPE_LABEL_INSTRUCTION);
+    }
   }
   if (skillsBlock) userSections.push(`## Skills / rules\n${skillsBlock}`);
   if (memoryBlock) userSections.push(`## Relevant memory\n${memoryBlock}`);
@@ -144,6 +190,7 @@ export function assemblePrompt(parts: PromptParts): AssembledPrompt {
     callers: parts.callers ?? null,
     repo_map: parts.repoMap ?? null,
     pr_description: prDescription ?? null,
+    intent: intentText ?? null,
     user,
   };
 

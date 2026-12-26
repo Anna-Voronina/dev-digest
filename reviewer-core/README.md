@@ -20,13 +20,23 @@ flowchart LR
   WRAP --> LLM["LLMProvider (injected)<br/>llm/openrouter.ts"]
   LLM --> STRUCT["structured output<br/>llm/structured.ts<br/>Zod → JSON Schema · parse-with-repair"]
   STRUCT --> GROUND["groundFindings()<br/>grounding.ts<br/>mechanical citation gate vs the diff"]
-  GROUND --> OUT["Review<br/>verdict · score · grounded findings"]
+  GROUND --> SCOPE["filterByScope()<br/>review/scope.ts<br/>only with a high or medium confidence intent"]
+  SCOPE --> OUT["Review<br/>verdict · score · visible findings"]
 ```
 
 The grounding step is the mandatory gate: a finding that doesn't cite a real line
 in the diff is dropped, so the engine can't hallucinate locations. The score is
 recomputed deterministically from the **surviving** findings, not trusted from the
 model. `review/run.ts` orchestrates the run (single-pass by default).
+
+## PR intent
+
+`ReviewInput.intent` (summary, in-scope and out-of-scope lists, confidence) is optional.
+With it, the prompt gets a `## PR intent` section after the PR description, as
+untrusted data. At high or medium confidence the engine also asks for a `scope`
+label on each finding, uses `ScopedReview` as the answer format and filters the
+findings. Without an intent, the messages and the answer format don't change.
+Rules: [`specs/review-output.md`](./specs/review-output.md).
 
 The engine also accepts optional prompt slots the **later milestones** start
 feeding it — `skills` (M2), `memory` (M7), `specs` (M5), `callers` — plus a
@@ -38,8 +48,8 @@ extra slots are omitted, so `assemblePrompt` simply leaves those sections out.
 
 Exported from `src/index.ts`: `assemblePrompt` / `wrapUntrusted` (prompt),
 `groundFindings` / `groundingSummary` (grounding), `toJsonSchema` / `extractJson`
-/ `parseWithRepair` (structured output), plus the `run` entrypoint and
-`reduce`. Contracts (`Review`, `Finding`, `Verdict`, …) come from
+/ `parseWithRepair` (structured output), `filterByScope` (scope filter),
+`estimateTokens`, plus the `run` entrypoint and `reduce`. Contracts (`Review`, `Finding`, `Verdict`, …) come from
 `@devdigest/shared`.
 
 ## Testing

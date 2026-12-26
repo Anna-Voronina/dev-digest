@@ -1,6 +1,6 @@
 # reviewer-core/ — `@devdigest/reviewer-core`
 
-- Pure review engine: diff → `assemblePrompt` → injected `LLMProvider` → structured output → `reduceReviews` → `groundFindings`.
+- Pure review engine: diff → `assemblePrompt` → injected `LLMProvider` → structured output → `reduceReviews` → `groundFindings` → `filterByScope` (only with a trusted enough intent).
 - Consumed by `server/` as TypeScript source (path alias).
 - It never emits JS.
 - Read `./INSIGHTS.md` before working here.

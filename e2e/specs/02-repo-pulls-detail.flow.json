@@ -8,6 +8,8 @@
     { "cmd": ["find", "text", "Add rate limiting to public API endpoints", "click"], "label": "open the PR row" },
     { "cmd": ["wait", "--url", "/pulls/482"], "label": "navigate to the PR detail route" },
     { "cmd": ["wait", "--load", "networkidle"], "label": "PR detail data settles" },
-    { "cmd": ["wait", "--text", "Add rate limiting to public API endpoints"], "label": "PR title renders on the detail page" }
+    { "cmd": ["wait", "--text", "Add rate limiting to public API endpoints"], "label": "PR title renders on the detail page" },
+    { "cmd": ["wait", "--text", "Add rate limiting to public API endpoints to prevent abuse from unauthenticated clients."], "label": "Intent card shows the seeded summary" },
+    { "cmd": ["wait", "--text", "Return 429 with Retry-After header"], "label": "Intent card lists the seeded scope" }
   ]
 }

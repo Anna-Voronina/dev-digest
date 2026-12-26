@@ -5,6 +5,47 @@
     "risks": "Risks",
     "history": "PR history"
   },
+  "intentCard": {
+    "inScope": "In scope",
+    "outOfScope": "Out of scope",
+    "nothingListed": "Nothing listed",
+    "sources": "Based on",
+    "missingContext": "Missing context",
+    "shortened": "(shortened)",
+    "notGeneratedTitle": "No intent yet",
+    "notGeneratedBody": "Generate it now, or run a review, which also creates it.",
+    "generate": "Generate intent",
+    "regenerate": "Regenerate intent",
+    "generating": "Generating the intent…",
+    "generatingBody": "This can take a minute or two.",
+    "updating": "Updating the intent…",
+    "outdated": "The PR has changed since this intent was generated.",
+    "loadError": "Couldn’t load the intent",
+    "generationFailed": "Couldn’t generate the intent: {message}",
+    "lowConfidenceNote": {
+      "noSources": "Low confidence: the PR has no description, and no linked sources were read. No findings are hidden in reviews.",
+      "emptyScope": "Low confidence: the model found nothing to list as in scope. No findings are hidden in reviews.",
+      "modelUnsure": "Low confidence: the model wasn’t sure about this intent. No findings are hidden in reviews."
+    },
+    "confidence": {
+      "high": "High confidence",
+      "medium": "Medium confidence",
+      "low": "Low confidence"
+    },
+    "sourceKind": {
+      "title": "PR title",
+      "description": "PR description",
+      "files": "Changed files"
+    },
+    "reason": {
+      "empty": "empty",
+      "unavailable": "unavailable",
+      "notConnected": "tracker not connected",
+      "otherRepo": "other repository",
+      "unsupported": "unsupported link",
+      "limit": "over the limit"
+    }
+  },
   "noRisks": "No notable risks flagged.",
   "noHistory": "No prior PRs overlap these files.",
   "overlap": "{count} overlap",

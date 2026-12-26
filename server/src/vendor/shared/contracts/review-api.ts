@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { Finding, Verdict } from './findings.js';
-import { Intent, SmartDiff } from './brief.js';
+import { ScopedFinding, Verdict } from './findings.js';
+import { Intent, IntentConfidence, IntentSource, SmartDiff } from './brief.js';
 
 /**
  * A2 — Review-Core API surface contracts. These extend the core
@@ -12,7 +12,7 @@ import { Intent, SmartDiff } from './brief.js';
  * state and the `review_id` it belongs to.
  */
 
-export const FindingRecord = Finding.extend({
+export const FindingRecord = ScopedFinding.extend({
   review_id: z.string(),
   accepted_at: z.string().nullable(),
   dismissed_at: z.string().nullable(),
@@ -56,9 +56,27 @@ export const ReviewRunResponse = z.object({
 });
 export type ReviewRunResponse = z.infer<typeof ReviewRunResponse>;
 
-/** Intent persisted for a PR (the Intent plus the pr_id it scopes). */
-export const PrIntentRecord = Intent.extend({ pr_id: z.string() });
+/** Intent persisted for a PR: the Intent plus what it was based on and which model wrote it. */
+export const PrIntentRecord = Intent.extend({
+  pr_id: z.string(),
+  confidence: IntentConfidence,
+  sources: z.array(IntentSource),
+  provider: z.string(),
+  model: z.string(),
+  /** ISO date. */
+  generated_at: z.string(),
+});
 export type PrIntentRecord = z.infer<typeof PrIntentRecord>;
+
+/** Response of `GET` and `POST /pulls/:id/intent`. */
+export const PrIntentState = z.object({
+  intent: PrIntentRecord.nullable(),
+  /** The PR changed since the intent was generated; false when `intent` is null. */
+  is_outdated: z.boolean(),
+  /** A review is preparing the intent, or a request is generating it. */
+  is_generating: z.boolean(),
+});
+export type PrIntentState = z.infer<typeof PrIntentState>;
 
 /** Smart-diff response for a PR (the SmartDiff). */
 export const SmartDiffResponse = SmartDiff;

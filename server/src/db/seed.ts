@@ -11,6 +11,7 @@ import {
 } from './seed-prompts.js';
 import { SEED_AGENT_SKILLS, SEED_SKILLS } from './seed-skills.js';
 import { countPatchLines, SEED_DEMO_PRS, type SeedDemoPr } from './seed-demo-prs.js';
+import { calculatePrVersionHash } from '../platform/pr-version-hash.js';
 
 /** Default provider/model for the built-in reviewer agents. */
 const DEFAULT_PROVIDER = 'openrouter' as const;
@@ -21,8 +22,8 @@ const DEFAULT_MODEL = 'deepseek/deepseek-v4-flash';
  * workspace/user and the demo fixtures.
  *
  * Seeds: default workspace + system user + membership, default settings,
- * demo repo (acme/payments-api), PR #482 with files/commits, a sample review
- * with a few findings, PRs #483 and #484 with patches for trying skills, and the
+ * demo repo (acme/payments-api), PR #482 with files/commits, an example intent,
+ * a sample review with a few findings, PRs #483 and #484 with patches for trying skills, and the
  * five built-in agents (General + Security + Performance + Test Quality + API
  * Contract), all on the default openrouter/deepseek-v4-flash provider+model.
  * The last two come with their skills (./seed-skills.ts).
@@ -136,6 +137,31 @@ export async function seed(db: Db): Promise<{ workspaceId: string; userId: strin
       sha: 'a1b2c3d4e5f6',
       message: 'Add token-bucket rate limiter',
       author: 'marisa.koch',
+    });
+
+    // an example intent, so the PR page shows one before the first run
+    await db.insert(t.prIntent).values({
+      prId: pr!.id,
+      summary: 'Add rate limiting to public API endpoints to prevent abuse from unauthenticated clients.',
+      inScope: [
+        'Add middleware for rate limiting',
+        'Apply to /api/public/* routes',
+        'Return 429 with Retry-After header',
+      ],
+      outOfScope: [
+        'Authentication changes',
+        'Adding new endpoints',
+        'Logging / observability for the limiter',
+      ],
+      confidence: 'medium',
+      sources: [
+        { kind: 'title', label: 'title', status: 'used', reason: null },
+        { kind: 'description', label: 'description', status: 'used', reason: null },
+        { kind: 'files', label: 'files', status: 'used', reason: null },
+      ],
+      inputHash: calculatePrVersionHash({ title: pr!.title, body: pr!.body, headSha: pr!.headSha }),
+      provider: 'seed',
+      model: 'seed',
     });
 
     // a sample review + findings so the PR shows results before the first run

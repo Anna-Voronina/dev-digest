@@ -31,6 +31,12 @@ export {
   type ParseResult,
 } from './llm/structured.js';
 
+// Scope filter — hides minor findings outside the PR intent.
+export { filterByScope, type ReviewIntent, type ScopeFilterResult } from './review/scope.js';
+
+// The token estimate used in run logs.
+export { estimateTokens } from './estimate-tokens.js';
+
 // Map-reduce helpers (reduce partials, slice a file's diff).
 export { reduceReviews, sliceDiff } from './review/reduce.js';
 

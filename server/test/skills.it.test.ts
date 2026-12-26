@@ -661,9 +661,17 @@ async function insertPullRequest(pg: PgFixture, workspaceId: string, name: strin
 
 function findUserPrompt(llm: MockLLMProvider): string {
   const call = llm.calls.find((recorded) => {
-    return recorded.method === 'completeStructured';
+    return (
+      recorded.method === 'completeStructured' &&
+      (recorded.req as { schemaName: string }).schemaName === 'Review'
+    );
   });
-  const messages = (call?.req as { messages: ChatMessage[] } | undefined)?.messages ?? [];
+  // Without this, "the prompt has no skills" would pass with no review prompt at all.
+  if (!call) {
+    throw new Error('No review call was recorded');
+  }
+
+  const messages = (call.req as { messages: ChatMessage[] } | undefined)?.messages ?? [];
   const userMessage = messages.find((message) => {
     return message.role === 'user';
   });
