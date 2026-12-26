@@ -1,0 +1,1 @@
+export { IntentContent } from "./IntentContent";

@@ -1,0 +1,216 @@
+# Agents
+
+A map of the Claude Code subagents in this folder: what each one does, what it may touch, and what it passes on. The rules themselves are in the agent files, and where they come from is in [`sources.md`](sources.md).
+
+These agents help to build DevDigest. The review agents inside the product are described in [`docs/agent-prompts/`](../../docs/agent-prompts/README.md).
+
+## Overview
+
+| Agent | Responsibility | Doesn't do | Model |
+| --- | --- | --- | --- |
+| [`researcher`](researcher.md) | Answers questions about this repo or outside sources, with evidence | Change anything | `sonnet` |
+| [`brainstorm`](brainstorm.md) | Compares ways to build something, and recommends one | Choose for the user, plan tasks | `opus` |
+| [`planner`](planner.md) | Turns a request into a Development Plan split into tasks | Write code, config or other docs | `opus` |
+| [`implementer`](implementer.md) | Builds tasks from an approved plan, or a small bug fix without one, backend or UI, and runs the existing tests | Write tests, review architecture or security, commit | `sonnet` |
+| [`architecture-reviewer`](architecture-reviewer.md) | Checks where code lives, what it depends on, and the project's structural rules, in a change or a folder | Review security, style or tests | `opus` |
+| [`security-reviewer`](security-reviewer.md) | Finds vulnerabilities that a realistic attacker can use | Run or change anything | `opus` |
+| [`test-writer`](test-writer.md) | Writes tests for finished code, from its requirements | Change production code | `sonnet` |
+| [`plan-verifier`](plan-verifier.md) | Gives a verdict with evidence for every item of the plan and the request | Fix anything, give advice | `opus` |
+| [`doc-writer`](doc-writer.md) | Documents implemented behavior, with diagrams, in the right place | Write code, `INSIGHTS.md` or plans | `sonnet` |
+
+**Why these models:** a wrong approach or a mistake in the plan carries over into every task, so `brainstorm` and `planner` use `opus`. So do the two reviewers and `plan-verifier`, because a miss may not be caught later. Research, building and writing have a narrower scope, so they use `sonnet`: the verifier checks the tests, and the user checks new pages.
+
+**Why these effort levels:** the `opus` agents use `high`, because they decide what gets built or check it. The `sonnet` agents use `medium`, because their scope is narrower and their results are checked. Every agent sets its own level, so it doesn't depend on the session or on the model's default.
+
+## Inputs and outputs
+
+| Agent | Input | Output |
+| --- | --- | --- |
+| `researcher` | A question | A report in the chat, or clarifying questions |
+| `brainstorm` | The goal, known limits and decisions already made | Compared options with a recommendation, or questions, in the chat |
+| `planner` | A feature, fix or refactoring request | `docs/plans/<YYYY-MM-DD>-<topic>.md` and a short summary, requirements to approve, or clarifying questions |
+| `implementer` | The plan's path and a task ID (several only for small dependent tasks), or for a bug fix the bug, its cause and the expected behavior. For a fix round, the chosen findings. Also whether it's the only one running | Uncommitted changes on the current branch, and a report in the chat |
+| `architecture-reviewer` | The review package and the `check:layers` result, or a folder and that result | Findings in the chat |
+| `security-reviewer` | The review package, and with a dependency change the lockfile diff and audit output | Findings in the chat |
+| `test-writer` | The plan's path, or for a bug fix the bug, its cause and the expected behavior. Also the implementers' "For the test writer" and the start snapshot | Test files, and a report in the chat |
+| `plan-verifier` | The original request word for word, the chosen approach if brainstorm ran, the user's corrections to the requirements and later decisions that change the plan, if there were any, the plan's path, the start snapshot and the raw output of the final checks | The gaps, then one table row per item, in the chat |
+| `doc-writer` | A topic or material, the plan's path if there is one, and a folder for drafts | A draft or edited pages, and a report in the chat |
+
+## How they work together
+
+The main session runs every step and passes everything on: agents don't talk to each other or ask the user directly. After each step it stops, and the user decides what happens next.
+
+### Pick a track
+
+**No agents needed:** a quick, targeted change, such as a typo, a text or a single style value. The main session makes it and runs the package's checks, without stops. For anything else, pick a track.
+
+| Track | When | Steps it runs |
+| --- | --- | --- |
+| **Default** | There are several real ways, and a wrong choice is hard to undo | 1-10 |
+| **Direct** | The user knows what to build, or an existing pattern clearly applies | 1, 3-10 |
+| **Bugfix** | The cause is known and the fix is small | 1, 4-10, without `plan-verifier` |
+| **Docs only** | No code changes | 1, 9, 10 |
+| **Agent files** | Only `.claude/`, `AGENTS.md` or `CLAUDE.md` changes | See below |
+
+- **Start:** name the track and the steps it skips, with the reason, and wait for the user's yes.
+- **Steps 1, 2, 6 and 9 run only when needed.** Each one says when.
+- **Bugfix has no plan:**
+  - Give every agent the bug, its cause and the expected behavior instead, and say that there is no plan, so that nobody reports it as missing.
+  - `plan-verifier` can't work without a plan. The proof is a test that covers the bug and passes.
+  - If the fix needs a contract change, a migration or several packages, switch to Direct.
+- **Agent files:** the main session shows a draft, and the user approves it. The main session takes the start snapshot as in step 4, then makes the edits. Then steps 5 and 6 with `security-reviewer` only, and step 10. The main session also makes the fixes.
+
+### Stops
+
+- **Every step ends with a stop,** also when nothing was found. Show the reports the step asks for, then end the message like this:
+
+  ```markdown
+  **Step <n>, <name>: finished**
+
+  - **Result:** <one or two sentences>
+  - **Your decision:** <numbered choices, or "None">
+  - **Next:** <the proposed step, and which agents it starts>
+  ```
+
+- **One yes covers one step.** The user can cover more by saying how far to go, such as "continue until the review". Stop earlier if something needs a decision.
+- **A question isn't a yes.** Answer it, and keep waiting.
+- **Inside a step,** the main session works without stops, unless an agent is blocked or needs an answer.
+
+### Steps
+
+1. **Clarify, if needed:**
+   - If the goal is rough, the main session asks the user one question at a time, with 2-3 options where possible. Before the first question, it says in 2-3 sentences what already exists and what is missing. It stops asking once the goal, its limits and what is left out are clear. It never asks what the code or specs already answer.
+   - `researcher` answers open questions. Its report can go into the next request.
+2. **Compare, if needed:** `brainstorm`, when there are several real ways and a wrong choice is hard to undo.
+   - Show the user the full report. **The user chooses.**
+   - If it returns questions, pass them to the user and send the answers back to the same agent. If it returns "Needs research", run `researcher` and continue the same agent. If the user rejects every option, send their reason back to the same agent.
+3. **Plan:** `planner`, with the full brainstorm report, if there is one, followed by the user's choice in their own words, without summarizing either.
+   - For a large feature, it first returns the requirements for approval, then writes the plan.
+   - **The user approves the plan** or asks for changes. Keep their corrections word for word, and every later decision that changes the plan, such as one after a review. `plan-verifier` needs them together with the original request.
+4. **Build:**
+   1. Run `node .claude/skills/pr-self-review/scripts/review.mjs plan` and keep the whole output. Its snapshot ID is the start snapshot.
+   2. Start one `implementer` per task, in parallel only where the plan allows it.
+   3. When all are done, run the existing checks:
+      - **For each changed package:** the typecheck, the unit and integration tests, and `check:layers`.
+      - **For `reviewer-core/`:** also the `server/` checks. `check:layers` runs in `server/` for both.
+      - **Failures:** only those that the plan or the implementers' "For the test writer" expects may stay red. Send any other back to `implementer`.
+   4. **The user confirms the review.**
+5. **Review:** `architecture-reviewer` and `security-reviewer` in parallel, with the review package below.
+   - Skip `security-reviewer` only when the change has nothing but tests, `client/messages/` or Markdown that doesn't instruct agents. `.claude/`, `AGENTS.md` and `CLAUDE.md` files do. The one exception is the "Use when" line that `doc-writer` adds in step 9: the user approves it with the draft.
+   - Wait for both. Then show one numbered list, with findings about the same code merged. Each has its severity, the reviewer and a suggestion: fix or leave, with the reason.
+   - **The user chooses what to fix.**
+6. **Fix, if the user chose something:** send all chosen findings in one batch to `implementer`, one agent per task, in parallel only if they share no files. A finding whose cases belong to several tasks goes to one agent, with the IDs of all those tasks.
+   - Take a new snapshot first with `review.mjs plan`, to see what the fix changed.
+   - Run the checks from step 4 again.
+   - **The user confirms the recheck:** go back to step 5, by the rules in "Rechecks".
+7. **Test:** `test-writer`, once every fix is rechecked.
+   - After each of its runs, compare the snapshots from before and after with `git diff --name-only`. Only test paths may appear.
+   - Do the checks it lists under "Needs a break check". A test that doesn't fail when it should goes back to it.
+   - **The user decides** on bugs and gaps in the requirements.
+8. **Verify:**
+   1. Run the migration, if there is one. Name it at the stop before this step.
+   2. Run the plan's final checks, or for a bug fix the checks from step 4. Go on only when they pass.
+   3. Start `plan-verifier`, and show the user the whole report. **The user decides** on gaps.
+9. **Document, if needed:** `doc-writer`, for a new or reworked page. Show each draft in full. **The user approves it,** then continue the same agent.
+10. **Wrap up:** `engineering-insights` in the main session, then the PR description. Name the plan and the changed specs by their full path, link the issue or ticket, and list critical findings that were left, with the user's reason. **The user runs `/pr-self-review`.**
+
+### Rechecks
+
+- **One way back:** every later change to production code goes to step 6, then through 5, 7 and 8 again. Then comes step 9, if the fix makes a page wrong, and step 10, where the user runs `/pr-self-review` again. It doesn't matter who found the problem: a reviewer, `test-writer`, a final check, `plan-verifier` or `/pr-self-review`. Steps that were never reached simply follow in their order.
+- **Only a test is missing or wrong:** go to step 7, then 8.
+- **`security-reviewer`** checks every fix, unless step 5 says to skip it.
+- **`architecture-reviewer`** checks every fix in `server/` or `reviewer-core/`. It checks any other fix only if it raised the finding, or if the fix adds or moves files, or changes imports or contracts.
+- **Continue the same agents.** Each reviewer's package starts from the snapshot it last reviewed, so nothing that it skipped is lost.
+- **After two fix rounds for the same problem,** stop and ask the user how to go on.
+
+### The review package
+
+1. Run `node .claude/skills/pr-self-review/scripts/review.mjs plan`. Keep the whole output: the snapshot ID, the changed files and any secret files by name.
+2. Choose where the diff starts: the start snapshot for a first review, or the snapshot this reviewer last saw for a recheck.
+3. Save the change:
+   - **File list:** `git diff --name-only <from> <snapshot>`.
+   - **Diff:** `git diff <from> <snapshot>`, with the exclusions the script prints, in a scratchpad file.
+   - **Exclusions:** also add those it printed for `<from>`, because a secret file that was removed since then is no longer in the new list.
+   - **Don't use the script's own list and diff.** They start from `main`, so they include earlier work.
+4. Add the plan's path, if there is one, and the implementers' "For the reviewers". For a recheck, add the findings that were fixed and those the user left.
+
+Added when needed:
+
+- **For `architecture-reviewer`:**
+  - When files in `server/` or `reviewer-core/` changed: the output and exit code of `pnpm check:layers` in `server/`. Never run `check:layers:update` for it.
+  - When `server/dependency-cruiser/known-layer-violations.json` changed: `git diff <from> <snapshot> -- server/dependency-cruiser/known-layer-violations.json` in a second file, because the main diff leaves it out.
+- **For `security-reviewer`,** when a `package.json` or lockfile changed: `git diff <from> <snapshot> -- <lockfile>` in a second file, and the `pnpm audit` or `npm audit` output of that package.
+
+`review.mjs plan` replaces the saved state of a running `/pr-self-review`, so don't run it while another session does one.
+
+### When something is found
+
+| Result | Next step |
+| --- | --- |
+| A finding, a bug, or a `NOT MET` or `PARTLY MET` row | The user decides. A code fix goes to step 6, a missing test to step 7 |
+| A critical finding the user wants to leave | Ask for the reason, and keep it for the PR description. `/pr-self-review` may still say NOT READY |
+| A real secret | Stop. The user revokes it. Removing it from the code isn't enough |
+| "Needs verification" | The main session does the check before it shows the findings |
+| "Incomplete" from a reviewer | The main session gives the missing input to the same reviewer |
+| "Production changes needed" | Name it at the stop. If the user agrees, step 6 |
+| "Gaps in the requirements" | The user decides what should happen, then continue the same `test-writer`. Keep the answer for `plan-verifier`, with the other corrections |
+| "Blocked" or "Partly done" | If the plan is the problem, see the last row. Otherwise the main session supplies what the report asks for, or asks the user, then continues the same agent |
+| A final check fails | Don't start `plan-verifier`. Stop and show the failure. A code fix goes to step 6, a wrong test to step 7 |
+| `CANNOT VERIFY` | The main session or the user does the check the row names. If the item can be read in two ways, the user chooses, then continue the same verifier |
+| "Not decided in the plan" | The user decides |
+| The plan itself is wrong | `planner`, and the user approves the change. Then start the task again |
+
+### Who decides what before the build
+
+- **`researcher`:** outside facts, and option tables with evidence. No project decision.
+- **`brainstorm`:** which approach, by which criteria, and why the others lost.
+- **`planner`:** behavior, states, errors, limits, contracts and tasks.
+
+### Who reports what in a review
+
+The architecture reviewer owns where code lives, what it depends on, and the project's structural rules. The security reviewer owns what an attacker gains.
+
+| Problem | Owner | The other one reports it only if |
+| --- | --- | --- |
+| Query without workspace scoping | architecture | security traces an attacker who gets the data |
+| `process.env` or `fetch` in inner code | architecture | a secret leaks, or an attacker controls the URL |
+| Contract changed in one copy only | architecture | never |
+| Existing migration edited or deleted | architecture | never |
+| Half-saved writes, a hand-built error response or a broken engine invariant, except the prompt-injection one | architecture | never |
+| Route without a zod schema | security | never |
+| Weaker Host/Origin guard, CORS, bind address or ports | security | never |
+| Untrusted text in a prompt, or use of model output | security | never |
+| Missing rate limit on LLM or GitHub calls | security | never |
+| Raw provider errors sent to the client | security | architecture finds an SDK type in inner code |
+
+A reviewer that sees something in the other's area adds one line under "For the other reviewer", without a severity.
+
+Neither reviews React hooks, query performance or general correctness. `/pr-self-review` does, before the PR.
+
+## Permissions
+
+| Agent | Tools | Limits set by instructions |
+| --- | --- | --- |
+| `researcher` | `Read`, `Bash`, `WebSearch`, `WebFetch` | `Bash` only reads, or runs existing checks |
+| `brainstorm` | `Read`, `Grep`, `Glob` | Searches only source and docs folders |
+| `planner` | `Read`, `Grep`, `Glob`, `Write` | Writes only its plan in `docs/plans/` |
+| `implementer` | `Read`, `Edit`, `Write`, `Bash` | Changes only the files its task owns. Git is read-only, and it never migrates or seeds the database |
+| `architecture-reviewer` | `Read`, `Grep`, `Glob` | Searches only source folders |
+| `security-reviewer` | `Read`, `Grep`, `Glob` | Searches only source folders, and never repeats a secret |
+| `test-writer` | `Read`, `Edit`, `Write`, `Bash` | Changes only test files, also through `Bash`. Git is read-only. It installs nothing and never starts the app, migrates or seeds |
+| `plan-verifier` | `Read`, `Bash` | Changes no file, and nothing in git, the database or GitHub. Never installs or starts the app |
+| `doc-writer` | `Read`, `Edit`, `Write`, `Bash` | Writes documentation and drafts only, never code. `Bash` only reads and checks diagrams |
+
+- **Enforced by the tool lists:** `brainstorm` and both reviewers can't write files or run commands.
+- **Partly enforced for `test-writer`:** a [hook](test-writer.md) refuses `Edit` and `Write` outside test paths. It also refuses them if the hook itself fails. It covers only those two tools, and only in a trusted folder. Changes through `Bash` are found by comparing the changed files after the run.
+- **Partly enforced for secrets:** [`.claude/settings.json`](../settings.json) denies `Read` on secret files. It covers `Grep` and `Glob` only as a best effort ([Permissions](https://code.claude.com/docs/en/permissions)), and `Bash` only partly, so the agents are also told not to read them.
+- **Partly enforced for the database volume:** the same file denies `docker compose down -v` and `--volumes`, for the main session too. Another spelling, such as `docker compose -f <file> down -v`, isn't covered.
+- **Partly enforced for git:** the same file denies `git commit`, `push`, `stash`, `reset`, `restore` and `clean`, for the main session too. `git checkout` and `git switch` stay allowed, because the main session may need them, so for the agents they are only a written rule. Another spelling may get through.
+- **Not enforced:** the other limits in the last column. That includes the rest of `plan-verifier`'s, which has `Bash`, and of `doc-writer`'s, which has `Edit`, `Write` and `Bash`. After a run, `git status` shows stray files, but not commits or database changes.
+
+## Adding or changing an agent
+
+1. Create `<name>.md` in this folder with at least `name` and `description`. The main session uses the description to choose the agent, so say when to use it and what to give it.
+2. Give it only the tools it needs. Don't list `Grep` and `Glob` together with `Bash`: on macOS and Linux they then have no effect, and the agent searches through `Bash`.
+3. Don't preload a skill that has `disable-model-invocation: true`, such as `pr-self-review`. It won't load.
+4. Update this map, also when an agent's model, effort, tools, input or output changes.

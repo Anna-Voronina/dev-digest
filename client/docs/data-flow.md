@@ -28,13 +28,15 @@ Requests with a new query key use `src/domains/<domain>/` instead of `src/lib/ho
 | `["skill-versions", skillId, version]` | one version, with its body | no |
 | `["agent-skills", agentId]` | an agent's skills, in prompt order | no |
 | `["conventions", repoId]` | convention candidates and the last scan | no |
+| `["pr-intent", prId]` | the PR's intent, and whether it is outdated or being prepared | every 4 seconds while `is_generating` is true |
 
 ## What an action refreshes
 
 | Action | Refreshed keys |
 |---|---|
-| Start a review | `pr-active-runs`, `reviews` |
-| All active runs end | `pr-active-runs`, `pr-runs`, `reviews` |
+| Start a review | `pr-active-runs`, `reviews`, `pr-intent` |
+| All active runs end | `pr-active-runs`, `pr-runs`, `reviews`, `pr-intent`, and `pull`, because the review also refreshes the PR |
+| Generate the intent | `pr-intent` (set from the response; reloaded when it fails), `pull` when it succeeds, because the server also refreshes the PR |
 | Accept or dismiss a finding | `reviews` |
 | Delete a run | `pr-runs`, `reviews` |
 | Delete a review | `reviews` |
@@ -50,11 +52,12 @@ None of the review actions refresh `pulls`. After a review, the PR list can show
 
 1. `usePrActiveRuns` finds the active runs. They come from the server, so the live log survives a page reload.
 2. `useRunEvents` opens one `EventSource` per run on `/runs/:id/events`.
-3. When all streams are closed, `RunStatus` calls `onDone`, and the page refreshes the runs and reviews.
+3. When all streams are closed, `RunStatus` calls `onDone`, and the page reloads the active runs.
+4. When the list of active runs becomes empty, `useOnRunsEnded` refreshes the data once, on every tab. Without a live log, the 4-second polling notices the end.
 
 ## Errors
 
-- A failed action shows a toast, unless its page shows the error itself: such a mutation sets `meta.showsOwnError` (`src/lib/mutation-errors.ts`). Today only the conventions scan does.
+- A failed action shows a toast, unless its page shows the error itself: such a mutation sets `meta.showsOwnError` (`src/lib/mutation-errors.ts`). Today the conventions scan and the intent card do.
 - A failed load shows a toast only if the API can't be reached or returns a 5xx error. Other errors, such as 404, are left to the component.
 - Errors inside a review run arrive through the live log and also show a toast.
 

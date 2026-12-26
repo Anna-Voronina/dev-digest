@@ -1,5 +1,6 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, onTestFinished } from 'vitest';
 import { buildTestApp } from './helpers/app.js';
+import { MockIssueTracker, MockLLMProvider } from '../src/adapters/mocks.js';
 import type { SecretsProvider } from '../src/domain/ports/secrets.js';
 import type { LLMProvider } from '../src/domain/ports/llm.js';
 import type { GitHubClient } from '../src/domain/ports/github.js';
@@ -69,5 +70,56 @@ describe('POST /settings/test-connection', () => {
     expect(body.ok).toBe(false);
     expect(secrets.set).not.toHaveBeenCalled();
     await app.close();
+  });
+
+  it('does not save a Linear key that fails the check, and never echoes it', async () => {
+    const { store, secrets } = fakeSecrets();
+    const issueTracker = new MockIssueTracker({ error: new Error('refused lin_api_typo') });
+    const app = await buildTestApp({ overrides: { secrets, issueTracker } });
+    onTestFinished(async () => {
+      await app.close();
+    });
+
+    const body = await post(app, { provider: 'linear', key: 'lin_api_typo' });
+
+    expect(body.ok).toBe(false);
+    expect(body.message).not.toContain('lin_api_typo');
+    expect(body.message).toContain('key not saved');
+    expect(secrets.set).not.toHaveBeenCalled();
+    expect(store.has('LINEAR_API_KEY')).toBe(false);
+  });
+
+  it('saves a Linear key after a successful check without showing it', async () => {
+    const { store, secrets } = fakeSecrets();
+    const issueTracker = new MockIssueTracker({ userName: 'Ada' });
+    const openrouter = new MockLLMProvider('openai');
+    const app = await buildTestApp({ overrides: { secrets, issueTracker, llm: { openrouter } } });
+    onTestFinished(async () => {
+      await app.close();
+    });
+
+    const body = await post(app, { provider: 'linear', key: 'lin_api_new' });
+
+    expect(body).toMatchObject({ ok: true, message: 'Connected as Ada' });
+    expect(JSON.stringify(body)).not.toContain('lin_api_new');
+    expect(store.get('LINEAR_API_KEY')).toBe('lin_api_new');
+    // A Linear key never goes to a model provider.
+    expect(openrouter.calls).toEqual([]);
+  });
+
+  it('says that no Linear key is configured, without calling anything', async () => {
+    const { secrets } = fakeSecrets();
+    const fetchStub = vi.fn();
+    vi.stubGlobal('fetch', fetchStub);
+    const app = await buildTestApp({ overrides: { secrets } });
+    onTestFinished(async () => {
+      vi.unstubAllGlobals();
+      await app.close();
+    });
+
+    const body = await post(app, { provider: 'linear' });
+
+    expect(body).toMatchObject({ ok: false, message: 'LINEAR_API_KEY is not configured' });
+    expect(fetchStub).not.toHaveBeenCalled();
   });
 });

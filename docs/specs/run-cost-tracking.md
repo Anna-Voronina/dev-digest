@@ -10,7 +10,8 @@ Show the cost and tokens of each agent run in the UI, using usage data the model
 - **PR cost = the total of all completed runs on the PR,** re-runs included. Unknown costs are skipped. If no completed run has a known cost, show "—".
 - **COST and FINDINGS cover different runs.** FINDINGS shows only the latest round (each agent's newest review), because adding up re-runs would count the same issue twice. The COST tooltip says what the number covers.
 - **No backfill.** Runs from before this feature stay "—".
-- **No extra model calls.** Cost comes only from usage data already in the LLM response.
+- **No extra model calls for cost.** It comes only from usage data already in the LLM response.
+- **The cost of the intent call is only in the run log.** It isn't part of the run cost, the PR total or any other total.
 
 ## Known limits
 

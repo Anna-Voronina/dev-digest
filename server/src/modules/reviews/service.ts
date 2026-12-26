@@ -15,9 +15,10 @@ export type { ReviewDto, ReviewDtoFinding } from './helpers.js';
 
 /**
  * Review service (the core). Orchestrates:
- *   diff → assemblePrompt(system + repo-map + diff)
+ *   intent + diff → assemblePrompt(system + intent + repo-map + diff)
  *        → llm.completeStructured({ schema: Review }) (single-pass)
  *        → groundFindings(...) (citation gate — drops findings off the diff)
+ *        → filterByScope(...) (hides minor findings outside the intent)
  *        → persist reviews + kept findings (+ grounding summary)
  *   while streaming RunEvents over container.runBus, and on completion writing
  *   the whole log as ONE RunTrace doc + an agent_runs row.
@@ -33,7 +34,13 @@ export class ReviewService {
   constructor(private container: Container) {
     this.repo = new ReviewRepository(container.db);
     this.agents = container.agentsRepo;
-    this.executor = new ReviewRunExecutor(container, this.repo, this.agents, this.repo);
+    this.executor = new ReviewRunExecutor(
+      container,
+      this.repo,
+      this.agents,
+      this.repo,
+      container.prIntent,
+    );
   }
 
   // ===========================================================================

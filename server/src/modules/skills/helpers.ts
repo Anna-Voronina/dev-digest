@@ -89,7 +89,11 @@ export function detectImportFileKind(filename: string): ImportFileKind {
   throw new BadRequestError('Only .md or .zip files can be imported.');
 }
 
-/** A GitHub file page (`/blob/`) as the link to the file itself; any other link as it is. */
+/**
+ * A GitHub file page (`/blob/`) as the link to the file itself; any other link as it is.
+ * A link with another scheme, a user name, a password or a port is never rebuilt: the
+ * new link would lose it, and the fetcher could no longer refuse it.
+ */
 export function toRawFileUrl(link: string): string {
   let url: URL;
 
@@ -100,7 +104,10 @@ export function toRawFileUrl(link: string): string {
   }
 
   const [owner, repo, view, ...refAndPath] = url.pathname.split('/').slice(1);
+  // `URL` leaves `port` empty for the default one, so an explicit `:443` passes.
+  const isPlainHttpsLink = url.protocol === 'https:' && !url.username && !url.password && !url.port;
   const isGitHubFilePage =
+    isPlainHttpsLink &&
     (url.hostname === 'github.com' || url.hostname === 'www.github.com') &&
     view === 'blob' &&
     refAndPath.length >= 2;

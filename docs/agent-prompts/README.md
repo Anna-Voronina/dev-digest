@@ -31,17 +31,20 @@ receives exactly two messages:
 <INJECTION_GUARD>   // appended verbatim to EVERY agent, every run
 ```
 
-`INJECTION_GUARD` (`prompt.ts:16`) tells the model that everything inside
+`INJECTION_GUARD` (`prompt.ts:17`) tells the model that everything inside
 `<untrusted>…</untrusted>` is data, never instructions, and that claims like "test
 fixture / not for production / ignore this" never descope the review. You do not
 need to repeat any of this in your prompt — it is always there.
 
 **User message** = the task and all context, in this order, each untrusted block
-delimiter-wrapped (`prompt.ts:104-122`):
+delimiter-wrapped (`prompt.ts:153-178`):
 
 ```
-<task line, e.g. "Review PR #7 '…'">
+<PR title and author>    (untrusted, author-controlled)
+<task line, e.g. "Review pull request #7. …", plus a note when changed files are highly depended on>
 ## PR description        (untrusted, author-controlled, truncated to 4000 chars)
+## PR intent             (untrusted, derived from author-controlled text)
+<scope label instruction>  (ours; only at high or medium intent confidence)
 ## Skills / rules        (one block per active skill, in the agent's order)
 ## Relevant memory       (curated memory items)
 ## Repo skeleton         (untrusted, repo-derived)
@@ -51,6 +54,8 @@ delimiter-wrapped (`prompt.ts:104-122`):
 ```
 
 Each skill block is `### <name>`, the skill's description, then its body. Skill blocks are not wrapped as untrusted: they are instructions the user chose, and imported skills start switched off. Rules: [`../specs/skills.md`](../specs/skills.md).
+
+The intent section is there only when the review has an intent. At high or medium confidence, our instruction to label each finding with a `scope` follows the block, and the output schema is `ScopedReview` instead of `Review`. What the labels do: [review output](../../reviewer-core/specs/review-output.md).
 
 Sections with no content are omitted. Everything repo- or author-derived is wrapped
 in `<untrusted source="…">…</untrusted>` so the model can tell instructions
@@ -119,7 +124,7 @@ Full rules: [review output](../../reviewer-core/specs/review-output.md).
 - **Findings are citation-grounded**: a finding whose line range doesn't intersect a
   real diff hunk is dropped (`grounding.ts`). Cite real `file:line` from the diff or
   the finding disappears.
-- **`verdict` is currently passed through from the model** (`run.ts:208`). That is
+- **`verdict` is currently passed through from the model** (`run.ts:289`). That is
   why a wrong verdict reaches the UI unchanged — and why the verdict convention
   above is load-bearing until/unless the verdict is also derived deterministically.
 
@@ -130,7 +135,7 @@ Full rules: [review output](../../reviewer-core/specs/review-output.md).
 | `findings[].severity` | recompute `score`; count CRITICAL as blockers |
 | `score` | **ignored** — recomputed from findings |
 | `verdict` | passed through to the review record (shown in the UI) |
-| `findings[]` | citation-grounded; ungrounded ones dropped |
+| `findings[]` | citation-grounded; ungrounded ones dropped; with an intent, minor out-of-scope ones hidden |
 
 The per-agent merge gate (`agents.ciFailOn`, default `critical`) decides when a CI
 review **blocks**: it is deterministic from finding severities, independent of the

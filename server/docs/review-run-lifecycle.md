@@ -7,10 +7,21 @@ What happens between clicking "Run review" and seeing the result. For what goes 
 1. `POST /pulls/:id/review` picks the agents: one (`agentId`) or all enabled ones (`all: true`).
 2. `ReviewService.runReview` creates one `agent_runs` row per agent with status `running`, then returns their ids right away. The client needs the ids to open the live log.
 3. `ReviewRunExecutor.executeRuns` continues in the background. The request doesn't wait for it.
-4. The PR diff is loaded once and shared by all agents. It comes from the local clone, or from the saved `pr_files` if the clone can't provide it.
-5. Agents run one after another, so three agents take about three times as long as one. If one fails, the others still run. If loading the diff fails, all of them fail.
-6. For each agent, `runOneAgent` gets the model, adds repo context and calls `reviewPullRequest` in `reviewer-core`.
-7. It then saves, in this order: the review, its findings, the PR's `last_reviewed_sha`, the finished run, and the trace. This isn't one transaction.
+4. The PR is refreshed from GitHub: title, description, newest commit, files and commits. If GitHub fails, has no token or takes longer than 30 seconds, the saved data is used.
+5. The PR intent is prepared once and shared by all agents (`container.prIntent`, module `src/modules/intent/`). Reviews of the same PR that start at the same time wait for one preparation. See "Intent step".
+6. The PR diff is loaded once and shared by all agents. It comes from the local clone, or from the saved `pr_files` if the clone can't provide it.
+7. Agents run one after another, so three agents take about three times as long as one. If one fails, the others still run. If loading the diff fails, all of them fail.
+8. For each agent, `runOneAgent` gets the model, adds repo context and calls `reviewPullRequest` in `reviewer-core`, with the intent if there is one. The engine checks the cited lines and then, at high or medium confidence, hides minor findings outside the intent's scope.
+9. It then saves, in this order: the review, its findings, the PR's `last_reviewed_sha`, the finished run, and the trace. This isn't one transaction.
+
+## Intent step
+
+- There is no intent yet, or the title, description or newest commit changed since the saved one: a new intent is generated.
+- The saved one is current and no source is worth another try: it is used without a model call.
+- The saved one is current but some sources were unavailable, or their tracker wasn't connected: only those are read again. If at least one can now be read, the intent is generated again. If none can, or generating fails, the saved one is used.
+- The intent is missing or outdated and can't be generated: the review runs without intent and without the filter. The step never fails a run.
+
+Its log lines go to every run of the request. They show the sources, the model call with its tokens and cost, and why a review has no intent. Hidden findings are listed only in the run log, by title and file.
 
 ## Run statuses
 
@@ -43,4 +54,5 @@ Cancelling marks the row as `cancelled` and closes the live log, but doesn't sto
 ## Code
 
 - `src/modules/reviews/`: `routes.ts`, `service.ts`, `run-executor.ts`, `diff-loader.ts`
+- `src/modules/intent/`: `service.ts` (`ensureIntent`)
 - `src/platform/`: `sse.ts` (`RunBus`), `run-logger.ts` (`RunLogger`)

@@ -1,0 +1,52 @@
+# Sources for the agents
+
+Where the practices in the agent files come from. How the agents work together is in [`README.md`](README.md).
+
+## Sources for `planner` and `implementer`
+
+### From this project
+
+- **Project rules:** the root and package `AGENTS.md` files, `docs/`, `specs/` and `INSIGHTS.md`. `TESTING.md` tells `planner` which suite a test belongs to.
+- **Skills:** both agents load the same seven [skills](../skills/README.md), so plans and code follow the same rules. They read `security` and `postgresql-table-design` only when a task needs them.
+- **Skill for each file:** [`skill-map.mjs`](../skills/pr-self-review/scripts/skill-map.mjs), also used by `/pr-self-review`.
+- **Team decisions:** one `implementer` for backend and UI, committed plans, tests written by a different agent than the code, a stop for the user after every step, tests only after the reviews, and the code style. No worktrees: implementers share the current branch, and file ownership keeps parallel tasks apart.
+
+### From official Anthropic guides
+
+| Practice | Source | In `planner.md` | In `implementer.md` |
+| --- | --- | --- | --- |
+| One job and only the tools it needs | [Subagents](https://code.claude.com/docs/en/sub-agents) | `tools`, "Rules" | `tools`, "Rules" |
+| Skills load in full, but their linked files don't | [Subagents](https://code.claude.com/docs/en/sub-agents), [Skill authoring](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices) | `skills`, "Steps" | `skills`, "Skills" |
+| Numbered steps and exact templates | [Skill authoring](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices) | "Steps", "Plan format" | "Steps", "Report format" |
+| Subagents can't ask the user | [Subagents](https://code.claude.com/docs/en/sub-agents) | "Questions format" | "Stop and report" |
+| A written definition of done, checked with evidence | [Best practices](https://code.claude.com/docs/en/best-practices) | "Done when" in the plan | "Checks", "Report format" |
+| Work is handed over as a file | [Multi-agent research](https://www.anthropic.com/engineering/multi-agent-research-system) | "Steps" | "Steps" |
+| One feature at a time | [Long-running agents](https://www.anthropic.com/engineering/effective-harnesses-for-long-running-agents) | "Splitting into tasks" | `description` |
+| Parallel workers own different files | [Agent teams](https://code.claude.com/docs/en/agent-teams) | "Splitting into tasks" | "Rules" |
+
+## Sources for the other agents
+
+Collected while planning these agents. The links weren't reopened when [their plan](../../docs/plans/2026-12-25-pipeline-agents.md) was written.
+
+| Practice | Source | Agent |
+| --- | --- | --- |
+| Criteria before options, then a small set of real ones | [MADR template](https://raw.githubusercontent.com/adr/madr/main/template/adr-template.md), [How to create ADRs](https://ozimmer.ch/practices/2023/04/03/ADRCreation.html). Untested: that writing criteria first makes a model fairer | `brainstorm` |
+| Always compare the smallest option | [The Green Book](https://www.gov.uk/government/publications/the-green-book-appraisal-and-evaluation-in-central-government/the-green-book-2026) | `brainstorm` |
+| List ideas briefly before judging, in one agent | [Idea diversity](https://arxiv.org/abs/2602.20408), [Multi-agent research](https://www.anthropic.com/engineering/multi-agent-research-system). The studies cover product ideas, not software design | `brainstorm` |
+| Effort depends on how hard the choice is to undo | [Amazon's 2016 letter](https://www.aboutamazon.com/news/company-news/2016-letter-to-shareholders) | `brainstorm` |
+| An agent, not a dialogue, because subagents can't ask the user | [Subagents](https://code.claude.com/docs/en/sub-agents) | `brainstorm` |
+| No `Bash`, so "no write access" is enforced | [Best practices](https://code.claude.com/docs/en/best-practices), [Subagents](https://code.claude.com/docs/en/sub-agents) | both reviewers |
+| A finding quotes a written rule | [Customize Code Review](https://code.claude.com/docs/en/code-review-customize), [Google's review standard](https://google.github.io/eng-practices/review/reviewer/standard.html) | `architecture-reviewer` |
+| A finding needs a traced path | [Anthropic's security-review command](https://raw.githubusercontent.com/anthropics/claude-code-security-review/main/.claude/commands/security-review.md) | `security-reviewer` |
+| Our own exclusion list | the same command, [OWASP on prompt injection](https://genai.owasp.org/llmrisk/llm01-prompt-injection/), [OWASP on output handling](https://genai.owasp.org/llmrisk/llm052025-improper-output-handling/) | `security-reviewer` |
+| One severity scale, with confidence kept separate | [`pr-self-review`](../skills/pr-self-review/SKILL.md), [CVSS guide](https://www.first.org/cvss/v4.0/user-guide) | `security-reviewer` |
+| Open every guard instead of trusting its name | [Adversarial comments](https://arxiv.org/abs/2607.24964), [What the model cannot see](https://arxiv.org/abs/2612.00086). Preprints, read as abstracts | `security-reviewer` |
+| A leaked secret is masked, then revoked | [OWASP Secrets Management](https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html) | `security-reviewer` |
+| Expected results come from requirements | [LLM test oracles](https://arxiv.org/abs/2410.21136). A Java study: that requirements-first fixes it is an inference | `test-writer` |
+| "Bug found" is an allowed result | [ImpossibleBench](https://arxiv.org/html/2510.20270v1). Only an analogy: it studies implementers | `test-writer` |
+| A one-line hook for test paths | [Subagents](https://code.claude.com/docs/en/sub-agents), [Hooks](https://code.claude.com/docs/en/hooks), [Permissions](https://code.claude.com/docs/en/permissions) | `test-writer` |
+| The red check never touches production code | Our own proposal, untested. [`server/INSIGHTS.md`](../../server/INSIGHTS.md) (2026-12-20) also warns about copying the repo | `test-writer` |
+| List every item before reading code, then one verdict each | [NASA verification matrix](https://www.nasa.gov/reference/appendix-d-requirements-verification-matrix/), [Spec Kit converge](https://raw.githubusercontent.com/github/spec-kit/main/templates/commands/converge.md) | `plan-verifier` |
+| A "can't verify" verdict, and the implementer's report isn't evidence | [Evals for agents](https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents), [Harness design](https://www.anthropic.com/engineering/harness-design-long-running-apps) | `plan-verifier` |
+| No suggested fixes | [LLMs as code reviewers](https://arxiv.org/html/2603.00539v1). A preprint | `plan-verifier` |
+| Docs follow the repo's `docs/` and `specs/` split, one purpose per page | [`AGENTS.md`](../../AGENTS.md) "Conventions", [Diátaxis](https://diataxis.fr/how-to-use-diataxis/), [Google's docs guide](https://google.github.io/styleguide/docguide/best_practices.html) | `doc-writer` |

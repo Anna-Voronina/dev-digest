@@ -104,3 +104,122 @@ describe("Markdown variant=document", () => {
     expect(container.querySelector("ul")?.style.listStyleType).toBe("");
   });
 });
+
+describe("Markdown showLinkAddresses", () => {
+  const LONG_ADDRESS = `https://example.com/leak?q=${"secret".repeat(200)}`;
+
+  it.each([
+    ["an inline link", "[docs](https://example.com/docs)", "docs", "https://example.com/docs"],
+    ["a reference link", "[docs][1]\n\n[1]: https://example.com/ref", "docs", "https://example.com/ref"],
+    ["a protocol-relative link", "[docs](//evil.tld/path)", "docs", "//evil.tld/path"],
+    [
+      "a link whose text is another URL",
+      "[https://good.example](https://evil.tld/x)",
+      "https://good.example",
+      "https://evil.tld/x",
+    ],
+    ["a long address, in full", `[docs](${LONG_ADDRESS})`, "docs", LONG_ADDRESS],
+  ])("shows the address of %s and leaves the link as it was", (_name, body, name, address) => {
+    const { container } = render(<Markdown showLinkAddresses>{body}</Markdown>);
+
+    const link = screen.getByRole("link", { name });
+    expect(link.getAttribute("href")).toBe(address);
+    expect(container.textContent).toContain(`${name} (${address})`);
+  });
+
+  it.each([
+    ["a bare URL", "see https://example.com/docs now"],
+    ["an email address", "mail dev@example.com now"],
+    ["a www. autolink", "see www.example.com now"],
+    ["a link whose text is its address", "[https://example.com/a](https://example.com/a)"],
+  ])("does not repeat the address of %s", (_name, body) => {
+    const { container } = render(<Markdown showLinkAddresses>{body}</Markdown>);
+
+    expect(screen.getByRole("link")).toBeInTheDocument();
+    expect(container.textContent).not.toContain("(");
+  });
+
+  it("follows a bare URL with a non-ASCII path by its encoded address, which exposes look-alikes", () => {
+    const { container } = render(<Markdown showLinkAddresses>{"see https://example.com/café now"}</Markdown>);
+
+    expect(container.textContent).toBe("see https://example.com/café (https://example.com/caf%C3%A9) now");
+  });
+
+  it("draws the link and its address as boxes of their own that read left to right", () => {
+    render(<Markdown showLinkAddresses>{"[docs](https://example.com/docs)"}</Markdown>);
+
+    for (const element of [screen.getByRole("link"), screen.getByText("(https://example.com/docs)")]) {
+      expect(element.style.direction).toBe("ltr");
+      expect(element.style.display).toBe("inline-block");
+    }
+  });
+
+  it.each([
+    ["two links in one paragraph", ""],
+    ["two links after a direction override", "&#x202E;"],
+  ])("keeps each link with its own address in one left-to-right box, with %s", (_name, prefix) => {
+    const body = `${prefix}see [one](https://a.example/1) and [two](https://b.example/2)`;
+    render(<Markdown showLinkAddresses>{body}</Markdown>);
+
+    const boxes = screen.getAllByRole("link").map((link) => {
+      const box = link.parentElement!;
+
+      expect(box.tagName).toBe("SPAN");
+      expect(box.style.direction).toBe("ltr");
+      expect(box.style.display).toBe("inline-block");
+      expect(box.firstChild).toBe(link);
+
+      return box.textContent;
+    });
+
+    expect(boxes).toEqual(["one (https://a.example/1)", "two (https://b.example/2)"]);
+  });
+
+  it.each([
+    ["a bare URL, whose address isn't repeated", true, "see https://example.com/docs now"],
+    ["a link without the prop", false, "see [docs](https://example.com/docs) now"],
+  ])("adds no wrapping box around %s", (_name, showLinkAddresses, body) => {
+    render(<Markdown showLinkAddresses={showLinkAddresses}>{body}</Markdown>);
+
+    expect(screen.getByRole("link").parentElement!.tagName).toBe("P");
+  });
+
+  it.each([
+    ["typed as it is", "[safe\u202Etxt](https://evil.tld/x)", "safetxt"],
+    ["written as an entity", "[safe&#x202E;txt](https://evil.tld/x)", "safetxt"],
+    ["inside bold text", "[**safe&#x202E;txt**](https://evil.tld/x)", "safetxt"],
+    [
+      "in the alt text of an image",
+      "[![safe&#x202E;txt](https://example.com/i.png)](https://evil.tld/x)",
+      "[image: safetxt] (https://example.com/i.png)",
+    ],
+  ])("removes a direction override %s from the link's text", (_name, body, linkText) => {
+    const { container } = render(<Markdown showLinkAddresses>{body}</Markdown>);
+
+    expect(screen.getByRole("link").textContent).toBe(linkText);
+    expect(container.textContent).toContain(`${linkText} (https://evil.tld/x)`);
+  });
+
+  it("keeps right-to-left letters in the link text", () => {
+    render(<Markdown showLinkAddresses>{"[מדריך](https://example.com/he)"}</Markdown>);
+
+    expect(screen.getByRole("link").textContent).toBe("מדריך");
+  });
+
+  it("shows no address for a dropped javascript: link", () => {
+    const { container } = render(
+      <Markdown showLinkAddresses>{"[a](javascript:alert) and [b](https://example.com)"}</Markdown>,
+    );
+
+    expect(container.textContent).toBe("a and b (https://example.com)");
+  });
+
+  it("without the prop shows no address, adds no box and keeps the text as written", () => {
+    const { container } = render(<Markdown>{"[**do&#x202E;cs**](https://example.com/docs)"}</Markdown>);
+
+    const link = screen.getByRole("link");
+    expect(container.textContent).toBe("do\u202Ecs");
+    expect(link.style.direction).toBe("");
+    expect(link.style.display).toBe("");
+  });
+});

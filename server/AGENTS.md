@@ -34,7 +34,7 @@ pnpm db:seed                   # idempotent; required — the API fails without 
   2. Add one import + one entry in `src/modules/index.ts` (static on purpose — no autoload).
 - **Routes:**
   - use `app.withTypeProvider<ZodTypeProvider>()` and declare zod `params`/`body` schemas
-  - don't hand-parse `req.body` in new routes (`POST /pulls/:id/review` is a legacy exception)
+  - don't hand-parse `req.body` in routes
   - scope every query by `workspaceId` from `getContext(container, req)`
   - add a tight per-route `rateLimit` to any endpoint that triggers LLM or GitHub fan-out
 - Throw `AppError` subclasses (`src/platform/errors.ts`); the global handler maps them to status codes.
@@ -45,8 +45,18 @@ pnpm db:seed                   # idempotent; required — the API fails without 
 - A test that imports `test/helpers/pg.ts` **must** be named `*.it.test.ts`.
 - Agents, skills and similar data created in the UI live only in the local database. If they belong to the project, add them to `src/db/seed*.ts` in the same change.
 
+## Where skills differ
+
+This project wins over the skill:
+
+- **`fastify-best-practices`:** the API listens on loopback only, not `0.0.0.0`. Routes use zod schemas, and never query the database.
+- **`fastify-best-practices`, tests:** Vitest, never `node:test`. Unit tests of services use fake ports or repositories, and `*.it.test.ts` never uses a mock database. How to build the app in a test is in `../TESTING.md` ("Conventions").
+- **`postgresql-table-design`:** tables use `uuid` primary keys, not `BIGINT` identity.
+- **`drizzle-orm-patterns`:** row types such as `$inferSelect` never leave the repository. Schema changes go through `pnpm db:generate`, never `push`.
+
 ## Gotchas
 
+- `GET /repos/:id/pulls` and `GET /pulls/:id` write: they sync from GitHub into the database, and the second one replaces the PR's stored files and commits. Don't call them for a read-only check.
 - `src/platform/{prompt,grounding,structured}.ts` are re-export shims — edit the real code in `reviewer-core/src/`.
 - Reviews run fire-and-forget in-process. On boot, `app.ts` reaps orphaned `running` runs. This assumes a single API instance.
 - Repo-intel facade methods must degrade (return empty) rather than throw — reviews rely on it.

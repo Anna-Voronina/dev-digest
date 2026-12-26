@@ -9,14 +9,15 @@ import {
 } from '@devdigest/shared';
 import * as t from '../../db/schema.js';
 import { getContext } from '../_shared/context.js';
-import { GITHUB_PROVIDER, SECRET_KEY_BY_PROVIDER } from './constants.js';
+import { ConfigError } from '../../platform/errors.js';
+import { GITHUB_PROVIDER, LINEAR_PROVIDER, SECRET_KEY_BY_PROVIDER } from './constants.js';
 import { rowsToSettings } from './helpers.js';
 
 /**
  * F1 — settings module.
  *   GET  /settings                 → current non-secret prefs
  *   PUT  /settings                 → upsert prefs (key/value rows)
- *   POST /settings/test-connection → test a provider key (OpenAI/Anthropic/GitHub)
+ *   POST /settings/test-connection → test a provider key (OpenAI/Anthropic/OpenRouter/GitHub/Linear)
  *
  * Secrets are NOT stored here — only non-secret prefs. test-connection reads
  * the key via SecretsProvider and does a cheap live call (listModels / GET user).
@@ -85,6 +86,14 @@ export default async function settingsRoutes(appBase: FastifyInstance) {
         const gh = key ? container.githubWithToken(key) : await container.github();
         const login = await gh.currentLogin();
         message = `Connected as @${login}`;
+      } else if (provider === LINEAR_PROVIDER) {
+        const tracker = key ? container.issueTrackerWithKey(key) : await container.issueTracker();
+
+        if (!tracker) {
+          throw new ConfigError('LINEAR_API_KEY is not configured');
+        }
+
+        message = `Connected as ${await tracker.currentUserName()}`;
       } else {
         const llm = key ? await container.llmWithKey(provider, key) : await container.llm(provider);
         const models = await llm.listModels();

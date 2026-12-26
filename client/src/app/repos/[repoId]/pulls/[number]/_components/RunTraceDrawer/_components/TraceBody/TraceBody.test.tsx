@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach } from "vitest";
 import { screen, cleanup, fireEvent } from "@testing-library/react";
-import { renderWithProviders } from "@/test/render";
+import { getMessage, renderWithProviders } from "@/test/render";
 import type { RunTrace } from "@devdigest/shared";
 import { TraceBody } from "./TraceBody";
 
@@ -62,5 +62,26 @@ describe("TraceBody prompt assembly", () => {
     openPromptAssembly();
 
     expect(screen.queryByText("Skills (dynamic)")).not.toBeInTheDocument();
+  });
+
+  it("shows the intent that went into the prompt, and no block without one", () => {
+    const intentTrace: RunTrace = {
+      ...TRACE,
+      prompt_assembly: { ...TRACE.prompt_assembly, intent: "Summary: stop abuse" },
+    };
+    renderWithProviders(<TraceBody trace={intentTrace} findings={[]} />);
+    openPromptAssembly();
+    const label = getMessage("runs.trace.prompt.intent");
+
+    fireEvent.click(screen.getByText(label));
+    expect(screen.getByText("Summary: stop abuse")).toBeInTheDocument();
+    cleanup();
+
+    renderWithProviders(
+      <TraceBody trace={{ ...TRACE, prompt_assembly: { ...TRACE.prompt_assembly, intent: null } }} findings={[]} />,
+    );
+    openPromptAssembly();
+
+    expect(screen.queryByText(label)).not.toBeInTheDocument();
   });
 });

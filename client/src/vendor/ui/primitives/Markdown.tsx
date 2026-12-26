@@ -4,6 +4,9 @@ import remarkGfm from "remark-gfm";
 
 const SAFE_PROTOCOLS = /^(https?:|mailto:)/i;
 
+/** Embeddings, overrides and isolates, which change the direction text is drawn in. */
+const DIRECTION_CONTROLS = /[\u202A-\u202E\u2066-\u2069]/g;
+
 /**
  * Only absolute http(s)/mailto links, or relative/anchor ones, survive.
  * `defaultUrlTransform` already drops `javascript:`; this also drops `data:`,
@@ -45,6 +48,68 @@ const TABLE_CELL_STYLE: React.CSSProperties = {
   padding: "6px 10px",
   textAlign: "left",
 };
+
+/** The text a reader sees inside a link, formatting included. */
+function extractText(node: React.ReactNode): string {
+  if (typeof node === "string" || typeof node === "number") {
+    return String(node);
+  }
+
+  if (Array.isArray(node)) {
+    return node.map(extractText).join("");
+  }
+
+  if (React.isValidElement<{ children?: React.ReactNode }>(node)) {
+    return extractText(node.props.children);
+  }
+
+  return "";
+}
+
+/**
+ * The same content without direction controls, for inside a link: a box can't protect
+ * against one in its own text. Done on the parsed text, where entities are decoded.
+ */
+function removeDirectionControls(node: React.ReactNode): React.ReactNode {
+  if (typeof node === "string") {
+    return node.replace(DIRECTION_CONTROLS, "");
+  }
+
+  if (Array.isArray(node)) {
+    return React.Children.map(node, removeDirectionControls);
+  }
+
+  if (React.isValidElement<{ children?: React.ReactNode }>(node) && node.props.children !== undefined) {
+    return React.cloneElement(node, undefined, removeDirectionControls(node.props.children));
+  }
+
+  return node;
+}
+
+/**
+ * A box of its own that always reads left to right. A direction override (U+202E,
+ * also as an entity) earlier in the paragraph or inside the link text can't reach
+ * into it, so an address is never drawn backwards. `unicode-bidi: isolate` isn't
+ * enough: deep nesting exceeds its limit.
+ */
+const LTR_BOX_STYLE: React.CSSProperties = {
+  display: "inline-block",
+  direction: "ltr",
+  maxWidth: "100%",
+  verticalAlign: "top",
+  overflowWrap: "anywhere",
+};
+
+/**
+ * Whether the link text already is the address, also without the scheme that autolinks add.
+ * Nothing is decoded on purpose: a bare URL with non-ASCII letters is followed by its
+ * percent-encoded address, which exposes look-alike letters.
+ */
+function checkIsAddressShown(children: React.ReactNode, href: string): boolean {
+  const text = extractText(children);
+
+  return [text, `mailto:${text}`, `http://${text}`].includes(href);
+}
 
 /** A fenced or indented code block: it has a language class or, unlike inline code, ends with a newline. */
 function checkIsBlockCode(className: string | undefined, children: React.ReactNode): boolean {
@@ -134,6 +199,10 @@ const DOCUMENT_COMPONENTS: Components = {
  * such as a finding's rationale. `variant="document"` also styles headings,
  * lists, code blocks, quotes and tables, for a whole document such as a skill.
  *
+ * `showLinkAddresses` writes each link's full address after its text, so it is
+ * visible before a click. Use it for text a model wrote: a manipulated answer
+ * could carry private text in an address.
+ *
  * Renders UNTRUSTED text — LLM rationale (which can be steered by prompt
  * injection in a PR diff), PR comments, repository docs. S4
  * (security hardening): an `<img>` would make the browser fetch an
@@ -144,9 +213,11 @@ const DOCUMENT_COMPONENTS: Components = {
 export function Markdown({
   children,
   variant = "inline",
+  showLinkAddresses = false,
 }: {
   children?: string | null;
   variant?: MarkdownVariant;
+  showLinkAddresses?: boolean;
 }) {
   if (!children) return null;
   const documentComponents = variant === "document" ? DOCUMENT_COMPONENTS : {};
@@ -156,11 +227,16 @@ export function Markdown({
         remarkPlugins={[remarkGfm]}
         urlTransform={safeUrlTransform}
         components={{
-          img: ({ alt, src }) => (
-            <span className="mono" data-testid="md-image-placeholder" style={{ color: "var(--text-secondary)" }}>
-              [image{alt ? `: ${alt}` : ""}]{typeof src === "string" && src ? ` (${src})` : ""}
-            </span>
-          ),
+          img: ({ alt, src }) => {
+            // The alt text can be part of a link, and it is an attribute, not a child.
+            const shownAlt = showLinkAddresses ? alt?.replace(DIRECTION_CONTROLS, "") : alt;
+
+            return (
+              <span className="mono" data-testid="md-image-placeholder" style={{ color: "var(--text-secondary)" }}>
+                [image{shownAlt ? `: ${shownAlt}` : ""}]{typeof src === "string" && src ? ` (${src})` : ""}
+              </span>
+            );
+          },
           p: ({ children }) => <p style={{ margin: "0 0 10px" }}>{children}</p>,
           strong: ({ children }) => (
             <strong style={{ fontWeight: 650, color: "var(--text-primary)" }}>{children}</strong>
@@ -170,16 +246,39 @@ export function Markdown({
               {children}
             </code>
           ),
-          a: ({ children, href }) => (
-            <a
-              href={href || undefined}
-              target="_blank"
-              rel="noopener noreferrer nofollow"
-              style={{ color: "var(--accent-text)", textDecoration: "underline" }}
-            >
-              {children}
-            </a>
-          ),
+          a: ({ children, href }) => {
+            const link = (
+              <a
+                href={href || undefined}
+                target="_blank"
+                rel="noopener noreferrer nofollow"
+                style={{
+                  color: "var(--accent-text)",
+                  textDecoration: "underline",
+                  ...(showLinkAddresses ? LTR_BOX_STYLE : {}),
+                }}
+              >
+                {showLinkAddresses ? removeDirectionControls(children) : children}
+              </a>
+            );
+
+            // `href` is what `urlTransform` left, so it is the address the link opens.
+            if (!showLinkAddresses || !href || checkIsAddressShown(children, href)) {
+              return link;
+            }
+
+            // The outer box keeps the pair together, link first: without it, text around two
+            // links can reorder the boxes, and one link's address stands next to the other.
+            // The inner boxes keep right-to-left letters in the link text out of the address.
+            return (
+              <span style={LTR_BOX_STYLE}>
+                {link}{" "}
+                <span className="mono" style={{ ...LTR_BOX_STYLE, color: "var(--text-secondary)" }}>
+                  ({href})
+                </span>
+              </span>
+            );
+          },
           ...documentComponents,
         }}
       >

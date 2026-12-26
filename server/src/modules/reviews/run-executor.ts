@@ -1,13 +1,13 @@
 import type { Container } from '../../platform/container.js';
 import type { Provider, Review, RunTrace, SkillBlock, UnifiedDiff } from '@devdigest/shared';
-import { reviewPullRequest, countBlockers } from '@devdigest/reviewer-core';
+import { reviewPullRequest, countBlockers, type ReviewIntent } from '@devdigest/reviewer-core';
 import { RunLogger } from '../../platform/run-logger.js';
 import * as schema from '../../db/schema.js';
 import type { AgentRow } from '../../db/rows.js';
 import type { ReviewRepository, FindingRow, PullRow, ReviewRow } from './repository.js';
 import { REVIEW_STRATEGY } from './constants.js';
 import { estimateTokens, formatSkillBlock, taskLine } from './helpers.js';
-import type { ActiveSkillReader } from './ports.js';
+import type { ActiveSkillReader, PrIntentReader } from './ports.js';
 import { loadDiff } from './diff-loader.js';
 
 /** Thrown by a run when the user cancels it mid-flight (between map files). */
@@ -37,7 +37,7 @@ export type RunOutcome = {
 
 /**
  * Owns the background execution of queued agent runs (extracted from
- * ReviewService; behaviour unchanged). Loads the diff + intent once, then
+ * ReviewService). Prepares the intent and loads the diff once, then
  * map-reduces each agent, streaming events over the runBus and persisting each
  * review. Per-agent failures are isolated.
  */
@@ -47,16 +47,17 @@ export class ReviewRunExecutor {
     private repo: ReviewRepository,
     private agents: Container['agentsRepo'],
     private skills: ActiveSkillReader,
+    private intents: PrIntentReader,
   ) {}
 
   /**
    * Background execution of the queued agent runs (NOT awaited by the route).
-   * Loads the diff + intent once, then map-reduces each agent, streaming events
+   * Prepares the intent and loads the diff once, then map-reduces each agent, streaming events
    * over the runBus and persisting each review. Per-agent failures are isolated.
    */
   async executeRuns(
     workspaceId: string,
-    pull: PullRow,
+    queuedPull: PullRow,
     repo: typeof schema.repos.$inferSelect,
     jobs: { agent: AgentRow; runId: string }[],
     logger?: Logger,
@@ -68,8 +69,9 @@ export class ReviewRunExecutor {
       this.container.runBus,
       jobs.map((job) => job.runId),
       logger,
-      { prId: pull.id },
+      { prId: queuedPull.id },
     );
+    let pull = queuedPull;
 
     // Pre-work failure (e.g. diff load) fails EVERY queued run. The error was
     // already emitted via runLog (fanned out → in each run's buffer); here we
@@ -95,8 +97,14 @@ export class ReviewRunExecutor {
       }
     };
 
+    // Nothing may be awaited before this call: it registers the preparation at once,
+    // so the intent reads as generating as soon as the review request has answered.
+    const intent = await this.intents.ensureIntent(workspaceId, queuedPull.id, runLog);
+
     let diff: UnifiedDiff;
     try {
+      // Preparing the intent refreshes the PR, so everything below uses the row as it is now.
+      pull = (await this.repo.getPull(workspaceId, queuedPull.id)) ?? queuedPull;
       diff = await runLog.step('Loading PR diff', () => loadDiff(this.container, this.repo, workspaceId, pull, repo), {
         kind: 'tool',
       });
@@ -114,7 +122,16 @@ export class ReviewRunExecutor {
         `review: agent "${agent.name}" started (${agent.provider}/${agent.model})`,
       );
       try {
-        const outcome = await this.runOneAgent(workspaceId, pull, repo, diff, agent, runId, runLog);
+        const outcome = await this.runOneAgent(
+          workspaceId,
+          pull,
+          repo,
+          diff,
+          intent,
+          agent,
+          runId,
+          runLog,
+        );
         logger?.info(
           {
             runId,
@@ -143,6 +160,7 @@ export class ReviewRunExecutor {
     pull: PullRow,
     repo: typeof schema.repos.$inferSelect,
     diff: UnifiedDiff,
+    intent: ReviewIntent | null,
     agent: AgentRow,
     runId: string,
     parentLog: RunLogger,
@@ -219,6 +237,9 @@ export class ReviewRunExecutor {
         // PR author's description/body — untrusted; assemblePrompt wraps +
         // truncates it. Omitted when the PR has no body.
         ...(pull.body ? { prDescription: pull.body } : {}),
+        // Why the PR was opened — untrusted; assemblePrompt wraps it. With it the
+        // engine may label findings and hide minor ones outside the scope.
+        ...(intent ? { intent } : {}),
         task,
         sessionId: `${repo.owner}/${repo.name}#${pull.number}:${agent.name}`,
         onEvent: (reviewEvent) => runLog.event(reviewEvent.kind, reviewEvent.msg, reviewEvent.data),

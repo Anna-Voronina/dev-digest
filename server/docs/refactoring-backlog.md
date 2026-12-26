@@ -42,17 +42,6 @@ These change behavior.
 - **Fix:** one repository method saves the first four in a transaction, and only if the run is still `running`. Save the trace afterwards, so it can't fail the run.
 - **Tests:** a failure at each write.
 
-### 5. PR refresh in one transaction (M) ✔
-
-- **Problem:** `GET /pulls/:id` deletes and re-inserts files and commits without a transaction. Parallel requests store duplicate files, and a review can read a half-empty list. The new commit SHA isn't saved, so the review is recorded against the old commit. A database error is logged as a GitHub problem.
-- **Fix:** one repository method that locks the PR row, replaces files and commits and updates the PR, including `head_sha`. Keep the GitHub call outside it, and catch only GitHub errors.
-- Create `pulls/repository.ts` for this. Item 12 builds on it.
-
-### 6. Safe errors (S) ✔
-
-- **Problem:** an `agentId` that isn't a uuid returns 500 with the SQL text. Any unexpected database error does the same.
-- **Fix:** send a generic message for 5xx and keep the details in the log. Give Fastify's own 4xx errors a proper code. Make `agentId` a uuid in both copies of the contract, and move the body into the route schema. An empty body must still work.
-
 ### 7. Keep stored keys (S) ✔
 
 - **Problem:** `LocalSecretsProvider` treats an unreadable file as empty. After a typo in the file, saving one key deletes the others.
@@ -86,13 +75,13 @@ These don't change behavior, except where marked. From 59 known violations down 
 - `repos` needs its repository, `jobs` and `git`. Move the job names to `modules/_shared/constants.ts` and parse the job payload.
 - **Separate PR, changes behavior:** save an agent and its version in one transaction. Make `setSkills` one too.
 
-### 12. `pulls` and `polling` (L, 2-3 PRs, 5 violations, after item 5)
+### 12. `pulls` and `polling` (L, 2-3 PRs, 5 violations)
 
-- Both contain the same PR sync, and the copies have drifted: only one sets `openedAt`, and neither updates `base`. Use one service and one repository.
+- Both contain the same PR sync, and the copies have drifted: only one sets `openedAt`, and neither updates `base`. Use one service and one repository: `pulls/repository.ts` exists, but only saves the refresh of one PR.
 - Order: reads first, then the sync, then comments.
 - Tests to keep green: the PR list tests in `reviews.it.test.ts`, the comment tests, and the poll test in `integration.it.test.ts`.
 - **Separate PR, changes behavior:** upsert all PRs in one statement, and update `base`, `branch` and `openedAt`.
-- This closes the biggest blind spot of `check:layers`: 18 lines in `pulls/routes.ts` use `container.db`.
+- This closes the biggest blind spot of `check:layers`: 13 lines in `pulls/routes.ts` use `container.db`.
 
 ### 13. `settings` (S-M, 3 violations)
 

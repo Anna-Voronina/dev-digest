@@ -1,4 +1,4 @@
-import type { Finding, Review, UnifiedDiff } from '@devdigest/shared';
+import type { Finding, ScopedReview, UnifiedDiff } from '@devdigest/shared';
 
 /**
  * Reduce + slice helpers for map-reduce reviews. Pure (no DB / `this`), so they
@@ -38,12 +38,13 @@ const VERDICT_RANK: Record<string, number> = {
 
 /**
  * Merge N partial Reviews (one per mapped file/chunk) into a single Review:
- * concat findings, take the worst verdict, mean score, joined summaries.
+ * concat findings (scope labels included), take the worst verdict, mean score,
+ * joined summaries.
  */
-export function reduceReviews(partials: Review[]): Review {
+export function reduceReviews(partials: ScopedReview[]): ScopedReview {
   if (partials.length === 1) return partials[0]!;
   const findings = partials.flatMap((p) => p.findings);
-  let verdict: Review['verdict'] = 'approve';
+  let verdict: ScopedReview['verdict'] = 'approve';
   for (const p of partials) {
     if ((VERDICT_RANK[p.verdict] ?? 0) > (VERDICT_RANK[verdict] ?? 0)) verdict = p.verdict;
   }

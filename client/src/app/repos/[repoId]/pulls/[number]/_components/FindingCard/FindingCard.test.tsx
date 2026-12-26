@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
 import { screen, fireEvent, cleanup } from "@testing-library/react";
-import { renderWithProviders } from "@/test/render";
+import { getMessage, renderWithProviders } from "@/test/render";
 import type { FindingRecord } from "@devdigest/shared";
 import { FindingCard } from "./FindingCard";
 
@@ -47,5 +47,29 @@ describe("FindingCard (smoke, both themes)", () => {
     expect(onAction).toHaveBeenCalledWith("accept");
     fireEvent.click(screen.getByText("Dismiss"));
     expect(onAction).toHaveBeenCalledWith("dismiss");
+  });
+
+  it.each([
+    ["out_of_scope", 1],
+    ["in_scope", 0],
+    ["unclear", 0],
+    [null, 0],
+    [undefined, 0],
+  ] as const)("shows the Out of scope tag for the label %s %d time(s)", (scope, expected) => {
+    renderWithProviders(<FindingCard f={{ ...FINDING, scope }} onAction={() => {}} />);
+
+    expect(screen.queryAllByText(getMessage("prReview.finding.outOfScope"))).toHaveLength(expected);
+  });
+
+  it("shows where the links in the rationale and in the suggestion lead", () => {
+    const finding: FindingRecord = {
+      ...FINDING,
+      rationale: "See [the docs](https://example.com/why).",
+      suggestion: "Follow [this guide](https://example.com/how).",
+    };
+    renderWithProviders(<FindingCard f={finding} defaultExpanded onAction={() => {}} />);
+
+    expect(screen.getByText("(https://example.com/why)")).toBeInTheDocument();
+    expect(screen.getByText("(https://example.com/how)")).toBeInTheDocument();
   });
 });

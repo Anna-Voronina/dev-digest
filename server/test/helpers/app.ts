@@ -5,6 +5,7 @@ import { loadConfig, type AppConfig } from '../../src/platform/config.js';
 import type { ContainerOverrides } from '../../src/platform/container.js';
 import { MockLLMProvider, MockSecretsProvider } from '../../src/adapters/mocks.js';
 import { INJECTION_SCHEMA_NAME } from '../../src/modules/skills/constants.js';
+import { INTENT_SCHEMA_NAME } from '../../src/modules/intent/constants.js';
 
 type ModelOverrides = Required<NonNullable<ContainerOverrides['llm']>>;
 
@@ -24,15 +25,30 @@ export function createTestConfig(env: Record<string, string> = {}): AppConfig {
   return loadConfig({ ...process.env, NODE_ENV: 'test', ...env } as NodeJS.ProcessEnv);
 }
 
-/** A mock model for every provider. Each one answers the injection check as clean. */
+/** What the default `openrouter` model answers when asked for a PR's intent. */
+export const DEFAULT_PR_INTENT = {
+  summary: 'Adds rate limiting to the public API.',
+  in_scope: ['Rate limiting'],
+  out_of_scope: ['Authentication changes'],
+  confidence: 'high',
+};
+
+/**
+ * A mock model for every provider. Each one answers the injection check as clean,
+ * and `openrouter` also answers the intent call.
+ */
 export function createDefaultModels(): ModelOverrides {
-  const createModel = () => {
+  const createModel = (answers: Record<string, unknown> = {}) => {
     return new MockLLMProvider('openai', {
-      structuredBySchema: { [INJECTION_SCHEMA_NAME]: CLEAN_INJECTION_VERDICT },
+      structuredBySchema: { [INJECTION_SCHEMA_NAME]: CLEAN_INJECTION_VERDICT, ...answers },
     });
   };
 
-  return { openai: createModel(), anthropic: createModel(), openrouter: createModel() };
+  return {
+    openai: createModel(),
+    anthropic: createModel(),
+    openrouter: createModel({ [INTENT_SCHEMA_NAME]: DEFAULT_PR_INTENT }),
+  };
 }
 
 /**

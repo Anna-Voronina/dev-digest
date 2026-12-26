@@ -7,7 +7,7 @@ description: "Create Mermaid diagrams in markdown. Use when the user wants to vi
 
 Generate Mermaid diagrams embedded in markdown that **communicate clearly** — showing relationships, flows, and structure that words alone can't express.
 
-See `examples.md` for ready-to-use templates for each diagram type. See `references.md` for official docs and tools.
+See `examples.md` for ready-to-use templates for each diagram type.
 
 ---
 

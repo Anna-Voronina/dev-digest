@@ -36,6 +36,16 @@ Today's layout. New files follow the `frontend-architecture` skill (`.claude/ski
 - User-facing text goes through `useTranslations` + `messages/en/<namespace>.json`.
 - Live run logs use `EventSource` on `/runs/:id/events` (`src/lib/hooks/reviews.ts`); refetch on stream end.
 
+## Where skills differ
+
+This project wins over the skill:
+
+- **`next-best-practices`:** version 15 is installed, so version 16 features such as `proxy.ts` don't work.
+- **`react-testing-library`:**
+  - `fireEvent` and a stubbed `fetch`, not `userEvent` and MSW
+  - `renderWithProviders` and `getMessage` from `src/test/render.tsx`, not `MemoryRouter`
+  - test files are TypeScript, and the skill's `setup.md` doesn't apply
+
 ## Gotchas
 
 - `apiFetch` sets `content-type: application/json` only when a body is sent — keep it that way (Fastify rejects empty JSON bodies).

@@ -3,7 +3,7 @@ import { asc, eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import type { ChatMessage, Review } from '@devdigest/shared';
 import { startPg, dockerAvailable, type PgFixture } from './helpers/pg.js';
-import { waitForPrRuns } from './helpers/runs.js';
+import { waitForPrRuns, waitForRunTrace } from './helpers/runs.js';
 import { buildTestApp, CLEAN_INJECTION_VERDICT } from './helpers/app.js';
 import { seed } from '../src/db/seed.js';
 import * as t from '../src/db/schema.js';
@@ -591,9 +591,9 @@ describeIfDocker('skills (Testcontainers pg)', () => {
     expect(userPrompt).not.toContain('link-off');
     expect(userPrompt).not.toContain('skill-off');
 
-    const trace = (await app.inject({ method: 'GET', url: `/runs/${runId}/trace` })).json();
+    const trace = await waitForRunTrace(app, runId);
     expect(
-      trace.prompt_assembly.skill_blocks.map((block: { name: string; version: number }) => {
+      trace.prompt_assembly.skill_blocks?.map((block: { name: string; version: number }) => {
         return [block.name, block.version];
       }),
     ).toEqual([
@@ -622,7 +622,7 @@ describeIfDocker('skills (Testcontainers pg)', () => {
 
     expect(findUserPrompt(llm)).not.toContain('## Skills / rules');
 
-    const trace = (await app.inject({ method: 'GET', url: `/runs/${runId}/trace` })).json();
+    const trace = await waitForRunTrace(app, runId);
     expect(trace.prompt_assembly.skills).toBeNull();
     expect(trace.prompt_assembly.skill_blocks).toBeNull();
     expect(
@@ -661,9 +661,17 @@ async function insertPullRequest(pg: PgFixture, workspaceId: string, name: strin
 
 function findUserPrompt(llm: MockLLMProvider): string {
   const call = llm.calls.find((recorded) => {
-    return recorded.method === 'completeStructured';
+    return (
+      recorded.method === 'completeStructured' &&
+      (recorded.req as { schemaName: string }).schemaName === 'Review'
+    );
   });
-  const messages = (call?.req as { messages: ChatMessage[] } | undefined)?.messages ?? [];
+  // Without this, "the prompt has no skills" would pass with no review prompt at all.
+  if (!call) {
+    throw new Error('No review call was recorded');
+  }
+
+  const messages = (call.req as { messages: ChatMessage[] } | undefined)?.messages ?? [];
   const userMessage = messages.find((message) => {
     return message.role === 'user';
   });

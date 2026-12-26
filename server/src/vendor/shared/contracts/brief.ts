@@ -7,11 +7,50 @@ import { z } from 'zod';
 
 // ---- Intent ----
 export const Intent = z.object({
-  intent: z.string(),
+  summary: z.string(),
   in_scope: z.array(z.string()),
   out_of_scope: z.array(z.string()),
 });
 export type Intent = z.infer<typeof Intent>;
+
+/** How much the intent can be trusted; it is limited by what was read. */
+export const IntentConfidence = z.enum(['high', 'medium', 'low']);
+export type IntentConfidence = z.infer<typeof IntentConfidence>;
+
+export const IntentSourceKind = z.enum([
+  'title',
+  'description',
+  'files',
+  'issue',
+  'document',
+  'ticket',
+  'link',
+]);
+export type IntentSourceKind = z.infer<typeof IntentSourceKind>;
+
+export const IntentSourceStatus = z.enum(['used', 'shortened', 'missing']);
+export type IntentSourceStatus = z.infer<typeof IntentSourceStatus>;
+
+export const IntentMissingReason = z.enum([
+  'empty',
+  'unavailable',
+  'not_connected',
+  'other_repo',
+  'unsupported',
+  'limit',
+]);
+export type IntentMissingReason = z.infer<typeof IntentMissingReason>;
+
+/** One thing the intent was (or couldn't be) based on. */
+export const IntentSource = z.object({
+  kind: IntentSourceKind,
+  /** "#471", "docs/plan.md", "ENG-12"; for title, description and files: the kind itself. */
+  label: z.string(),
+  status: IntentSourceStatus,
+  /** Set only when status is 'missing'. */
+  reason: IntentMissingReason.nullable(),
+});
+export type IntentSource = z.infer<typeof IntentSource>;
 
 // ---- Blast radius ----
 export const ChangedSymbol = z.object({

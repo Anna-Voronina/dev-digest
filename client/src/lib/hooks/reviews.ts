@@ -34,6 +34,36 @@ export function usePrActiveRuns(prId: string | null | undefined) {
   });
 }
 
+/**
+ * Calls `onEnded` once when the PR's last active run has ended. The server's list
+ * decides, so it works on every tab and also when the live log lost its connection.
+ */
+export function useOnRunsEnded(prId: string | null, onEnded: () => void) {
+  const { data: activeRuns } = usePrActiveRuns(prId);
+  const isRunning = (activeRuns?.length ?? 0) > 0;
+  const latestOnEnded = React.useRef(onEnded);
+  /** The PR whose runs were last seen running, so that opening another PR isn't an end. */
+  const runningPrId = React.useRef<string | null>(null);
+
+  React.useEffect(() => {
+    latestOnEnded.current = onEnded;
+  }, [onEnded]);
+
+  React.useEffect(() => {
+    if (isRunning) {
+      runningPrId.current = prId;
+
+      return;
+    }
+
+    // Without data the list is still loading, which doesn't mean that the runs ended.
+    if (activeRuns && runningPrId.current === prId) {
+      runningPrId.current = null;
+      latestOnEnded.current();
+    }
+  }, [activeRuns, isRunning, prId]);
+}
+
 // ---- Full run history for a PR (every agent_runs row, any status) ----
 /** All runs for a PR — done, failed (with error), cancelled, running. Survives
    reload (DB-backed). Polls while anything is running so it self-updates. */

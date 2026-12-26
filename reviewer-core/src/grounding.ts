@@ -15,9 +15,9 @@ import type { Finding, UnifiedDiff } from '@devdigest/shared';
 
 const FULL_FILE_KINDS = new Set(['secret_leak', 'lethal_trifecta', 'phantom', 'hook']);
 
-export interface GroundingResult {
-  kept: Finding[];
-  dropped: { finding: Finding; reason: string }[];
+export interface GroundingResult<TFinding extends Finding = Finding> {
+  kept: TFinding[];
+  dropped: { finding: TFinding; reason: string }[];
 }
 
 /** Build a quick lookup of file → set of new-side line numbers covered by hunks. */
@@ -49,11 +49,14 @@ function rangeIntersects(lines: Set<number>, start: number, end: number): boolea
  * Apply the grounding gate to a set of findings against a unified diff.
  * Returns the kept findings and the dropped ones with reasons (for the trace).
  */
-export function groundFindings(findings: Finding[], diff: UnifiedDiff): GroundingResult {
+export function groundFindings<TFinding extends Finding = Finding>(
+  findings: TFinding[],
+  diff: UnifiedDiff,
+): GroundingResult<TFinding> {
   const lineIndex = buildLineIndex(diff);
   const filesInDiff = new Set(diff.files.map((f) => f.path));
-  const kept: Finding[] = [];
-  const dropped: { finding: Finding; reason: string }[] = [];
+  const kept: TFinding[] = [];
+  const dropped: { finding: TFinding; reason: string }[] = [];
 
   for (const finding of findings) {
     const isFullFile = finding.kind ? FULL_FILE_KINDS.has(finding.kind) : false;

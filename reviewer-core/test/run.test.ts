@@ -1,7 +1,13 @@
-import { describe, it, expect } from 'vitest';
-import type { LLMProvider, StructuredResult } from '@devdigest/shared';
+import { describe, it, expect, vi } from 'vitest';
+import type {
+  LLMProvider,
+  ScopedFinding,
+  StructuredRequest,
+  StructuredResult,
+} from '@devdigest/shared';
 import { MockLLMProvider, MockGitClient } from '../../server/src/adapters/mocks.js';
-import { reviewPullRequest } from '../src/index.js';
+import { estimateTokens, reviewPullRequest, type ReviewIntent } from '../src/index.js';
+import { parseUnifiedDiff } from '../../server/src/adapters/git/diff-parser.js';
 
 /**
  * Engine-level test for reviewPullRequest (the core lifted out of the server's
@@ -134,5 +140,156 @@ describe('reviewPullRequest (engine)', () => {
     await reviewPullRequest({ systemPrompt: 's', model: 'm', diff, llm: recorder, sessionId: 'sess-abc' });
     expect(seen.length).toBeGreaterThan(0);
     expect(seen.every((s) => s === 'sess-abc')).toBe(true);
+  });
+});
+
+describe('reviewPullRequest — intent and scope filter', () => {
+  const diff = parseUnifiedDiff(
+    ['a', 'b']
+      .map((name) => {
+        return `diff --git a/src/${name}.ts b/src/${name}.ts\n--- a/src/${name}.ts\n+++ b/src/${name}.ts\n@@ -1,1 +1,2 @@\n const x = 1;\n+const diffMarker${name} = 2;`;
+      })
+      .join('\n'),
+  );
+  const intent: ReviewIntent = {
+    summary: 'SUMMARY-MARKER',
+    in_scope: ['IN-MARKER'],
+    out_of_scope: ['OUT-MARKER'],
+    confidence: 'high',
+  };
+
+  function createFinding(file: string, overrides: Partial<ScopedFinding>): ScopedFinding {
+    return {
+      id: overrides.title ?? 'f',
+      severity: 'WARNING',
+      category: 'bug',
+      title: 'title',
+      file,
+      start_line: 2,
+      end_line: 2,
+      rationale: 'why',
+      confidence: 0.9,
+      ...overrides,
+    };
+  }
+
+  const findingsByFile: Record<string, ScopedFinding[]> = {
+    'src/a.ts': [
+      createFinding('src/a.ts', { title: 'minor outside', category: 'perf', scope: 'out_of_scope' }),
+      createFinding('src/a.ts', { title: 'inside', scope: 'in_scope' }),
+    ],
+    'src/b.ts': [
+      createFinding('src/b.ts', { title: 'leak outside', category: 'security', scope: 'out_of_scope' }),
+    ],
+  };
+
+  /** Answers with the findings of every file whose diff is in the prompt, through the given schema. */
+  function createModel() {
+    const requests: StructuredRequest<unknown>[] = [];
+    const llm = new MockLLMProvider('openai');
+    vi.spyOn(llm, 'completeStructured').mockImplementation(async <T>(request: StructuredRequest<T>) => {
+      requests.push(request as StructuredRequest<unknown>);
+      const user = request.messages[1]!.content;
+      const findings = Object.entries(findingsByFile).flatMap(([file, list]) => {
+        return user.includes(`diff --git a/${file}`) ? list : [];
+      });
+      const data = request.schema.parse({
+        verdict: 'request_changes',
+        summary: 'mentions minor outside',
+        score: 1,
+        findings,
+      }) as T;
+      const result: StructuredResult<T> = {
+        data,
+        model: request.model,
+        tokensIn: 100,
+        tokensOut: 50,
+        costUsd: 0.001,
+        raw: '{}',
+        attempts: 1,
+      };
+
+      return result;
+    });
+
+    return { llm, requests };
+  }
+
+  async function review(strategy: 'single-pass' | 'map-reduce', reviewIntent?: ReviewIntent) {
+    const { llm, requests } = createModel();
+    const events: string[] = [];
+    const outcome = await reviewPullRequest({
+      systemPrompt: 'SYSTEM-MARKER',
+      model: 'gpt-4.1',
+      diff,
+      llm,
+      strategy,
+      intent: reviewIntent,
+      onEvent: (event) => {
+        events.push(event.msg);
+      },
+    });
+    const titles = outcome.review.findings.map((finding) => {
+      return finding.title;
+    });
+
+    return { outcome, titles, events, requests };
+  }
+
+  it.each(['single-pass', 'map-reduce'] as const)(
+    '%s: keeps labels, hides the minor out-of-scope finding and scores only what is visible',
+    async (strategy) => {
+      const { outcome, titles, events, requests } = await review(strategy, intent);
+
+      expect(requests).toHaveLength(strategy === 'map-reduce' ? 2 : 1);
+      expect(titles).toEqual(['inside', 'leak outside']);
+      expect(
+        outcome.review.findings.map((finding) => {
+          return finding.scope;
+        }),
+      ).toEqual(['in_scope', 'out_of_scope']);
+      // Two visible warnings: the hidden third one costs nothing.
+      const visibleOnly = await review(strategy, { ...intent, confidence: 'low' });
+      expect(visibleOnly.outcome.review.score).toBeLessThan(outcome.review.score);
+      expect(outcome.review.verdict).toBe('request_changes');
+      expect(outcome.review.summary).toContain('mentions minor outside');
+      expect(events).toContain('scope filter hid "minor outside" in src/a.ts');
+      expect(events).toContain('Scope filter: 2 kept (1 tagged out of scope), 1 hidden, 0 duplicate');
+    },
+  );
+
+  it.each<[string, ReviewIntent | undefined, string]>([
+    ['low confidence', { ...intent, confidence: 'low' }, 'Scope filter off: low confidence'],
+    ['no intent', undefined, 'Scope filter off: no intent'],
+  ])('with %s hides and labels nothing', async (_name, reviewIntent, line) => {
+    const { outcome, titles, events, requests } = await review('single-pass', reviewIntent);
+
+    expect(titles).toEqual(['minor outside', 'inside', 'leak outside']);
+    // The `Review` answer format has no `scope`, so none comes back.
+    expect(
+      outcome.review.findings.filter((finding) => {
+        return finding.scope !== undefined;
+      }),
+    ).toEqual([]);
+    expect(requests.map((request) => request.schemaName)).toEqual(['Review']);
+    expect(events).toContain(line);
+  });
+
+  it('logs each call with sizes and cost, and never prompt text', async () => {
+    const { events, requests } = await review('single-pass', intent);
+    const [system, user] = requests[0]!.messages;
+    const total = estimateTokens(system!.content) + estimateTokens(user!.content);
+    const callLine = events.find((line) => {
+      return line.startsWith('Review call → ');
+    });
+
+    expect(callLine).toContain(`gpt-4.1, ~${total} tokens: `);
+    expect(callLine).toContain(`system ~${estimateTokens(system!.content)}`);
+    expect(callLine).toContain('intent ~');
+    expect(callLine).toContain('diff ~');
+    expect(events).toContain('Review call done: 100 in / 50 out tokens, cost $0.001000');
+
+    const log = events.join('\n');
+    expect(log).not.toMatch(/SYSTEM-MARKER|SUMMARY-MARKER|IN-MARKER|OUT-MARKER|diffMarker/);
   });
 });

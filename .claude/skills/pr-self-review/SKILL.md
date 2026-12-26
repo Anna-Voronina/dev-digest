@@ -54,7 +54,7 @@ Ask questions only with the `AskUserQuestion` tool, never as a chat message. A c
      - check each file the plan lists for it
    - More than 10 files need a skill, in both `client/` and the backend: start two `Explore` subagents in parallel, one per side. Otherwise review them yourself.
      - Give each one the diff command, its files with their skills, and the Severity section below.
-     - Add the `AGENTS.md` and `INSIGHTS.md` of its packages, and the list in step 5, to check for its side.
+     - Add the root `AGENTS.md`, the `AGENTS.md` and `INSIGHTS.md` of its packages, and the list in step 5, to check for its side.
      - Tell it to read each `SKILL.md` in full and change nothing.
      - It returns findings as severity, skill, file, line, problem and fix.
    - Files that need less:

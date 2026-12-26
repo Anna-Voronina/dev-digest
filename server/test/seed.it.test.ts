@@ -5,6 +5,7 @@ import { seed } from '../src/db/seed.js';
 import { SEED_AGENT_SKILLS, SEED_SKILLS } from '../src/db/seed-skills.js';
 import { SEED_DEMO_PRS } from '../src/db/seed-demo-prs.js';
 import * as t from '../src/db/schema.js';
+import { calculatePrVersionHash } from '../src/platform/pr-version-hash.js';
 
 const hasDocker = await dockerAvailable();
 const describeWithDocker = hasDocker ? describe : describe.skip;
@@ -64,6 +65,39 @@ describeWithDocker('seed: built-in agents, skills and demo PRs', () => {
       expect(files).toHaveLength(demoPr.files.length);
       expect(files).toEqual(expect.arrayContaining(demoPr.files));
     }
+  });
+
+  it('gives PR #482 a current example intent and does not bring back a deleted one', async () => {
+    const [pr] = await pg.handle.db.select().from(t.pullRequests).where(eq(t.pullRequests.number, 482));
+    const [intent] = await pg.handle.db.select().from(t.prIntent).where(eq(t.prIntent.prId, pr!.id));
+
+    expect(intent).toMatchObject({
+      summary: 'Add rate limiting to public API endpoints to prevent abuse from unauthenticated clients.',
+      inScope: [
+        'Add middleware for rate limiting',
+        'Apply to /api/public/* routes',
+        'Return 429 with Retry-After header',
+      ],
+      outOfScope: [
+        'Authentication changes',
+        'Adding new endpoints',
+        'Logging / observability for the limiter',
+      ],
+      confidence: 'medium',
+      sources: [
+        { kind: 'title', label: 'title', status: 'used', reason: null },
+        { kind: 'description', label: 'description', status: 'used', reason: null },
+        { kind: 'files', label: 'files', status: 'used', reason: null },
+      ],
+      provider: 'seed',
+      model: 'seed',
+      inputHash: calculatePrVersionHash({ title: pr!.title, body: pr!.body, headSha: pr!.headSha }),
+    });
+
+    await pg.handle.db.delete(t.prIntent).where(eq(t.prIntent.prId, pr!.id));
+    await seed(pg.handle.db);
+
+    expect(await pg.handle.db.select().from(t.prIntent)).toEqual([]);
   });
 
   it('adds nothing twice and keeps what the user changed', async () => {

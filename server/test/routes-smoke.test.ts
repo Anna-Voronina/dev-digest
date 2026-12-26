@@ -1,4 +1,4 @@
-import { describe, it, expect, afterAll } from 'vitest';
+import { describe, it, expect, afterAll, onTestFinished } from 'vitest';
 import { buildTestApp } from './helpers/app.js';
 import { MockGitHubClient, MockLLMProvider } from '../src/adapters/mocks.js';
 
@@ -59,5 +59,27 @@ describe('routes (no DB)', () => {
     expect(res.statusCode).toBe(422);
     expect(res.json().error.code).toBe('validation_error');
     await app.close();
+  });
+
+  it.each([
+    { name: 'not a uuid', body: { agentId: 'not-a-uuid' } },
+    { name: 'empty', body: { agentId: '' } },
+    { name: 'not a uuid next to all: true', body: { all: true, agentId: 'not-a-uuid' } },
+  ])('POST /pulls/:id/review refuses an agentId that is $name with 422', async ({ body }) => {
+    const app = await buildTestApp();
+    onTestFinished(async () => {
+      await app.close();
+    });
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/pulls/00000000-0000-0000-0000-000000000000/review',
+      payload: body,
+    });
+
+    // `instancePath` is the shape of the route schema's refusal, so the handler never ran.
+    expect(res.statusCode).toBe(422);
+    expect(res.json().error.code).toBe('validation_error');
+    expect(res.json().error.details).toEqual([expect.objectContaining({ instancePath: '/agentId' })]);
   });
 });

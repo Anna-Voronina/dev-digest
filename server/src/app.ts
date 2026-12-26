@@ -32,6 +32,17 @@ export interface BuildAppOptions {
   overrides?: ContainerOverrides;
 }
 
+/** The only body a client gets for a failure the code didn't expect. */
+const INTERNAL_ERROR_BODY = { error: { code: 'internal_error', message: 'Internal error' } };
+
+/** Codes for requests the framework refuses; any other 4xx is a `bad_request`. */
+const CLIENT_ERROR_CODES: Record<number, string> = {
+  400: 'bad_request',
+  413: 'payload_too_large',
+  415: 'unsupported_media_type',
+  429: 'rate_limited',
+};
+
 /**
  * buildApp() — exported so tests can use `app.inject()` without a real port.
  * Wires the zod type provider (request validation + response serialization),
@@ -132,6 +143,13 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
   // Structured error handler. Registered BEFORE modules so encapsulated
   // module plugins inherit it. Validation → 422; AppError → its status.
   app.setErrorHandler((err: unknown, _req, reply) => {
+    // Code can throw any value. The type checks below throw on a non-object, and
+    // Fastify's default handler would then send the value to the client.
+    if (typeof err !== 'object' || err === null) {
+      app.log.error(err);
+      reply.status(500).send(INTERNAL_ERROR_BODY);
+      return;
+    }
     // Request validation failure from the zod type provider (schema.body/params).
     if (hasZodFastifySchemaValidationErrors(err)) {
       reply.status(422).send({
@@ -147,7 +165,7 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     // log it and return a generic 500.
     if (isResponseSerializationError(err)) {
       app.log.error({ err }, 'response serialization failed');
-      reply.status(500).send({ error: { code: 'internal_error', message: 'Internal error' } });
+      reply.status(500).send(INTERNAL_ERROR_BODY);
       return;
     }
     // Robust ZodError detection: `instanceof` can fail across duplicate zod
@@ -175,10 +193,24 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
       return;
     }
     app.log.error(err);
-    const e = err as { statusCode?: number; message?: string };
-    reply.status(e.statusCode ?? 500).send({
-      error: { code: 'internal_error', message: e.message ?? 'Internal error' },
-    });
+    const failure = err as { statusCode?: unknown; message?: string };
+    const statusCode = typeof failure.statusCode === 'number' ? failure.statusCode : 500;
+
+    // The framework refused the request: its message tells the caller what to fix.
+    if (statusCode >= 400 && statusCode <= 499) {
+      reply.status(statusCode).send({
+        error: {
+          code: CLIENT_ERROR_CODES[statusCode] ?? 'bad_request',
+          message: failure.message || 'Bad request',
+        },
+      });
+      return;
+    }
+
+    // Never send the message of anything else: a failed query puts its SQL and
+    // parameters in it. The log line above has the whole error.
+    const isServerStatus = statusCode >= 500 && statusCode <= 599;
+    reply.status(isServerStatus ? statusCode : 500).send(INTERNAL_ERROR_BODY);
   });
 
   // Register feature modules from the static registry (src/modules/index.ts).
