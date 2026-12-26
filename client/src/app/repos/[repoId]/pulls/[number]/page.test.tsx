@@ -13,6 +13,7 @@ let searchString = "";
 vi.mock("next/navigation", () => ({
   useParams: () => ({ repoId: "r1", number: "482" }),
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+  usePathname: () => "/repos/r1/pulls/482",
   useSearchParams: () => new URLSearchParams(searchString),
 }));
 
@@ -284,5 +285,117 @@ describe("PR page — when the last run ends", () => {
       expect(server.counts["/pulls/pr-1/intent"]).toBe(2);
     });
     expect(screen.getByText("New description")).toBeInTheDocument();
+  });
+});
+
+describe("PR page — Files changed when the last run ends", () => {
+  const OLD_PR = {
+    ...PR,
+    files_count: 1,
+    files: [{ path: "src/old.ts", additions: 1, deletions: 0, patch: "@@ -0,0 +1 @@\n+old code" }],
+  };
+  const NEW_PR = {
+    ...PR,
+    head_sha: "def5678",
+    files_count: 2,
+    files: [...OLD_PR.files, { path: "src/new.ts", additions: 1, deletions: 0, patch: "@@ -0,0 +1 @@\n+new code" }],
+  };
+  const REVIEW = {
+    id: "review-1",
+    pr_id: "pr-1",
+    agent_id: "a1",
+    run_id: "run-1",
+    kind: "review",
+    verdict: "comment",
+    summary: null,
+    score: null,
+    model: null,
+    created_at: "2026-12-01T00:00:00Z",
+    is_latest_round: true,
+    findings: [
+      {
+        id: "f1",
+        review_id: "review-1",
+        severity: "CRITICAL",
+        category: "bug",
+        title: "Fresh finding",
+        file: "src/old.ts",
+        start_line: 1,
+        end_line: 1,
+        rationale: "why",
+        confidence: 0.9,
+        accepted_at: null,
+        dismissed_at: null,
+      },
+    ],
+  };
+
+  function createSmartDiff(coreFiles: string[], testFiles: string[]) {
+    const createFiles = (paths: string[]) => {
+      return paths.map((path) => {
+        return { path, additions: 1, deletions: 0, finding_lines: [] };
+      });
+    };
+
+    return {
+      groups: [
+        { role: "core", files: createFiles(coreFiles) },
+        { role: "tests", files: createFiles(testFiles) },
+      ],
+      split_suggestion: { too_big: false, total_lines: 1, proposed_splits: [] },
+    };
+  }
+
+  it("shows the new cards, counters, files and groups without a page reload", async () => {
+    // Only the poll of the active runs uses an interval; timeouts stay real.
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    let hasEnded = false;
+    let releaseGroups = () => {};
+    const newGroups = new Promise<void>((resolve) => {
+      releaseGroups = resolve;
+    });
+    vi.stubGlobal("fetch", async (url: string) => {
+      const path = new URL(url).pathname;
+
+      if (path === "/pulls/pr-1/smart-diff" && hasEnded) {
+        await newGroups;
+      }
+
+      const answers: Record<string, unknown> = {
+        "/repos/r1/pulls": [PR],
+        "/pulls/pr-1": hasEnded ? NEW_PR : OLD_PR,
+        "/pulls/pr-1/reviews": hasEnded ? [REVIEW] : [],
+        "/pulls/pr-1/runs/active": hasEnded ? [] : [{ run_id: "run-1" }],
+        "/pulls/pr-1/smart-diff": hasEnded
+          ? createSmartDiff(["src/old.ts"], ["src/new.ts"])
+          : createSmartDiff(["src/old.ts"], []),
+      };
+
+      return new Response(JSON.stringify(answers[path] ?? []), { status: 200 });
+    });
+    vi.stubGlobal("EventSource", FakeEventSource);
+    searchString = "tab=diff";
+    renderPage();
+    await screen.findByText(getMessage("prReview.smartDiff.noReview"));
+    await screen.findByRole("button", { name: /Core logic/ });
+    expect(screen.queryByText("Fresh finding")).not.toBeInTheDocument();
+
+    hasEnded = true;
+    await act(() => vi.advanceTimersByTimeAsync(4_500));
+
+    expect(await screen.findByText("Fresh finding")).toBeInTheDocument();
+    expect(screen.getByText("1 file with findings")).toBeInTheDocument();
+    expect(screen.queryByText(getMessage("prReview.smartDiff.noReview"))).not.toBeInTheDocument();
+    // The old groups stay until the new ones arrive; the file they don't know goes to core.
+    expect(await screen.findByText("src/new.ts")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Core logic/ })).toHaveTextContent("2 files");
+    expect(screen.getByRole("button", { name: /Tests/ })).toHaveTextContent("0 files");
+
+    releaseGroups();
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /Tests/ })).toHaveTextContent("1 file");
+    });
+    expect(screen.getByRole("button", { name: /Core logic/ })).toHaveTextContent("1 file");
   });
 });

@@ -1,10 +1,13 @@
 /* CodeLine — one rendered diff line: gutter number, +/- sign, text, plus the
-   hover "+" affordance, any anchored comment threads, and an inline composer. */
+   hover "+" affordance, the mark of a noted line, any anchored notes and comment
+   threads, and an inline composer. */
 "use client";
 
 import React from "react";
+import { Icon } from "@devdigest/ui";
 import { commentTargetFor, type CommentThread, type DiffCommentApi, cs } from "../comments";
 import { type Line } from "../helpers";
+import type { IDiffNote } from "../notes";
 import { s, lineRowFor, lineSignFor } from "../styles";
 import { CommentThreadView } from "../CommentThreadView";
 import { InlineComposer } from "../InlineComposer";
@@ -14,11 +17,15 @@ export function CodeLine({
   path,
   threads,
   commenting,
+  notes,
+  isNoteContentVisible,
 }: {
   ln: Line;
   path: string;
   threads: CommentThread[];
   commenting?: DiffCommentApi;
+  notes?: IDiffNote[];
+  isNoteContentVisible?: boolean;
 }) {
   const [hover, setHover] = React.useState(false);
   const [composing, setComposing] = React.useState(false);
@@ -34,6 +41,10 @@ export function CodeLine({
   const sign = ln.kind === "add" ? "+" : ln.kind === "del" ? "−" : "";
   const target = commenting?.canComment ? commentTargetFor(ln) : null;
   const showAdd = hover && !!target && !composing;
+  const mark = notes?.find((note) => {
+    return note.mark !== null;
+  })?.mark;
+  const MarkIcon = mark ? Icon[mark.icon] : null;
 
   return (
     <div
@@ -41,7 +52,7 @@ export function CodeLine({
       onMouseEnter={() => setHover(true)}
       onMouseLeave={() => setHover(false)}
     >
-      <div style={lineRowFor(ln.kind)}>
+      <div style={lineRowFor(ln.kind, mark?.color)}>
         <span className="mono tnum" style={{ ...s.lineNo, position: "relative" }}>
           {showAdd && target && (
             <button
@@ -62,7 +73,22 @@ export function CodeLine({
         <span className="mono" style={s.lineText}>
           {ln.text || " "}
         </span>
+        {mark && MarkIcon && (
+          <span style={{ ...s.lineMark, color: mark.color }}>
+            <MarkIcon size={12} />
+            {mark.label}
+          </span>
+        )}
       </div>
+
+      {isNoteContentVisible &&
+        notes?.map((note) => {
+          return (
+            <div key={note.id} style={cs.thread}>
+              {note.content}
+            </div>
+          );
+        })}
 
       {commenting &&
         commenting.showComments &&

@@ -1,5 +1,6 @@
 /* FileCard — one collapsible file in the diff: header (path, +/- stat, comment
-   count) and, when open, its parsed lines plus any outdated comments. */
+   count, a dot for marked notes) and, when open, its parsed lines with their
+   notes and threads, plus unplaced notes and outdated comments. */
 "use client";
 
 import React from "react";
@@ -14,7 +15,9 @@ import {
   partitionThreads,
   type CommentThread,
   type DiffCommentApi,
+  cs,
 } from "../comments";
+import { placeNotes, type IDiffNote, type IDiffNotes } from "../notes";
 import { s, chevronFor } from "../styles";
 import { CodeLine } from "../CodeLine";
 import { OutdatedComments } from "../OutdatedComments";
@@ -30,13 +33,22 @@ function threadsForLine(ln: Line, matched: Map<string, CommentThread[]>): Commen
   return out;
 }
 
+/** Notes anchored to a given parsed line (new-file side only). */
+function getNotesForLine(line: Line, notesByKey: Map<string, IDiffNote[]>): IDiffNote[] {
+  return keysForLine(line).flatMap((key) => {
+    return notesByKey.get(key) ?? [];
+  });
+}
+
 export function FileCard({
   file,
   commenting,
+  notes,
   isExpandedByDefault = false,
 }: {
   file: PrFile;
   commenting?: DiffCommentApi;
+  notes?: IDiffNotes;
   /** Open at first even when the file has many changed lines. */
   isExpandedByDefault?: boolean;
 }) {
@@ -57,6 +69,18 @@ export function FileCard({
     return partitionThreads(fileThreads, renderedKeys);
   }, [comments, file.path, lines]);
 
+  const noteItems = notes?.items;
+  const { notesByKey, unplacedNotes, hasMarkedNote } = React.useMemo(() => {
+    const fileNotes = (noteItems ?? []).filter((note) => {
+      return note.path === file.path;
+    });
+    const isMarked = fileNotes.some((note) => {
+      return note.mark !== null;
+    });
+
+    return { ...placeNotes(fileNotes, lines), hasMarkedNote: isMarked };
+  }, [noteItems, file.path, lines]);
+
   const commentCount = commenting
     ? commenting.comments.filter((c) => c.path === file.path).length
     : 0;
@@ -69,13 +93,21 @@ export function FileCard({
         <span className="mono" style={s.filePath}>
           {file.path}
         </span>
+        {hasMarkedNote && <span role="img" aria-label={notes?.markedFileLabel} style={s.fileDot} />}
         <span className="mono tnum" style={s.fileStat}>
           <span style={s.addText}>+{file.additions}</span>{" "}
           <span style={s.delText}>−{file.deletions}</span>
         </span>
         {commentCount > 0 && (
           <span
-            style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 12, color: "var(--text-muted)" }}
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 4,
+              flexShrink: 0,
+              fontSize: 12,
+              color: "var(--text-muted)",
+            }}
           >
             <Icon.MessageSquare size={12} />
             {commentCount}
@@ -94,8 +126,18 @@ export function FileCard({
                 path={file.path}
                 threads={threadsForLine(ln, matched)}
                 commenting={commenting}
+                notes={getNotesForLine(ln, notesByKey)}
+                isNoteContentVisible={notes?.isContentVisible}
               />
             ))
+          )}
+          {notes?.isContentVisible && unplacedNotes.length > 0 && (
+            <div style={cs.outdatedWrap}>
+              <span style={cs.outdatedTitle}>{notes.unplacedTitle}</span>
+              {unplacedNotes.map((note) => {
+                return <React.Fragment key={note.id}>{note.content}</React.Fragment>;
+              })}
+            </div>
           )}
           {commenting && commenting.showComments && <OutdatedComments threads={outdated} />}
         </div>
