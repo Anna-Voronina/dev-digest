@@ -18,7 +18,11 @@ These agents help to build DevDigest. The review agents inside the product are d
 | [`plan-verifier`](plan-verifier.md) | Gives a verdict with evidence for every item of the plan and the request | Fix anything, give advice | `opus` |
 | [`doc-writer`](doc-writer.md) | Documents implemented behavior, with diagrams, in the right place | Write code, `INSIGHTS.md` or plans | `sonnet` |
 
-**Why these models:** a wrong approach or a mistake in the plan carries over into every task, so `brainstorm` and `planner` use `opus`. So do the two reviewers and `plan-verifier`, because a miss may not be caught later. Research, building and writing have a narrower scope, so they use `sonnet`: the verifier checks the tests, and the user checks new pages.
+**Why these models:**
+
+- **`opus` for `brainstorm` and `planner`:** a wrong approach or a mistake in the plan carries over into every task.
+- **`opus` for the two reviewers and `plan-verifier`:** a miss may not be caught later.
+- **`sonnet` for research, building and writing:** their scope is narrower. The verifier checks the tests, and the user checks new pages.
 
 **Why these effort levels:** the `opus` agents use `high`, because they decide what gets built or check it. The `sonnet` agents use `medium`, because their scope is narrower and their results are checked. Every agent sets its own level, so it doesn't depend on the session or on the model's default.
 
@@ -42,7 +46,7 @@ The main session runs every step and passes everything on: agents don't talk to 
 
 ### Pick a track
 
-**No agents needed:** a quick, targeted change, such as a typo, a text or a single style value. The main session makes it and runs the package's checks, without stops. For anything else, pick a track.
+**No agents needed:** a quick, targeted change, such as a typo, a text or a single style value. The main session makes it and runs the package's checks, without stops. This never covers the files under "Never tiny" in "Rechecks". For anything else, pick a track.
 
 | Track | When | Steps it runs |
 | --- | --- | --- |
@@ -79,7 +83,10 @@ The main session runs every step and passes everything on: agents don't talk to 
 ### Steps
 
 1. **Clarify, if needed:**
-   - If the goal is rough, the main session asks the user one question at a time, with 2-3 options where possible. Before the first question, it says in 2-3 sentences what already exists and what is missing. It stops asking once the goal, its limits and what is left out are clear. It never asks what the code or specs already answer.
+   - If the goal is rough, the main session asks the user questions:
+     - Before the first one, it says in 2-3 sentences what already exists and what is missing.
+     - It asks one at a time, with 2-3 options where possible, and never what the code or specs already answer.
+     - It stops once the goal, its limits and what is left out are clear.
    - `researcher` answers open questions. Its report can go into the next request.
 2. **Compare, if needed:** `brainstorm`, when there are several real ways and a wrong choice is hard to undo.
    - Show the user the full report. **The user chooses.**
@@ -107,19 +114,49 @@ The main session runs every step and passes everything on: agents don't talk to 
    - After each of its runs, compare the snapshots from before and after with `git diff --name-only`. Only test paths may appear.
    - Do the checks it lists under "Needs a break check". A test that doesn't fail when it should goes back to it.
    - **The user decides** on bugs and gaps in the requirements.
+   - **The user runs `/pr-self-review`** once the tests pass and the bugs are settled, so that its findings are fixed before `plan-verifier` starts.
+     - A missing new or reworked page can wait for step 9. A wrong statement in an existing doc or spec is fixed before step 8.
+     - Bugfix skips this run, because it has no `plan-verifier`.
 8. **Verify:**
    1. Run the migration, if there is one. Name it at the stop before this step.
    2. Run the plan's final checks, or for a bug fix the checks from step 4. Go on only when they pass.
-   3. Start `plan-verifier`, and show the user the whole report. **The user decides** on gaps.
+   3. Start `plan-verifier`, then show the user:
+      - its verdict, and the number of items per status
+      - every row that isn't `MET`
+      - everything it lists outside the table
+      - the path of the full report. If it wasn't saved to a file, offer to show it
+   4. **The user decides** on gaps.
 9. **Document, if needed:** `doc-writer`, for a new or reworked page. Show each draft in full. **The user approves it,** then continue the same agent.
-10. **Wrap up:** `engineering-insights` in the main session, then the PR description. Name the plan and the changed specs by their full path, link the issue or ticket, and list critical findings that were left, with the user's reason. **The user runs `/pr-self-review`.**
+10. **Wrap up:**
+    1. Run `engineering-insights` in the main session.
+    2. Write the PR description:
+       - Name the plan and the changed specs by their full path.
+       - Link the issue or ticket.
+       - List critical findings that were left, with the user's reason.
+    3. **The user runs `/pr-self-review`,** again if it already ran in step 7. If that run finished and its snapshot ID is known, it reads only what changed since then. Otherwise it reads everything.
 
 ### Rechecks
 
-- **One way back:** every later change to production code goes to step 6, then through 5, 7 and 8 again. Then comes step 9, if the fix makes a page wrong, and step 10, where the user runs `/pr-self-review` again. It doesn't matter who found the problem: a reviewer, `test-writer`, a final check, `plan-verifier` or `/pr-self-review`. Steps that were never reached simply follow in their order.
-- **Only a test is missing or wrong:** go to step 7, then 8.
-- **`security-reviewer`** checks every fix, unless step 5 says to skip it.
-- **`architecture-reviewer`** checks every fix in `server/` or `reviewer-core/`. It checks any other fix only if it raised the finding, or if the fix adds or moves files, or changes imports or contracts.
+- **One way back:** every later change to production code goes to step 6, then through 5, 7 and 8 again.
+  - Then comes step 9, if the fix makes a page wrong, and step 10, where the user runs `/pr-self-review` again.
+  - It doesn't matter who found the problem: a reviewer, `test-writer`, a final check, `plan-verifier` or `/pr-self-review`.
+  - Steps that were never reached simply follow in their order.
+- **Tiny fixes are the exception.** A fix is tiny if it can't change how the app runs: only comments, formatting or TypeScript types.
+  - **Never tiny:** if in doubt, it isn't tiny. These never are:
+    - a zod schema, a `@devdigest/shared` contract, a dependency, config or a migration
+    - anything in `.claude/`, `.github/` or `scripts/`, a Docker file, and any `AGENTS.md` or `CLAUDE.md`
+    - a prompt sent to a model, and its original in `docs/agent-prompts/`
+    - a fix for an `architecture-reviewer` or `security-reviewer` finding, or for a `plan-verifier` row
+    - a fix in one batch with fixes that aren't tiny: the whole batch goes the normal way
+  - **What to do:**
+    1. The main session makes the fix and runs the checks from step 4 for the changed packages.
+    2. `test-writer` adds a test if one is missing, with the checks from step 7.
+    3. Stop once. Show the diff, and say which checks were skipped and why.
+    4. Continue where the work stopped. A tiny fix skips only its own recheck, never a review, a check or a `plan-verifier` run that other changes still need.
+- **Only a test is missing or wrong:** go to step 7, then 8. If `plan-verifier` already finished and didn't raise it, don't run it again: the checks from step 4 and the file comparison from step 7 are enough.
+- **Before the PR:** after any change since the last `/pr-self-review`, also a tiny or test-only one, the user runs it again.
+- **`security-reviewer`** checks every fix that isn't tiny, unless step 5 says to skip it.
+- **`architecture-reviewer`** checks every fix in `server/` or `reviewer-core/` that isn't tiny. It checks any other fix only if it raised the finding, or if the fix adds or moves files, or changes imports or contracts.
 - **Continue the same agents.** Each reviewer's package starts from the snapshot it last reviewed, so nothing that it skipped is lost.
 - **After two fix rounds for the same problem,** stop and ask the user how to go on.
 
@@ -147,15 +184,15 @@ Added when needed:
 
 | Result | Next step |
 | --- | --- |
-| A finding, a bug, or a `NOT MET` or `PARTLY MET` row | The user decides. A code fix goes to step 6, a missing test to step 7 |
+| A finding, a bug, or a `NOT MET` or `PARTLY MET` row | The user decides. A code fix goes to step 6, unless it's tiny, and a missing test to step 7 |
 | A critical finding the user wants to leave | Ask for the reason, and keep it for the PR description. `/pr-self-review` may still say NOT READY |
 | A real secret | Stop. The user revokes it. Removing it from the code isn't enough |
 | "Needs verification" | The main session does the check before it shows the findings |
 | "Incomplete" from a reviewer | The main session gives the missing input to the same reviewer |
-| "Production changes needed" | Name it at the stop. If the user agrees, step 6 |
+| "Production changes needed" | Name it at the stop. If the user agrees, step 6, unless it's tiny |
 | "Gaps in the requirements" | The user decides what should happen, then continue the same `test-writer`. Keep the answer for `plan-verifier`, with the other corrections |
 | "Blocked" or "Partly done" | If the plan is the problem, see the last row. Otherwise the main session supplies what the report asks for, or asks the user, then continues the same agent |
-| A final check fails | Don't start `plan-verifier`. Stop and show the failure. A code fix goes to step 6, a wrong test to step 7 |
+| A final check fails | Don't start `plan-verifier`. Stop and show the failure. A code fix goes to step 6, unless it's tiny, and a wrong test to step 7 |
 | `CANNOT VERIFY` | The main session or the user does the check the row names. If the item can be read in two ways, the user chooses, then continue the same verifier |
 | "Not decided in the plan" | The user decides |
 | The plan itself is wrong | `planner`, and the user approves the change. Then start the task again |

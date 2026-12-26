@@ -11,7 +11,7 @@ import {
 } from '../src/adapters/mocks.js';
 import * as t from '../src/db/schema.js';
 import { eq } from 'drizzle-orm';
-import type { Review } from '@devdigest/shared';
+import { SmartDiffResponse, type Review } from '@devdigest/shared';
 
 const hasDocker = await dockerAvailable();
 const describeIfDocker = hasDocker ? describe : describe.skip;
@@ -670,5 +670,206 @@ describeIfDocker('A2 reviews + agents (Testcontainers pg)', () => {
     const [row] = await pg.handle.db.select().from(t.pullRequests).where(eq(t.pullRequests.id, setup.pr.id));
     expect(row!.headSha).toBe('newcommit');
     expect(row!.lastReviewedSha).toBe('newcommit');
+  });
+
+  /** Saves reviews of two agents, one of them re-run, and a newer summary; one finding each. */
+  async function setupReviewRounds() {
+    const { pr } = await setupRepoAndPr(pg.handle.db, workspaceId);
+    const getTimestamp = (minute: number) => {
+      return new Date(Date.UTC(2026, 11, 14, 12, minute));
+    };
+
+    // Agent ids are not FKs on reviews, so plain uuids stand in for two agents.
+    const secAgent = '00000000-0000-4000-8000-000000000001';
+    const perfAgent = '00000000-0000-4000-8000-000000000002';
+    const base = { workspaceId, prId: pr.id };
+    const [oldSec, newSec, perf, summary] = await pg.handle.db
+      .insert(t.reviews)
+      .values([
+        { ...base, agentId: secAgent, kind: 'review', createdAt: getTimestamp(0) },
+        { ...base, agentId: secAgent, kind: 'review', createdAt: getTimestamp(2) },
+        { ...base, agentId: perfAgent, kind: 'review', createdAt: getTimestamp(1) },
+        { ...base, agentId: secAgent, kind: 'summary', createdAt: getTimestamp(3) },
+      ])
+      .returning();
+
+    const createFinding = (reviewId: string, startLine: number) => {
+      return {
+        reviewId,
+        severity: 'WARNING',
+        category: 'bug',
+        title: `finding on line ${startLine}`,
+        file: 'src/config.ts',
+        startLine,
+        endLine: startLine,
+        rationale: 'why',
+        confidence: 0.9,
+      };
+    };
+    const [, newSecFinding] = await pg.handle.db
+      .insert(t.findings)
+      .values([
+        createFinding(oldSec!.id, 10),
+        createFinding(newSec!.id, 12),
+        createFinding(perf!.id, 11),
+        createFinding(summary!.id, 13),
+      ])
+      .returning();
+
+    return {
+      pr,
+      reviewIds: { oldSec: oldSec!.id, newSec: newSec!.id, perf: perf!.id, summary: summary!.id },
+      newSecFindingId: newSecFinding!.id,
+    };
+  }
+
+  it('marks only the newest review of each agent as the latest round, never a summary', async () => {
+    const app = await appWith(REVIEW_FIXTURE);
+    onTestFinished(async () => {
+      await app.close();
+    });
+    const { pr, reviewIds } = await setupReviewRounds();
+
+    const reviews = (await app.inject({ method: 'GET', url: `/pulls/${pr.id}/reviews` })).json();
+
+    const flagsById = Object.fromEntries(
+      reviews.map((review: { id: string; is_latest_round: boolean }) => {
+        return [review.id, review.is_latest_round];
+      }),
+    );
+    expect(flagsById).toEqual({
+      [reviewIds.oldSec]: false,
+      [reviewIds.newSec]: true,
+      [reviewIds.perf]: true,
+      [reviewIds.summary]: false,
+    });
+  });
+
+  it('GET /pulls/:id/smart-diff groups the files before and after a review, without a model or GitHub call', async () => {
+    const models = {
+      openai: new MockLLMProvider('openai'),
+      anthropic: new MockLLMProvider('anthropic'),
+      openrouter: new MockLLMProvider('openai'),
+    };
+    const github = new MockGitHubClient();
+    const githubSpies = [
+      vi.spyOn(github, 'getPullRequest'),
+      vi.spyOn(github, 'listPullRequests'),
+      vi.spyOn(github, 'readTextFile'),
+    ];
+    const app = await buildTestApp({ db: pg.handle.db, overrides: { llm: models, github } });
+    onTestFinished(async () => {
+      await app.close();
+    });
+    const readSmartDiff = async (prId: string) => {
+      const res = await app.inject({ method: 'GET', url: `/pulls/${prId}/smart-diff` });
+      expect(res.statusCode).toBe(200);
+
+      return SmartDiffResponse.parse(res.json());
+    };
+    const roles = ['core', 'tests', 'wiring', 'docs', 'boilerplate'];
+
+    const { pr: unreviewedPr } = await setupRepoAndPr(pg.handle.db, workspaceId);
+    const before = await readSmartDiff(unreviewedPr.id);
+
+    expect(before.groups.map((group) => group.role)).toEqual(roles);
+    expect(before.groups[0]!.files).toEqual([
+      { path: 'src/config.ts', additions: 1, deletions: 0, finding_lines: [] },
+    ]);
+    expect(before.split_suggestion).toEqual({ too_big: false, total_lines: 1, proposed_splits: [] });
+
+    const { pr, newSecFindingId } = await setupReviewRounds();
+    const after = await readSmartDiff(pr.id);
+
+    // Line 10 is from the older run and line 13 from the summary.
+    expect(after.groups[0]!.files[0]!.finding_lines).toEqual([11, 12]);
+
+    const dismissed = await app.inject({ method: 'POST', url: `/findings/${newSecFindingId}/dismiss` });
+    expect(dismissed.statusCode).toBe(200);
+
+    expect((await readSmartDiff(pr.id)).groups[0]!.files[0]!.finding_lines).toEqual([11]);
+    expect(Object.values(models).flatMap((model) => model.calls)).toEqual([]);
+    for (const spy of githubSpies) {
+      expect(spy).not.toHaveBeenCalled();
+    }
+  });
+
+  it('GET /pulls/:id/smart-diff answers 404 for an unknown PR or one of another workspace, and five empty groups without files', async () => {
+    const app = await appWith(REVIEW_FIXTURE);
+    onTestFinished(async () => {
+      await app.close();
+    });
+    const [otherWorkspace] = await pg.handle.db.insert(t.workspaces).values({ name: 'other' }).returning();
+    const { pr: foreignPr } = await setupRepoAndPr(pg.handle.db, otherWorkspace!.id);
+    const { pr: emptyPr } = await setupRepoAndPr(pg.handle.db, workspaceId);
+    await pg.handle.db.delete(t.prFiles).where(eq(t.prFiles.prId, emptyPr.id));
+
+    for (const prId of [foreignPr.id, '00000000-0000-4000-8000-00000000dead']) {
+      const res = await app.inject({ method: 'GET', url: `/pulls/${prId}/smart-diff` });
+
+      expect(res.statusCode).toBe(404);
+      expect(res.json().error.code).toBe('not_found');
+    }
+
+    const empty = await app.inject({ method: 'GET', url: `/pulls/${emptyPr.id}/smart-diff` });
+
+    expect(empty.statusCode).toBe(200);
+    expect(empty.json().groups).toEqual(
+      ['core', 'tests', 'wiring', 'docs', 'boilerplate'].map((role) => {
+        return { role, files: [] };
+      }),
+    );
+  });
+
+  it('GET /pulls/:id/smart-diff puts each finding line on its own file, from this PR only', async () => {
+    const app = await appWith(REVIEW_FIXTURE);
+    onTestFinished(async () => {
+      await app.close();
+    });
+    const { pr } = await setupRepoAndPr(pg.handle.db, workspaceId);
+    const { pr: otherPr } = await setupRepoAndPr(pg.handle.db, workspaceId);
+    await pg.handle.db
+      .insert(t.prFiles)
+      .values({ prId: pr.id, path: 'src/auth.ts', additions: 7, deletions: 3 });
+
+    const [sec, perf, foreign] = await pg.handle.db
+      .insert(t.reviews)
+      .values([
+        { workspaceId, prId: pr.id, agentId: '00000000-0000-4000-8000-000000000001', kind: 'review' },
+        { workspaceId, prId: pr.id, agentId: '00000000-0000-4000-8000-000000000002', kind: 'review' },
+        { workspaceId, prId: otherPr.id, agentId: '00000000-0000-4000-8000-000000000003', kind: 'review' },
+      ])
+      .returning();
+    const createFinding = (reviewId: string, file: string, startLine: number, acceptedAt: Date | null = null) => {
+      return {
+        reviewId,
+        file,
+        startLine,
+        endLine: startLine,
+        acceptedAt,
+        severity: 'WARNING',
+        category: 'bug',
+        title: 'title',
+        rationale: 'why',
+        confidence: 0.9,
+      };
+    };
+    await pg.handle.db.insert(t.findings).values([
+      createFinding(sec!.id, 'src/config.ts', 20),
+      createFinding(sec!.id, 'src/auth.ts', 8, new Date('2026-12-01T00:00:00Z')),
+      createFinding(sec!.id, 'src/auth.ts', 2),
+      createFinding(perf!.id, 'src/config.ts', 11),
+      createFinding(perf!.id, 'src/auth.ts', 8),
+      createFinding(foreign!.id, 'src/config.ts', 99),
+    ]);
+
+    const res = await app.inject({ method: 'GET', url: `/pulls/${pr.id}/smart-diff` });
+    const diff = SmartDiffResponse.parse(res.json());
+
+    expect(diff.groups[0]!.files).toEqual([
+      { path: 'src/auth.ts', additions: 7, deletions: 3, finding_lines: [2, 8] },
+      { path: 'src/config.ts', additions: 1, deletions: 0, finding_lines: [11, 20] },
+    ]);
+    expect(diff.split_suggestion.total_lines).toBe(11);
   });
 });

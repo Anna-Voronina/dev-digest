@@ -18,17 +18,25 @@ export const s = {
     padding: "10px 12px",
     cursor: "pointer",
   } satisfies CSSProperties,
-  fileIcon: { color: "var(--text-muted)" } satisfies CSSProperties,
+  fileIcon: { color: "var(--text-muted)", flexShrink: 0 } satisfies CSSProperties,
   filePath: {
     fontSize: 13,
     fontWeight: 500,
-    flex: 1,
+    // Only as wide as its text, so the dot stays next to it; the only item that shrinks.
+    flex: "0 1 auto",
     minWidth: 0,
     overflow: "hidden",
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
   } satisfies CSSProperties,
-  fileStat: { fontSize: 12 } satisfies CSSProperties,
+  fileDot: {
+    width: 8,
+    height: 8,
+    borderRadius: "50%",
+    background: "var(--crit)",
+    flexShrink: 0,
+  } satisfies CSSProperties,
+  fileStat: { fontSize: 12, marginLeft: "auto", flexShrink: 0 } satisfies CSSProperties,
   addText: { color: "var(--code-add-text)" } satisfies CSSProperties,
   delText: { color: "var(--code-del-text)" } satisfies CSSProperties,
   fileBody: {
@@ -64,21 +72,45 @@ export const s = {
     color: "var(--text-primary)",
     paddingRight: 12,
   } satisfies CSSProperties,
+  // Never shrinks or wraps, so long code wraps before it instead of running under it.
+  lineMark: {
+    display: "inline-flex",
+    alignItems: "center",
+    alignSelf: "flex-start",
+    gap: 4,
+    flexShrink: 0,
+    whiteSpace: "nowrap",
+    marginRight: 12,
+    padding: "0 6px",
+    border: "1px solid",
+    borderRadius: 5,
+    fontSize: 11,
+    fontWeight: 600,
+    lineHeight: "18px",
+  } satisfies CSSProperties,
 } as const;
 
 /** Chevron rotates 90deg when the file card is open. */
 export function chevronFor(open: boolean): CSSProperties {
   return {
     color: "var(--text-muted)",
+    flexShrink: 0,
     transform: open ? "rotate(90deg)" : "none",
     transition: "transform .12s",
   };
 }
 
-/** Row background per line kind (add/del tinted, others transparent). */
-export function lineRowFor(kind: Line["kind"]): CSSProperties {
+/** Row background per line kind (add/del tinted, others transparent), with a left bar on a marked line. */
+export function lineRowFor(kind: Line["kind"], markColor?: string): CSSProperties {
   const background = kind === "add" ? "var(--code-add)" : kind === "del" ? "var(--code-del)" : "transparent";
-  return { display: "flex", alignItems: "stretch", fontSize: 13, lineHeight: "20px", background };
+  const row: CSSProperties = { display: "flex", alignItems: "stretch", fontSize: 13, lineHeight: "20px", background };
+
+  // An inset shadow takes no space, so the gutter and the code don't move.
+  if (markColor) {
+    return { ...row, boxShadow: `inset 3px 0 0 ${markColor}` };
+  }
+
+  return row;
 }
 
 /** Gutter sign colour per line kind. */

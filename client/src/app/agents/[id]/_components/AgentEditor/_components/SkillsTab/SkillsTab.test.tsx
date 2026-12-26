@@ -183,9 +183,12 @@ describe("Agent SkillsTab", () => {
   it("offers dragging only for the skills that are on", async () => {
     await renderTab();
 
-    expect(getHandle("uncovered-branches")).toBeInTheDocument();
-    expect(getHandle("over-mocking")).toBeInTheDocument();
-    expect(screen.getAllByRole("button", { name: /^Reorder/ })).toHaveLength(2);
+    expect(getHandle("uncovered-branches")).toBeEnabled();
+    expect(getHandle("over-mocking")).toBeEnabled();
+    for (const name of ["edge-cases", "flaky-tests"]) {
+      expect(getHandle(name)).toBeDisabled();
+      expect(getHandle(name)).toHaveClass("pointer-events-none");
+    }
   });
 
   it("switches a skill on at the end of the enabled ones and off back to the rest", async () => {

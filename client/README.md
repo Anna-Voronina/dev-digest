@@ -12,14 +12,15 @@ dashboard screens.)
   (`@devdigest/ui`) and shared Zod contracts under `src/vendor/shared`
   (`@devdigest/shared`).
 - **API base:** `NEXT_PUBLIC_API_BASE` (default `http://localhost:3001`), used by
-  `src/lib/api.ts`. Every data hook lives in `src/lib/hooks/*`.
+  `src/lib/api.ts`. Data hooks live in `src/lib/hooks/*` and
+  `src/domains/*/{queries,mutations}.ts`.
 - **Run:** `pnpm dev` (`:3000`). **Test:** `pnpm test` (vitest + jsdom, fetch
   mocked — no API needed). **Typecheck:** `pnpm typecheck`.
 
 ## UI route map
 
 Routes (`src/app/**/page.tsx`) and the API surface each leans on (via
-`src/lib/hooks/*` → `src/lib/api.ts`):
+`src/lib/hooks/*` and `src/domains/*/{queries,mutations}.ts` → `src/lib/api.ts`):
 
 ```mermaid
 flowchart TD
@@ -34,7 +35,7 @@ flowchart TD
   SETTINGS["/settings/:section<br/>API keys · models"]
 
   PULLS -->|"GET /repos/:id/pulls · /repos/:id/index-state"| API
-  PR -->|"GET /pulls/:id · /reviews · /pulls/:id/comments<br/>POST /pulls/:id/review · /findings/:id/(accept|dismiss)<br/>GET · POST /pulls/:id/intent"| API
+  PR -->|"GET /pulls/:id · /reviews · /pulls/:id/comments<br/>POST /pulls/:id/review · /findings/:id/(accept|dismiss)<br/>GET · POST /pulls/:id/intent<br/>GET /pulls/:id/smart-diff"| API
   AGENTS -->|"/agents · /agents/:id · /agents/:id/skills"| API
   SKILLS -->|"/skills · /skills/:id · /skills/:id/versions · /skills/:id/injection-check · /skills/import/*"| API
   CONV -->|"/repos/:id/conventions · /repos/:id/conventions/extract<br/>/conventions/:id · POST /skills"| API

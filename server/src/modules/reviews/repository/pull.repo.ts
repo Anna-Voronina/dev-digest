@@ -2,6 +2,7 @@ import { and, eq } from 'drizzle-orm';
 import type { Db } from '../../../db/client.js';
 import * as t from '../../../db/schema.js';
 import type { PullRow } from '../../../db/rows.js';
+import type { SmartDiffPrFile } from '../smart-diff/types.js';
 
 // ---- PR lookup (workspace-scoped) -----------------------------------------
 
@@ -30,6 +31,18 @@ export async function getPrFiles(
   prId: string,
 ): Promise<(typeof t.prFiles.$inferSelect)[]> {
   return db.select().from(t.prFiles).where(eq(t.prFiles.prId, prId));
+}
+
+/** A PR's saved files without their patch text. */
+export async function getPrFileStats(db: Db, prId: string): Promise<SmartDiffPrFile[]> {
+  return db
+    .select({
+      path: t.prFiles.path,
+      additions: t.prFiles.additions,
+      deletions: t.prFiles.deletions,
+    })
+    .from(t.prFiles)
+    .where(eq(t.prFiles.prId, prId));
 }
 
 /**

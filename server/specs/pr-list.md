@@ -39,5 +39,6 @@ The first rule that matches wins:
 
 ## Code and tests
 
-- `src/modules/pulls/routes.ts`; `deriveReviewStatus` and `pickLatestRoundReviewIds` in `helpers.ts`
+- `src/modules/pulls/routes.ts`; `deriveReviewStatus` in `helpers.ts`
+- `pickLatestRoundReviewIds` in `src/modules/_shared/helpers.ts`, shared with `GET /pulls/:id/reviews` and `GET /pulls/:id/smart-diff`
 - `test/pulls-helpers.test.ts`; the "PR-list" cases in `test/reviews.it.test.ts`

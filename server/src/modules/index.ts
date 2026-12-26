@@ -21,7 +21,7 @@ import intent from './intent/routes.js';
  * bundler, and vitest — native dynamic import() of .ts files is not portable.)
  *
  * This is the starter set. Each later milestone adds its own module here
- * (skills, smart-diff, blast, brief/context/onboarding, eval/ci/hooks,
+ * (skills, blast, brief/context/onboarding, eval/ci/hooks,
  * memory, plugins, …) without touching any other module or the shared schema.
  */
 export const modules: Record<string, FastifyPluginAsync> = {

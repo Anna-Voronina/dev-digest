@@ -1,6 +1,8 @@
 import type { PrFindingSummary, PrStatus } from '@devdigest/shared';
 import type { FindingRow } from '../../db/rows.js';
 
+export { pickLatestRoundReviewIds, type ReviewRoundRow } from '../_shared/helpers.js';
+
 /**
  * PR-list rollup helpers (pure — no DB / `this`, so they unit-test cleanly).
  *
@@ -54,39 +56,6 @@ export function deriveReviewStatus(args: {
   const staleMs = (args.staleDays ?? STALE_DAYS) * 86_400_000;
   if (updatedAt && now - updatedAt.getTime() > staleMs) return 'stale';
   return 'reviewed';
-}
-
-/** One `kind='review'` review row, as the PR-list FINDINGS rollup consumes it. */
-export interface ReviewRoundRow {
-  id: string;
-  prId: string;
-  agentId: string | null;
-}
-
-/**
- * PR-list FINDINGS: the latest review round = the newest review per (PR,
- * agent). Unlike COST, which totals every completed run, re-runs are left out
- * here: they would count the same issue twice. Returns the ids of those
- * reviews; their findings make up the column + popover. Reviews without an
- * agent_id (e.g. seeded ones) are grouped as one "agent" per PR. A deleted
- * agent's reviews keep its id, so they still count as that agent's.
- *
- * `reviews` must be newest first (any mix of PRs).
- */
-export function pickLatestRoundReviewIds(reviews: ReviewRoundRow[]): string[] {
-  const seenKeys = new Set<string>();
-  const latestReviewIds: string[] = [];
-
-  for (const review of reviews) {
-    // Newest first → the first review seen per (PR, agent) is its latest.
-    const key = `${review.prId}:${review.agentId ?? ''}`;
-    if (seenKeys.has(key)) continue;
-
-    seenKeys.add(key);
-    latestReviewIds.push(review.id);
-  }
-
-  return latestReviewIds;
 }
 
 /** A `findings` row → the slice the PR list's FINDINGS popover shows. */
