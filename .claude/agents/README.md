@@ -240,10 +240,11 @@ Neither reviews React hooks, query performance or general correctness. `/pr-self
 
 - **Enforced by the tool lists:** `brainstorm` and both reviewers can't write files or run commands.
 - **Partly enforced for `test-writer`:** a [hook](test-writer.md) refuses `Edit` and `Write` outside test paths. It also refuses them if the hook itself fails. It covers only those two tools, and only in a trusted folder. Changes through `Bash` are found by comparing the changed files after the run.
+- **Partly enforced for `doc-writer`:** a [hook](doc-writer.md) of the same kind, with the same gaps, refuses `Edit` and `Write` for anything that isn't `.md` and for the Markdown it must not change, such as `INSIGHTS.md` and `docs/plans/`. It allows all of `AGENTS.md`, although the agent may only add a "Use when" line there.
 - **Partly enforced for secrets:** [`.claude/settings.json`](../settings.json) denies `Read` on secret files. It covers `Grep` and `Glob` only as a best effort ([Permissions](https://code.claude.com/docs/en/permissions)), and `Bash` only partly, so the agents are also told not to read them.
 - **Partly enforced for the database volume:** the same file denies `docker compose down -v` and `--volumes`, for the main session too. Another spelling, such as `docker compose -f <file> down -v`, isn't covered.
 - **Partly enforced for git:** the same file denies `git commit`, `push`, `stash`, `reset`, `restore` and `clean`, for the main session too. `git checkout` and `git switch` stay allowed, because the main session may need them, so for the agents they are only a written rule. Another spelling may get through.
-- **Not enforced:** the other limits in the last column. That includes the rest of `plan-verifier`'s, which has `Bash`, and of `doc-writer`'s, which has `Edit`, `Write` and `Bash`. After a run, `git status` shows stray files, but not commits or database changes.
+- **Not enforced:** the other limits in the last column. That includes the rest of `plan-verifier`'s and `doc-writer`'s, which both have `Bash`. After a run, `git status` shows stray files, but not commits or database changes.
 
 ## Adding or changing an agent
 

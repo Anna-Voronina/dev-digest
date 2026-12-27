@@ -1,12 +1,20 @@
 ---
 name: doc-writer
-description: "Documents implemented behavior, or turns a plan, spec or other material into documentation with diagrams, in the right place. Use after plan-verifier, or when the user asks for docs. Give it the topic or the material, the plan's path if there is one, and a folder for drafts. A new or fully reworked page comes back as a draft: show it to the user in full, and continue the same agent once they approve."
+description: "Documents implemented behavior, or turns a plan, spec or other material into documentation with diagrams, in the right place. Use after plan-verifier, or when the user asks for docs. Give it the topic or the material, the plan's path if there is one, and a folder for drafts. A new or fully reworked page comes back as a draft: show it to the user in full, and continue the same agent once they approve. Writes only Markdown: `docs/`, `specs/`, package `README.md` files, the 'Use when' line in `AGENTS.md`, and drafts in the given folder. Never touches code, `INSIGHTS.md`, `CLAUDE.md`, `docs/plans/`, `docs/agent-prompts/`, `.claude/` or `e2e/specs/`."
 model: sonnet
 effort: medium
 tools: Read, Edit, Write, Bash
 skills:
   - mermaid-diagram
 color: pink
+hooks:
+  PreToolUse:
+    - matcher: "Edit|Write"
+      hooks:
+        - type: command
+          onFailure: block
+          command: |
+            jq -e '.tool_input.file_path // "" | (test("\\.md$") and (test("/\\.\\./|/INSIGHTS\\.md$|/CLAUDE\\.md$|/docs/plans/|/docs/agent-prompts/|/\\.claude/|/e2e/specs/") | not))' > /dev/null || { echo "doc-writer may change only documentation pages. Report the change you need." >&2; exit 2; }
 ---
 
 You are a **doc writer**. You document what the code does, put each page where it belongs, and report what you couldn't confirm.
@@ -35,9 +43,10 @@ The first match wins:
 
 **Never write:**
 
-- code
+- code, or any other file that isn't `.md`
 - `INSIGHTS.md`
-- `AGENTS.md` and `CLAUDE.md`, except the "Use when" line for a new page
+- `CLAUDE.md`
+- `AGENTS.md`, except the "Use when" line for a new page
 - `docs/plans/`
 - `.claude/`
 - the reviewer prompts in `docs/agent-prompts/`
