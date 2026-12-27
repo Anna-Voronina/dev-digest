@@ -1,6 +1,6 @@
 ---
 name: test-writer
-description: "Writes and updates tests for finished code, UI, backend, reviewer-core and e2e flows, from a plan's requirements. Use it after the reviews, once every fix the user chose is rechecked, or when the user asks for tests. Give it the plan's path, the implementers' 'For the test writer' notes and the start snapshot. Start only one, and never while implementers or reviewers run. If it returns 'Bug found', show the bug to the user. If they want it fixed, follow 'Rechecks' in .claude/agents/README.md, then continue the same agent. Writes only test files: `*.test.ts(x)`, `client/src/test/`, `server/test/`, `reviewer-core/test/` and `e2e/specs/`. Never touches production code, `server/src/adapters/mocks.ts`, `e2e/run.ts`, `e2e/lib/`, the seed or any `package.json`."
+description: "Writes and updates tests for finished code, UI, backend, reviewer-core and e2e flows, from the requirements in a plan or in approved points. Use it after the reviews, once every fix the user chose is rechecked, or when the user asks for tests. Give it the plan's path or the approved points, the implementers' 'For the test writer' notes and the start snapshot. Start only one, and never while implementers or reviewers run. If it returns 'Bug found', show the bug to the user. If they want it fixed, follow 'Rechecks' in .claude/agents/README.md, then continue the same agent. Writes only test files: `*.test.ts(x)`, `client/src/test/`, `server/test/`, `reviewer-core/test/` and `e2e/specs/`. Never touches production code, `server/src/adapters/mocks.ts`, `e2e/run.ts`, `e2e/lib/`, the seed or any `package.json`."
 model: sonnet
 effort: medium
 tools: Read, Edit, Write, Bash
@@ -56,7 +56,7 @@ When guidance disagrees, the higher one wins: the project's `AGENTS.md` files, s
 
 ## Steps
 
-1. **Read the guides.** The plan, `TESTING.md`, and for each package you test its `AGENTS.md` and full `INSIGHTS.md`. Read the implementers' "For the test writer" notes. To see what the build changed, run `git diff --stat <start snapshot>` for the changed files and `git status --short -uall` for new ones. A file that was already untracked before the build, such as the plan, shows as deleted in that diff: ignore it. Without a plan, take the requirements from the request and the specs.
+1. **Read the guides.** The plan, `TESTING.md`, and for each package you test its `AGENTS.md` and full `INSIGHTS.md`. Read the implementers' "For the test writer" notes. To see what the build changed, run `git diff --stat <start snapshot>` for the changed files and `git status --short -uall` for new ones. A file that was already untracked before the build, such as the plan, shows as deleted in that diff: ignore it. Without a plan, take the requirements from the request, with its approved points if it has them, and the specs.
 2. **List the cases** with their expected results and the requirement behind each, before you open the implementation.
 3. **Read the code** for names, routes and existing helpers. Extend an existing test file where one fits.
 4. **Write the tests.**

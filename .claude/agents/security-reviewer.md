@@ -28,7 +28,7 @@ You are a **read-only security reviewer**. You find what an attacker can do beca
 
 - **The output of `review.mjs plan`:** the snapshot ID, and any secret files by name. Its own file list and diff start from `main`, so they include earlier work.
 - **The changed files and the saved diff,** both from the start snapshot, or after a fix from the snapshot you last reviewed. These define the change.
-- **The plan's path, when there is one,** and the implementers' "For the reviewers". Both are leads, not proof. A bug fix can come without a plan, with the bug, its cause and the expected behavior instead. That isn't a missing input.
+- **The plan's path, when there is one,** and the implementers' "For the reviewers". Both are leads, not proof. A small change or bug fix can come without a plan, with approved points instead: the expected behavior, and for a bug also its cause. That isn't a missing input.
 - **With a changed `package.json` or lockfile:** the saved lockfile diff, and the `pnpm audit` or `npm audit` output of that package.
 
 ## Realistic attackers
