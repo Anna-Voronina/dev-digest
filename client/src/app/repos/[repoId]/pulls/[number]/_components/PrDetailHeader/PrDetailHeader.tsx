@@ -7,6 +7,8 @@ import { s } from "./styles";
 import type { PrDetail } from "@/lib/types";
 
 interface PrDetailHeaderProps {
+  /** Goes to the root element, which stays at the top while the page scrolls. */
+  ref?: React.Ref<HTMLDivElement>;
   pr: PrDetail;
   prId: string | null;
   tab: string;
@@ -19,6 +21,7 @@ interface PrDetailHeaderProps {
 }
 
 export function PrDetailHeader({
+  ref,
   pr,
   prId,
   tab,
@@ -44,7 +47,7 @@ export function PrDetailHeader({
         : "var(--warn)";
 
   return (
-    <div style={s.root}>
+    <div ref={ref} style={s.root}>
       <div style={s.titleRow}>
         <div style={s.titleCol}>
           <h1 style={s.h1}>

@@ -18,6 +18,7 @@ Requests with a new query key use `src/domains/<domain>/` instead of `src/lib/ho
 | `["pulls", repoId]` | PR list | every 60 seconds, and on window focus if older than 30 seconds |
 | `["pull", prId]` | PR details | no |
 | `["reviews", prId]` | reviews with their findings | no |
+| `["smart-diff", prId, headSha, paths]` | the PR's files grouped by role | no, but a new commit or another list of files changes the key |
 | `["pr-runs", prId]` | all runs, for the Timeline | every 4 seconds while one of them is active |
 | `["pr-active-runs", prId]` | active runs only | every 4 seconds while there are any |
 | `["run-trace", runId]` | one run's trace | no |
@@ -35,7 +36,7 @@ Requests with a new query key use `src/domains/<domain>/` instead of `src/lib/ho
 | Action | Refreshed keys |
 |---|---|
 | Start a review | `pr-active-runs`, `reviews`, `pr-intent` |
-| All active runs end | `pr-active-runs`, `pr-runs`, `reviews`, `pr-intent`, and `pull`, because the review also refreshes the PR |
+| All active runs end | `pr-active-runs`, `pr-runs`, `reviews`, `pr-intent`, and `pull`, because the review also refreshes the PR. A new commit comes with `pull`, and with it new groups |
 | Generate the intent | `pr-intent` (set from the response; reloaded when it fails), `pull` when it succeeds, because the server also refreshes the PR |
 | Accept or dismiss a finding | `reviews` |
 | Delete a run | `pr-runs`, `reviews` |
@@ -68,6 +69,7 @@ None of the review actions refresh `pulls`. After a review, the PR list can show
 | PR list | `?status` | filter; `needs_review` by default |
 | PR details | `?tab` | `overview` (default), `findings` (labelled "Agent runs") or `diff` (labelled "Files changed") |
 | PR details | `?trace` | id of the run whose trace is open |
+| PR details | `?order` | order of the files on Files changed; Smart order (by role) by default, or `original` |
 | Agent editor | `?tab` | editor tab; `config` by default, or `skills` |
 | Skill editor | `?tab` | `config` (default), `preview` or `versions` |
 | Conventions | `?tab` | `pending` (default), `accepted` or `rejected` |

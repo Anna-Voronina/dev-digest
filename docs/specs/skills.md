@@ -68,7 +68,7 @@ Reusable review instructions that can be linked to many agents. A skill is text 
 - Agent editor → Skills tab: every skill in one list with its current version, and a filter.
   - The skills on for this agent come first, in prompt order. The rest follow by name.
   - Switching a skill on puts it last in the prompt order. Switching it off unlinks it from the agent.
-  - Only skills that are on can be reordered, by dragging the handle or with the keyboard. While a filter is set, the handle is dimmed and disabled.
+  - Only skills that are on can be reordered, by dragging the handle or with the keyboard. The handle is dimmed and disabled for skills that are off, and for all skills while a filter is set.
   - Nothing changes for the agent until the user saves. Save and Discard stay visible at the bottom while the list scrolls.
   - A skill that didn't pass the check can be switched off here, but not on.
 - Agents list: the skill count on each card.

@@ -32,6 +32,7 @@ export interface ReviewDto {
   model: string | null;
   grounding?: string | null;
   created_at: string;
+  is_latest_round: boolean;
   findings: ReviewDtoFinding[];
 }
 
@@ -60,6 +61,7 @@ export function findingRowToDto(row: FindingRow): ReviewDtoFinding {
 export function reviewToDto(
   review: ReviewRow,
   findings: FindingRow[],
+  isLatestRound: boolean,
   agentName?: string | null,
 ): ReviewDto {
   return {
@@ -74,6 +76,7 @@ export function reviewToDto(
     score: review.score,
     model: review.model,
     created_at: review.createdAt.toISOString(),
+    is_latest_round: isLatestRound,
     findings: findings.map(findingRowToDto),
   };
 }

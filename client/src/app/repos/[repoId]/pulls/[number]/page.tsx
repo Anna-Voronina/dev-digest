@@ -29,6 +29,7 @@ import {
 import { useActiveRepo, useRepoNotFound } from "../../../../../lib/repo-context";
 import { ApiError } from "../../../../../lib/api";
 import { githubPrUrl } from "../../../../../lib/github-urls";
+import { useElementHeight } from "@/lib/hooks/useElementHeight";
 import { useInvalidatePrIntent } from "@/domains/intent/queries";
 import type { FindingRecord } from "@devdigest/shared";
 
@@ -38,6 +39,8 @@ export default function PRDetailPage() {
   const router = useRouter();
   const { repoId, number } = params;
   const { activeRepo } = useActiveRepo();
+  // The sticky PR header changes height, and what sticks under it has to follow.
+  const { ref: headerRef, height: headerHeight } = useElementHeight();
   const repoNotFound = useRepoNotFound(repoId);
   // The route is keyed by PR number, but every PR API is keyed by the row's
   // uuid — resolve number → uuid via the (cached) pulls list before fetching.
@@ -143,6 +146,7 @@ export default function PRDetailPage() {
   return (
     <AppShell crumb={crumb}>
       <PrDetailHeader
+        ref={headerRef}
         pr={pr}
         prId={prId}
         tab={tab}
@@ -189,9 +193,14 @@ export default function PRDetailPage() {
         {tab === "diff" && (
           <DiffTab
             prId={prId}
+            repoFullName={repoFullName}
+            headSha={pr.head_sha}
             filesCount={pr.files_count}
+            additions={pr.additions}
+            deletions={pr.deletions}
             files={pr.files}
             canComment={pr.status === "open"}
+            stickyTop={headerHeight}
           />
         )}
       </div>

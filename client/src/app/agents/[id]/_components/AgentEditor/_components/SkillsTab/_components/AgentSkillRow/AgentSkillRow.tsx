@@ -1,5 +1,5 @@
-/* AgentSkillRow — one skill in an agent's Skills tab: drag handle (only for
-   assigned skills, dimmed while reordering is off), name, current version, type,
+/* AgentSkillRow — one skill in an agent's Skills tab: drag handle (dimmed
+   and disabled for unassigned skills and while a filter is set), name, current version, type,
    a warning when the skill is off globally or didn't pass the injection check,
    and the switch for this agent. Changes go to the tab's draft through `onToggle` and the tab's DndContext. */
 "use client";
@@ -17,7 +17,7 @@ interface IAgentSkillRowProps {
   skill: Skill;
   /** Assigned to this agent. Not the same as `skill.enabled`, the global switch. */
   isAssigned: boolean;
-  /** False while a filter hides rows; the handle stays, dimmed. */
+  /** False for an unassigned skill and while a filter hides rows; the handle stays, dimmed. */
   canReorder: boolean;
   onToggle: (skill: Skill, isAssigned: boolean) => void;
 }
@@ -47,22 +47,20 @@ export function AgentSkillRow({ skill, isAssigned, canReorder, onToggle }: IAgen
         isActive ? "bg-bg-hover" : "bg-bg-elevated opacity-70"
       } ${isDragging ? "relative z-10 shadow-lg" : ""}`}
     >
-      {isAssigned ? (
-        <button
-          {...attributes}
-          {...listeners}
-          ref={setActivatorNodeRef}
-          type="button"
-          disabled={!canReorder}
-          title={canReorder ? undefined : t("skills.drag.paused")}
-          aria-label={t("skills.drag.handle", { name: skill.name })}
-          className="flex h-6 w-6 shrink-0 cursor-grab touch-none items-center justify-center rounded border-none bg-transparent text-text-muted active:cursor-grabbing disabled:cursor-not-allowed disabled:opacity-40"
-        >
-          <Icon.Menu size={14} />
-        </button>
-      ) : (
-        <span className="h-6 w-6 shrink-0" />
-      )}
+      <button
+        {...attributes}
+        {...listeners}
+        ref={setActivatorNodeRef}
+        type="button"
+        disabled={!canReorder}
+        title={isAssigned && !canReorder ? t("skills.drag.paused") : undefined}
+        aria-label={t("skills.drag.handle", { name: skill.name })}
+        className={`flex h-6 w-6 shrink-0 cursor-grab touch-none items-center justify-center rounded border-none bg-transparent text-text-muted active:cursor-grabbing disabled:cursor-not-allowed disabled:opacity-40 ${
+          isAssigned ? "" : "pointer-events-none"
+        }`}
+      >
+        <Icon.Menu size={14} />
+      </button>
       <span className="mono min-w-0 flex-1 truncate text-[13px] font-semibold">{skill.name}</span>
       <span className="mono shrink-0 text-xs text-text-muted">{t("skills.version", { version: skill.version })}</span>
       <SkillTypeBadge type={skill.type} />

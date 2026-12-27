@@ -82,4 +82,16 @@ describe('routes (no DB)', () => {
     expect(res.json().error.code).toBe('validation_error');
     expect(res.json().error.details).toEqual([expect.objectContaining({ instancePath: '/agentId' })]);
   });
+
+  it('GET /pulls/:id/smart-diff refuses an id that is not a uuid with 422', async () => {
+    const app = await buildTestApp();
+    onTestFinished(async () => {
+      await app.close();
+    });
+
+    const res = await app.inject({ method: 'GET', url: '/pulls/abc/smart-diff' });
+
+    expect(res.statusCode).toBe(422);
+    expect(res.json().error.code).toBe('validation_error');
+  });
 });

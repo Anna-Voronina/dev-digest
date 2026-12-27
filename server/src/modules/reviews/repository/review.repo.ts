@@ -3,6 +3,7 @@ import type { Db } from '../../../db/client.js';
 import * as t from '../../../db/schema.js';
 import type { ScopedFinding } from '@devdigest/shared';
 import type { FindingRow, PullRow } from '../../../db/rows.js';
+import type { SmartDiffReview } from '../smart-diff/types.js';
 
 export type ReviewRow = typeof t.reviews.$inferSelect;
 
@@ -72,6 +73,45 @@ export async function reviewsForPull(
     review,
     findings: findings.filter((f) => f.reviewId === review.id),
   }));
+}
+
+/** Like `reviewsForPull`, in the same order, with only what the smart diff reads. */
+export async function listReviewFindingLines(db: Db, prId: string): Promise<SmartDiffReview[]> {
+  const reviews = await db
+    .select({
+      id: t.reviews.id,
+      prId: t.reviews.prId,
+      agentId: t.reviews.agentId,
+      kind: t.reviews.kind,
+    })
+    .from(t.reviews)
+    .where(eq(t.reviews.prId, prId))
+    .orderBy(desc(t.reviews.createdAt));
+
+  if (reviews.length === 0) {
+    return [];
+  }
+
+  const reviewIds = reviews.map((review) => {
+    return review.id;
+  });
+  const findings = await db
+    .select({
+      reviewId: t.findings.reviewId,
+      file: t.findings.file,
+      startLine: t.findings.startLine,
+      dismissedAt: t.findings.dismissedAt,
+    })
+    .from(t.findings)
+    .where(inArray(t.findings.reviewId, reviewIds));
+
+  return reviews.map((review) => {
+    const reviewFindings = findings.filter((finding) => {
+      return finding.reviewId === review.id;
+    });
+
+    return { review, findings: reviewFindings };
+  });
 }
 
 export async function getReview(db: Db, reviewId: string): Promise<ReviewRow | undefined> {

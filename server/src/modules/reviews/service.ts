@@ -7,6 +7,7 @@ import { type ReviewDto, type ReviewDtoFinding } from './helpers.js';
 import { ReviewRunExecutor, type Logger } from './run-executor.js';
 import { actOnFinding as actOnFindingImpl } from './findings.js';
 import { reviewToDto } from './helpers.js';
+import { findLatestRoundReviewIds } from '../_shared/helpers.js';
 
 // Re-export DTO types + converters for backward-compatible imports from
 // './service.js' (these previously lived here; logic now in ./helpers.ts).
@@ -175,9 +176,22 @@ export class ReviewService {
         if (a) names.set(review.agentId, a.name);
       }
     }
-    return rows.map(({ review, findings }) =>
-      reviewToDto(review, findings, review.agentId ? names.get(review.agentId) : null),
+
+    // The rows are newest first, as the latest-round rule needs.
+    const latestRoundIds = findLatestRoundReviewIds(
+      rows.map(({ review }) => {
+        return review;
+      }),
     );
+
+    return rows.map(({ review, findings }) => {
+      return reviewToDto(
+        review,
+        findings,
+        latestRoundIds.has(review.id),
+        review.agentId ? names.get(review.agentId) : null,
+      );
+    });
   }
 
   async getRunTrace(runId: string): Promise<RunTrace | undefined> {

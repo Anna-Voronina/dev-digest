@@ -97,7 +97,7 @@ a CI artifact by `.github/workflows/e2e-web.yml`).
 | `02-repo-pulls-detail` | PR list → open PR #482 → review detail route |
 | `03-agents` | agents list renders the seeded reviewer agents |
 | `04-pr-findings` | PR #482 → Agent runs tab → seeded run verdict + findings; expand → FindingCard |
-| `05-pr-diff` | PR #482 → Files changed tab → seeded file renders in the diff viewer |
+| `05-pr-diff` | PR #482 → Files changed tab → seeded file renders in the diff viewer, under its role group and with the seeded finding |
 | `06-onboarding` | `/onboarding` → add-repository form renders (no submit) |
 | `07-settings` | `/settings/api-keys` + `/settings/models` → section titles render |
 | `08-agent-skills` | agents list → API Contract Reviewer → Skills tab lists the skills that are on and off |

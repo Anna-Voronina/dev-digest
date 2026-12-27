@@ -33,6 +33,8 @@ export const ReviewRecord = z.object({
   model: z.string().nullable(),
   grounding: z.string().nullish(),
   created_at: z.string(),
+  /** One of its PR's latest round: the newest review of each agent. Always false for `kind: 'summary'`. */
+  is_latest_round: z.boolean(),
   findings: z.array(FindingRecord),
 });
 export type ReviewRecord = z.infer<typeof ReviewRecord>;

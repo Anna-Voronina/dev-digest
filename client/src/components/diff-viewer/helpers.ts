@@ -15,6 +15,11 @@ export function parsePatch(patch: string | null | undefined): Line[] {
   let oldNo = 0;
   let newNo = 0;
   for (const raw of patch.split("\n")) {
+    // "\ No newline at end of file" is about the line before it, not a line of the file.
+    if (raw.startsWith("\\")) {
+      continue;
+    }
+
     if (raw.startsWith("@@")) {
       const m = raw.match(HUNK_HEADER_RE);
       if (m) {

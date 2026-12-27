@@ -5,7 +5,7 @@
 import React from "react";
 import { useTranslations } from "next-intl";
 import { Button } from "@devdigest/ui";
-import { type CommentThread, type DiffCommentApi, cs } from "../comments";
+import { getDraftKey, type CommentThread, type DiffCommentApi, cs } from "../comments";
 import { CommentCard } from "../CommentCard";
 import { InlineComposer } from "../InlineComposer";
 
@@ -19,7 +19,17 @@ export function CommentThreadView({
   path: string;
 }) {
   const t = useTranslations("shell");
-  const [replying, setReplying] = React.useState(false);
+  // A thread with an unsent reply starts with its composer open.
+  const [replying, setReplying] = React.useState(() => {
+    if (thread.line == null) {
+      return false;
+    }
+
+    const draftKey = getDraftKey({ path, side: thread.side, line: thread.line, inReplyTo: thread.rootId });
+
+    return commenting.drafts?.has(draftKey) ?? false;
+  });
+
   return (
     <div style={cs.thread}>
       {thread.comments.map((c) => (

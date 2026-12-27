@@ -5,6 +5,16 @@ import type { CSSProperties } from "react";
 import type { PrReviewComment } from "../../lib/types";
 import type { Line } from "./helpers";
 
+/** An unsent comment or reply. */
+export interface ICommentDraft {
+  text: string;
+  /** The last attempt to post it; rejects if that failed. */
+  posting?: Promise<unknown>;
+}
+
+/** Unsent comments and replies, keyed by `getDraftKey`. */
+export type CommentDraftsType = Map<string, ICommentDraft>;
+
 /** What the viewer needs to read + write inline comments. */
 export interface DiffCommentApi {
   comments: PrReviewComment[];
@@ -12,6 +22,11 @@ export interface DiffCommentApi {
   /** When false, existing comment threads are hidden (the "+" still works). */
   showComments: boolean;
   posting: boolean;
+  /**
+   * A store the caller keeps, so an unsent text and its open composer come back after the
+   * diff is rebuilt. Without it, they are lost with the line.
+   */
+  drafts?: CommentDraftsType;
   onSubmit: (input: {
     path: string;
     line: number;
@@ -33,6 +48,21 @@ export interface CommentThread {
 /** `${side}:${line}` — the key a thread/line is matched on. */
 export function lineKey(side: "LEFT" | "RIGHT", line: number | null | undefined): string | null {
   return line == null ? null : `${side}:${line}`;
+}
+
+/** A reply belongs to its thread, a new comment to its line. */
+export function getDraftKey({
+  path,
+  side,
+  line,
+  inReplyTo,
+}: {
+  path: string;
+  side: "LEFT" | "RIGHT";
+  line: number;
+  inReplyTo?: number;
+}): string {
+  return inReplyTo != null ? `reply:${inReplyTo}` : `line:${path}:${side}:${line}`;
 }
 
 /** Group flat comments into threads (root + replies), ordered oldest-first. */
