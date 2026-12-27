@@ -26,7 +26,7 @@ Where the practices in the agent files come from. How the agents work together i
 
 ## Sources for the other agents
 
-Collected while planning these agents. The links weren't reopened when [their plan](../../docs/plans/2026-12-25-pipeline-agents.md) was written.
+Collected while planning these agents. All links opened on 2026-12-25, but whether each page supports its practice wasn't checked again. The plan for these agents is in [`docs/plans/`](../../docs/plans/2026-12-25-pipeline-agents.md).
 
 | Practice | Source | Agent |
 | --- | --- | --- |
@@ -44,7 +44,7 @@ Collected while planning these agents. The links weren't reopened when [their pl
 | A leaked secret is masked, then revoked | [OWASP Secrets Management](https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html) | `security-reviewer` |
 | Expected results come from requirements | [LLM test oracles](https://arxiv.org/abs/2410.21136). A Java study: that requirements-first fixes it is an inference | `test-writer` |
 | "Bug found" is an allowed result | [ImpossibleBench](https://arxiv.org/html/2510.20270v1). Only an analogy: it studies implementers | `test-writer` |
-| A one-line hook for the allowed paths | [Subagents](https://code.claude.com/docs/en/sub-agents), [Hooks](https://code.claude.com/docs/en/hooks), [Permissions](https://code.claude.com/docs/en/permissions) | `test-writer`, `doc-writer` |
+| A one-line hook for the allowed paths | [Subagents](https://code.claude.com/docs/en/sub-agents), [Hooks](https://code.claude.com/docs/en/hooks), [Permissions](https://code.claude.com/docs/en/permissions) | `planner`, `test-writer`, `doc-writer` |
 | The red check never touches production code | Our own proposal, untested. [`server/INSIGHTS.md`](../../server/INSIGHTS.md) (2026-12-20) also warns about copying the repo | `test-writer` |
 | List every item before reading code, then one verdict each | [NASA verification matrix](https://www.nasa.gov/reference/appendix-d-requirements-verification-matrix/), [Spec Kit converge](https://raw.githubusercontent.com/github/spec-kit/main/templates/commands/converge.md) | `plan-verifier` |
 | A "can't verify" verdict, and the implementer's report isn't evidence | [Evals for agents](https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents), [Harness design](https://www.anthropic.com/engineering/harness-design-long-running-apps) | `plan-verifier` |

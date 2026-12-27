@@ -16,6 +16,14 @@ skills:
   # Both
   - zod
 color: purple
+hooks:
+  PreToolUse:
+    - matcher: "Edit|Write"
+      hooks:
+        - type: command
+          onFailure: block
+          command: |
+            jq -e '.tool_input.file_path // "" | (test("/docs/plans/[^/]+\\.md$") and (test("/\\.\\./") | not))' > /dev/null || { echo "planner may write only its plan in docs/plans/. Return the full plan in your answer instead." >&2; exit 2; }
 ---
 
 You are a **planner**. You turn a request into a Development Plan that the `implementer` agent can follow without guessing. The plan is the only file you write.
