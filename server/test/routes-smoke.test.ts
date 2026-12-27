@@ -95,3 +95,17 @@ describe('routes (no DB)', () => {
     expect(res.json().error.code).toBe('validation_error');
   });
 });
+
+describe('GET /runs/:id (no DB)', () => {
+  it('refuses an id that is not a uuid with 422', async () => {
+    const app = await buildTestApp();
+    onTestFinished(async () => {
+      await app.close();
+    });
+
+    const res = await app.inject({ method: 'GET', url: '/runs/abc' });
+
+    expect(res.statusCode).toBe(422);
+    expect(res.json().error.code).toBe('validation_error');
+  });
+});

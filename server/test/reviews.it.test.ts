@@ -872,4 +872,206 @@ describeIfDocker('A2 reviews + agents (Testcontainers pg)', () => {
     ]);
     expect(diff.split_suggestion.total_lines).toBe(11);
   });
+
+  async function createRun(values: { agentId?: string | null; status: string; workspaceId?: string }) {
+    const [run] = await pg.handle.db
+      .insert(t.agentRuns)
+      .values({ workspaceId: values.workspaceId ?? workspaceId, agentId: values.agentId, status: values.status })
+      .returning();
+
+    return run!;
+  }
+
+  async function createAgent(app: Awaited<ReturnType<typeof appWith>>, name: string) {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/agents',
+      payload: { name, provider: 'openai', model: 'gpt-4.1', system_prompt: 'sec' },
+    });
+
+    return res.json<{ id: string }>();
+  }
+
+  it('GET /runs/:id returns a finished run with its verdict, score and findings, dismissed ones marked', async () => {
+    const app = await appWith(REVIEW_FIXTURE);
+    onTestFinished(async () => {
+      await app.close();
+    });
+    const { pr } = await setupRepoAndPr(pg.handle.db, workspaceId);
+    const agent = await createAgent(app, 'Run result');
+    const started = await app.inject({ method: 'POST', url: `/pulls/${pr.id}/review`, payload: { agentId: agent.id } });
+    const runId = started.json().runs[0].run_id;
+    await waitForPrRuns(pg.handle.db, pr.id, { expected: 1 });
+    const finding = {
+      severity: 'CRITICAL',
+      category: 'security',
+      title: 'Hardcoded Stripe secret key',
+      file: 'src/config.ts',
+      start_line: 11,
+      end_line: 11,
+      rationale: 'A live Stripe key is committed in source.',
+      suggestion: 'Move the key to an environment variable.',
+    };
+
+    const before = await app.inject({ method: 'GET', url: `/runs/${runId}` });
+
+    expect(before.statusCode).toBe(200);
+    expect(before.json()).toEqual({
+      run_id: runId,
+      agent_name: 'Run result',
+      status: 'done',
+      review: {
+        verdict: 'request_changes',
+        summary: 'Hardcoded Stripe secret introduced.',
+        score: 65,
+        findings: [{ ...finding, dismissed_at: null }],
+      },
+    });
+
+    const [review] = await pg.handle.db.select().from(t.reviews).where(eq(t.reviews.runId, runId));
+    const [row] = await pg.handle.db.select().from(t.findings).where(eq(t.findings.reviewId, review!.id));
+    await app.inject({ method: 'POST', url: `/findings/${row!.id}/dismiss` });
+
+    const after = await app.inject({ method: 'GET', url: `/runs/${runId}` });
+
+    expect(after.json().review.findings).toEqual([
+      { ...finding, dismissed_at: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T.*Z$/) },
+    ]);
+  });
+
+  it('GET /runs/:id returns the findings in id order, whatever order they were saved or updated in', async () => {
+    const app = await appWith(REVIEW_FIXTURE);
+    onTestFinished(async () => {
+      await app.close();
+    });
+    const { pr } = await setupRepoAndPr(pg.handle.db, workspaceId);
+    const run = await createRun({ status: 'done' });
+    const [review] = await pg.handle.db
+      .insert(t.reviews)
+      .values({ workspaceId, prId: pr.id, runId: run.id, kind: 'review' })
+      .returning();
+    const createFinding = (position: number) => {
+      return {
+        id: `00000000-0000-4000-9000-00000000000${position}`,
+        reviewId: review!.id,
+        title: `finding-${position}`,
+        file: 'src/config.ts',
+        startLine: 11,
+        endLine: 11,
+        severity: 'WARNING',
+        category: 'bug',
+        rationale: 'why',
+        confidence: 0.9,
+      };
+    };
+    await pg.handle.db.insert(t.findings).values([4, 2, 5, 1, 3].map(createFinding));
+    // An updated row moves in the table, as when the user accepts a finding.
+    await pg.handle.db
+      .update(t.findings)
+      .set({ acceptedAt: new Date('2026-12-01T00:00:00Z') })
+      .where(eq(t.findings.id, createFinding(2).id));
+
+    const res = await app.inject({ method: 'GET', url: `/runs/${run.id}` });
+
+    expect(
+      res.json().review.findings.map((finding: { title: string }) => {
+        return finding.title;
+      }),
+    ).toEqual(['finding-1', 'finding-2', 'finding-3', 'finding-4', 'finding-5']);
+  });
+
+  it('GET /runs/:id returns a running run without its review, even when the review is already saved', async () => {
+    const app = await appWith(REVIEW_FIXTURE);
+    onTestFinished(async () => {
+      await app.close();
+    });
+    const { pr } = await setupRepoAndPr(pg.handle.db, workspaceId);
+    const run = await createRun({ status: 'running' });
+    await pg.handle.db.insert(t.reviews).values({ workspaceId, prId: pr.id, runId: run.id, kind: 'review' });
+
+    const res = await app.inject({ method: 'GET', url: `/runs/${run.id}` });
+
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ run_id: run.id, agent_name: null, status: 'running', review: null });
+  });
+
+  it('GET /runs/:id answers 404 for a run of another workspace and for an unknown run', async () => {
+    const app = await appWith(REVIEW_FIXTURE);
+    onTestFinished(async () => {
+      await app.close();
+    });
+    const [otherWorkspace] = await pg.handle.db.insert(t.workspaces).values({ name: 'run-owner' }).returning();
+    const foreignRun = await createRun({ status: 'done', workspaceId: otherWorkspace!.id });
+
+    for (const runId of [foreignRun.id, '00000000-0000-4000-8000-00000000dead']) {
+      const res = await app.inject({ method: 'GET', url: `/runs/${runId}` });
+
+      expect(res.statusCode).toBe(404);
+      expect(res.json().error).toMatchObject({ code: 'not_found', message: 'Run not found' });
+    }
+  });
+
+  it("GET /runs/:id takes this workspace's newest review of the run, never a summary", async () => {
+    const app = await appWith(REVIEW_FIXTURE);
+    onTestFinished(async () => {
+      await app.close();
+    });
+    const { pr } = await setupRepoAndPr(pg.handle.db, workspaceId);
+    const [otherWorkspace] = await pg.handle.db.insert(t.workspaces).values({ name: 'review-owner' }).returning();
+    const run = await createRun({ status: 'done' });
+    const createReview = (summary: string, day: number, values: { kind?: 'summary'; workspaceId?: string } = {}) => {
+      return {
+        workspaceId,
+        prId: pr.id,
+        runId: run.id,
+        kind: 'review' as const,
+        summary,
+        createdAt: new Date(Date.UTC(2026, 11, day)),
+        ...values,
+      };
+    };
+    await pg.handle.db
+      .insert(t.reviews)
+      .values([
+        createReview('older', 1),
+        createReview('newest of ours', 2),
+        createReview('a summary', 3, { kind: 'summary' }),
+        createReview('another workspace', 4, { workspaceId: otherWorkspace!.id }),
+      ]);
+
+    const res = await app.inject({ method: 'GET', url: `/runs/${run.id}` });
+
+    expect(res.json().review.summary).toBe('newest of ours');
+  });
+
+  it('GET /runs/:id returns no review for a done run whose review is gone', async () => {
+    const app = await appWith(REVIEW_FIXTURE);
+    onTestFinished(async () => {
+      await app.close();
+    });
+    const run = await createRun({ status: 'done' });
+
+    const res = await app.inject({ method: 'GET', url: `/runs/${run.id}` });
+
+    expect(res.statusCode).toBe(200);
+    expect(res.json().review).toBeNull();
+  });
+
+  it('GET /runs/:id has agent_name null once the agent is deleted', async () => {
+    const app = await appWith(REVIEW_FIXTURE);
+    onTestFinished(async () => {
+      await app.close();
+    });
+    const agent = await createAgent(app, 'Short lived');
+    const run = await createRun({ status: 'done', agentId: agent.id });
+
+    const before = await app.inject({ method: 'GET', url: `/runs/${run.id}` });
+    const deleted = await app.inject({ method: 'DELETE', url: `/agents/${agent.id}` });
+    const after = await app.inject({ method: 'GET', url: `/runs/${run.id}` });
+
+    expect(before.json().agent_name).toBe('Short lived');
+    expect(deleted.statusCode).toBeLessThan(300);
+    expect(after.statusCode).toBe(200);
+    expect(after.json().agent_name).toBeNull();
+  });
 });

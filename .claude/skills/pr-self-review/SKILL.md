@@ -41,6 +41,7 @@ Ask questions only with the `AskUserQuestion` tool, never as a chat message. A c
    | `server/` | `pnpm typecheck && pnpm check:layers && pnpm exec vitest run --exclude '**/*.it.test.ts'` |
    | `reviewer-core/` | `npm run typecheck && npm test`, and the `server/` row |
    | `server/src/vendor/shared/` | the `server/` row and the `reviewer-core/` row |
+   | `mcp-server/` | `npm run typecheck && npm test` |
    | `e2e/` | `npm run typecheck` |
 
    - Skip a package where only Markdown files changed.

@@ -55,6 +55,7 @@ The implementer follows the same skills. A plan that goes against them can't be 
 | `client/` | Next.js App Router UI, TanStack Query | pnpm | `pnpm typecheck`, `pnpm test` |
 | `reviewer-core/` | Pure review engine without I/O, used by the server as TypeScript source | npm | `npm run typecheck`, `npm test`, plus the `server/` checks |
 | `e2e/` | Browser flows in JSON on seeded data | npm | `npm run typecheck`, `../scripts/e2e.sh` |
+| `mcp-server/` | Local stdio MCP server that calls the `server/` HTTP API | npm | `npm run typecheck`, `npm test` |
 
 - **Shared contracts:** `@devdigest/shared` exists in `server/src/vendor/shared` and `client/src/vendor/shared`. A contract change goes in both copies, in the same task. The copies already differ in places, so plan the same edit in each, never copying one file over the other. A change to the server copy also needs the `reviewer-core/` checks.
 - **Breaking changes:** when an existing contract changes, search every package for the code that uses it, tests included. List what breaks and which task fixes it. Prefer an addition that breaks nothing.

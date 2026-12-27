@@ -26,8 +26,10 @@ import type { ActiveSkillReader } from './ports.js';
 import type { ActiveSkill } from './types.js';
 import type { SmartDiffReader } from './smart-diff/ports.js';
 import type { SmartDiffPrFile, SmartDiffReview } from './smart-diff/types.js';
+import type { RunResultReader } from './run-result/ports.js';
+import type { RunReview, RunState } from './run-result/types.js';
 
-export class ReviewRepository implements ActiveSkillReader, SmartDiffReader {
+export class ReviewRepository implements ActiveSkillReader, SmartDiffReader, RunResultReader {
   constructor(private db: Db) {}
 
   // ---- PR lookup (workspace-scoped) --------------------------------------
@@ -78,6 +80,11 @@ export class ReviewRepository implements ActiveSkillReader, SmartDiffReader {
     return reviewRepo.listReviewFindingLines(this.db, prId);
   }
 
+  /** The review a run saved, with its findings. Workspace-scoped. */
+  getRunReview(workspaceId: string, runId: string): Promise<RunReview | undefined> {
+    return reviewRepo.getRunReview(this.db, workspaceId, runId);
+  }
+
   getReview(reviewId: string): Promise<ReviewRow | undefined> {
     return reviewRepo.getReview(this.db, reviewId);
   }
@@ -89,6 +96,11 @@ export class ReviewRepository implements ActiveSkillReader, SmartDiffReader {
     prId: string,
   ): Promise<{ run_id: string; agent_id: string | null; agent_name: string | null; ran_at: string | null }[]> {
     return runRepo.activeRunsForPull(this.db, workspaceId, prId);
+  }
+
+  /** One run's status and agent name. Workspace-scoped. */
+  getRunState(workspaceId: string, runId: string): Promise<RunState | undefined> {
+    return runRepo.getRunState(this.db, workspaceId, runId);
   }
 
   /** All runs for a PR (any status), newest first — the PR run history. */

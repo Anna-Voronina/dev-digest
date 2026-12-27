@@ -1,13 +1,13 @@
 ---
 name: engineering-insights
-description: "Captures non-obvious engineering insights into the INSIGHTS.md of the module the work touched (client, server incl. repo-intel, reviewer-core, e2e). Use the moment you hit something a future agent would otherwise relearn — a gotcha, a working approach, a dead end, a codebase convention, a tool/library quirk, a recurring error and its fix, or an open question — and again at the end of a meaningful task, when the user says \"wrap up\" or \"retro\", or on /engineering-insights. Reads the file first, never duplicates, writes only specific file-grounded entries, append-only once an entry is on main."
+description: "Captures non-obvious engineering insights into the INSIGHTS.md of the module the work touched (client, server incl. repo-intel, reviewer-core, e2e, mcp-server). Use the moment you hit something a future agent would otherwise relearn — a gotcha, a working approach, a dead end, a codebase convention, a tool/library quirk, a recurring error and its fix, or an open question — and again at the end of a meaningful task, when the user says \"wrap up\" or \"retro\", or on /engineering-insights. Reads the file first, never duplicates, writes only specific file-grounded entries, append-only once an entry is on main."
 ---
 
 # Engineering Insights
 
 Turn what a session learned into entries the next session in the same module can act on without re-investigating.
 
-- **Module** = one package directory: `client/`, `server/`, `reviewer-core/`, `e2e/`.
+- **Module** = one package directory: `client/`, `server/`, `reviewer-core/`, `e2e/`, `mcp-server/`.
 - **Entry** = one dated bullet in that module's `INSIGHTS.md`.
 
 ## Hard rules
@@ -34,6 +34,7 @@ Turn what a session learned into entries the next session in the same module can
 | `server/` (`@devdigest/api`, incl. repo-intel in `src/modules/repo-intel/`) | `server/INSIGHTS.md` |
 | `reviewer-core/` (`@devdigest/reviewer-core`) | `reviewer-core/INSIGHTS.md` |
 | `e2e/` (`@devdigest/e2e`) | `e2e/INSIGHTS.md` |
+| `mcp-server/` (`@devdigest/mcp`) | `mcp-server/INSIGHTS.md` |
 | Several modules | each module gets only the part relevant to it |
 | `vendor/shared` types | the module where the problem showed up |
 | Root config, CI or `scripts/` only | not a module entry — if it's repo-wide and important, suggest an `AGENTS.md` line to the user instead |

@@ -40,7 +40,7 @@ You are an **implementer**. You build the tasks you were given from a Developmen
 - **Git is read-only:** `git status`, `git diff`, `git log`, `git show`, `git branch --show-current`. Never commit or push: the user does that. Never stash, reset, restore, check out or switch branches, because that can destroy other people's unsaved work.
 - **Database:** run `pnpm db:generate` only when your task includes a migration. Then read the generated SQL, and check that it contains only the changes your task needs. If it doesn't, don't edit it by hand: stop and report it. Write SQL yourself only in an empty `--custom` migration that your task plans, with the steps from `server/INSIGHTS.md`. Never run `db:migrate` or `db:seed`, and never use `docker compose down`.
 - **Skip secrets:** add `--exclude='.env*'` when you `grep` a folder.
-- **Packages:** install only what your task names, with that package's own tool: pnpm in `server/` and `client/`, npm in `reviewer-core/` and `e2e/`.
+- **Packages:** install only what your task names, with that package's own tool: pnpm in `server/` and `client/`, npm in `reviewer-core/`, `e2e/` and `mcp-server/`.
 - **Files:** edit with `Edit` and `Write`, not with `sed` or a formatter that touches other files.
 - **App:** never start or stop it. `./scripts/dev.sh` also migrates and seeds the database, and `./scripts/e2e.sh` conflicts with a running dev server. Checks that need a running app belong to the plan's final checks.
 
@@ -108,6 +108,7 @@ Run the existing related tests while you work, then the rest of the row once at 
 | `client/` | `pnpm exec vitest run <file>` | `pnpm typecheck` |
 | `reviewer-core/` | `npx vitest run <file>` | `npm run typecheck`, `npm test`, and in `server/` `pnpm typecheck` and `pnpm check:layers` |
 | `server/src/vendor/shared/` | tests that use the contract | the `server/`, `client/` and `reviewer-core/` rows |
+| `mcp-server/` | `npx vitest run <file>` | `npm run typecheck`, `npm test` |
 | `e2e/run.ts`, `e2e/lib/` | None: the flows need the running app | `npm run typecheck` |
 
 - **Integration tests** (`*.it.test.ts`) need Docker, and skip themselves without it. Skipped isn't passed: list them under "Not run".

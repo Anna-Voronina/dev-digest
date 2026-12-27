@@ -2,6 +2,7 @@ import { and, desc, eq } from 'drizzle-orm';
 import type { Db } from '../../../db/client.js';
 import * as t from '../../../db/schema.js';
 import type { RunSummary, RunTrace } from '@devdigest/shared';
+import type { RunState } from '../run-result/types.js';
 
 // ---- in-flight / history --------------------------------------------------
 
@@ -34,6 +35,29 @@ export async function activeRunsForPull(
     agent_name: row.agentName ?? null,
     ran_at: row.ranAt ? row.ranAt.toISOString() : null,
   }));
+}
+
+/** One run's status and agent name, or undefined when the workspace has no such run. */
+export async function getRunState(
+  db: Db,
+  workspaceId: string,
+  runId: string,
+): Promise<RunState | undefined> {
+  const [row] = await db
+    .select({
+      id: t.agentRuns.id,
+      status: t.agentRuns.status,
+      agentName: t.agents.name,
+    })
+    .from(t.agentRuns)
+    .leftJoin(t.agents, eq(t.agents.id, t.agentRuns.agentId))
+    .where(and(eq(t.agentRuns.workspaceId, workspaceId), eq(t.agentRuns.id, runId)));
+
+  if (!row) {
+    return undefined;
+  }
+
+  return { run_id: row.id, agent_name: row.agentName ?? null, status: row.status };
 }
 
 /** All runs for a PR (any status), newest first — the PR run history. */
