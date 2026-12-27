@@ -17,7 +17,7 @@
 - `./scripts/e2e.sh` — hermetic e2e on isolated ports
 - Package managers — run commands inside the package:
   - **pnpm**: `server/`, `client/`
-  - **npm**: `reviewer-core/`, `e2e/`
+  - **npm**: `reviewer-core/`, `e2e/`, `mcp-server/`
 - After a change, typecheck + test every package you touched.
 
 ## Conventions (not obvious from code)
@@ -51,5 +51,5 @@
 - Editing an agent's system prompt or default model → read `docs/agent-prompts/`
 - How the PR intent is generated, what it's based on, what it hides in a review or which text goes to which model → read `docs/specs/intent-layer.md`
 - How Files changed groups files by role (Smart Diff), which files start hidden, which findings it shows or where it puts them → read `docs/specs/smart-diff.md`
-- Working inside a package → read its AGENTS.md: `server/AGENTS.md`, `client/AGENTS.md`, `reviewer-core/AGENTS.md`, `e2e/AGENTS.md`
+- Working inside a package → read its AGENTS.md: `server/AGENTS.md`, `client/AGENTS.md`, `reviewer-core/AGENTS.md`, `e2e/AGENTS.md`, `mcp-server/AGENTS.md`
 - Exception: `e2e/specs/` holds test-flow JSON, not requirements.

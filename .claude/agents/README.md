@@ -11,7 +11,7 @@ These agents help to build DevDigest. The review agents inside the product are d
 | [`researcher`](researcher.md) | Answers questions about this repo or outside sources, with evidence | Change anything | `sonnet` |
 | [`brainstorm`](brainstorm.md) | Compares ways to build something, and recommends one | Choose for the user, plan tasks | `opus` |
 | [`planner`](planner.md) | Turns a request into a Development Plan split into tasks | Write code, config or other docs | `opus` |
-| [`implementer`](implementer.md) | Builds tasks from an approved plan, or a small bug fix without one, backend or UI, and runs the existing tests | Write tests, review architecture or security, commit | `sonnet` |
+| [`implementer`](implementer.md) | Builds tasks from an approved plan, or a small change or bug fix without one, backend or UI, and runs the existing tests | Write tests, review architecture or security, commit | `sonnet` |
 | [`architecture-reviewer`](architecture-reviewer.md) | Checks where code lives, what it depends on, and the project's structural rules, in a change or a folder | Review security, style or tests | `opus` |
 | [`security-reviewer`](security-reviewer.md) | Finds vulnerabilities that a realistic attacker can use | Run or change anything | `opus` |
 | [`test-writer`](test-writer.md) | Writes tests for finished code, from its requirements | Change production code | `sonnet` |
@@ -33,10 +33,10 @@ These agents help to build DevDigest. The review agents inside the product are d
 | `researcher` | A question | A report in the chat, or clarifying questions |
 | `brainstorm` | The goal, known limits and decisions already made | Compared options with a recommendation, or questions, in the chat |
 | `planner` | A feature, fix or refactoring request | `docs/plans/<YYYY-MM-DD>-<topic>.md` and a short summary, requirements to approve, or clarifying questions |
-| `implementer` | The plan's path and a task ID (several only for small dependent tasks), or for a bug fix the bug, its cause and the expected behavior. For a fix round, the chosen findings. Also whether it's the only one running | Uncommitted changes on the current branch, and a report in the chat |
+| `implementer` | The plan's path and a task ID (several only for small dependent tasks), or for a Light change the approved points. For a fix round, the chosen findings. Also whether it's the only one running | Uncommitted changes on the current branch, and a report in the chat |
 | `architecture-reviewer` | The review package and the `check:layers` result, or a folder and that result | Findings in the chat |
 | `security-reviewer` | The review package, and with a dependency change the lockfile diff and audit output | Findings in the chat |
-| `test-writer` | The plan's path, or for a bug fix the bug, its cause and the expected behavior. Also the implementers' "For the test writer" and the start snapshot | Test files, and a report in the chat |
+| `test-writer` | The plan's path, or for a Light change the approved points. Also the implementers' "For the test writer" and the start snapshot | Test files, and a report in the chat |
 | `plan-verifier` | The original request word for word, the chosen approach if brainstorm ran, the user's corrections to the requirements and later decisions that change the plan, if there were any, the plan's path, the start snapshot and the raw output of the final checks | The gaps, then one table row per item, in the chat |
 | `doc-writer` | A topic or material, the plan's path if there is one, and a folder for drafts | A draft or edited pages, and a report in the chat |
 
@@ -46,23 +46,24 @@ The main session runs every step and passes everything on: agents don't talk to 
 
 ### Pick a track
 
-**No agents needed:** a quick, targeted change, such as a typo, a text or a single style value. The main session makes it and runs the package's checks, without stops. This never covers the files under "Never tiny" in "Rechecks". For anything else, pick a track.
+Every track is the same flow, with some steps left out:
 
-| Track | When | Steps it runs |
+| Track | When | Flow |
 | --- | --- | --- |
-| **Default** | There are several real ways, and a wrong choice is hard to undo | 1-10 |
-| **Direct** | The user knows what to build, or an existing pattern clearly applies | 1, 3-10 |
-| **Bugfix** | The cause is known and the fix is small | 1, 4-10, without `plan-verifier` |
-| **Docs only** | No code changes | 1, 9, 10 |
-| **Agent files** | Only `.claude/`, `AGENTS.md` or `CLAUDE.md` changes | See below |
+| **Default** | There are several real ways, and a wrong choice is hard to undo | `brainstorm` → `planner` → `implementer` → `architecture-reviewer` + `security-reviewer` → `test-writer` → `/pr-self-review` → final checks → `plan-verifier` → wrap up |
+| **Direct** | The user knows what to build, or an existing pattern clearly applies, and the change is too big for Light | `planner` → `implementer` → `architecture-reviewer` + `security-reviewer` → `test-writer` → `/pr-self-review` → final checks → `plan-verifier` → wrap up |
+| **Light** | A small change, or a bug with a known cause, in one package | `implementer` → `architecture-reviewer` + `security-reviewer` → `test-writer` → final checks → wrap up with `/pr-self-review` |
 
-- **Start:** name the track and the steps it skips, with the reason, and wait for the user's yes.
-- **Steps 1, 2, 6 and 9 run only when needed.** Each one says when.
-- **Bugfix has no plan:**
-  - Give every agent the bug, its cause and the expected behavior instead, and say that there is no plan, so that nobody reports it as missing.
-  - `plan-verifier` can't work without a plan. The proof is a test that covers the bug and passes.
-  - If the fix needs a contract change, a migration or several packages, switch to Direct.
-- **Agent files:** the main session shows a draft, and the user approves it. The main session takes the start snapshot as in step 4, then makes the edits. Then steps 5 and 6 with `security-reviewer` only, and step 10. The main session also makes the fixes.
+- **Start:** name the track and why, and wait for the user's yes.
+- **Added when needed:** `researcher` for open questions, a fix round after a review, and `doc-writer` for a new or reworked page.
+- **Light has no plan.** The user approves 3-7 points instead: the expected behavior, for a bug also its cause, and any spec or doc statement to correct. Every agent gets them, and is told that there is no plan. For a bug, a passing test must cover it.
+- **Switch Light to Direct** if the change needs a contract change, a migration or a second package, and keep the start snapshot.
+
+**Without a track:**
+
+- **A typo, a text or a single style value:** the main session makes it and runs the package's checks, without stops. Never for files under "Never tiny" in "Rechecks".
+- **Docs only:** `doc-writer` → wrap up.
+- **Only `.claude/`, `AGENTS.md` or `CLAUDE.md`:** the user approves a draft, and the main session takes the start snapshot and makes the edits. Then `security-reviewer` and wrap up. The main session also makes the fixes.
 
 ### Stops
 
@@ -116,11 +117,11 @@ The main session runs every step and passes everything on: agents don't talk to 
    - **The user decides** on bugs and gaps in the requirements.
    - **The user runs `/pr-self-review`** once the tests pass and the bugs are settled, so that its findings are fixed before `plan-verifier` starts.
      - A missing new or reworked page can wait for step 9. A wrong statement in an existing doc or spec is fixed before step 8.
-     - Bugfix skips this run, because it has no `plan-verifier`.
+     - Light skips this run, because it has no `plan-verifier`.
 8. **Verify:**
    1. Run the migration, if there is one. Name it at the stop before this step.
-   2. Run the plan's final checks, or for a bug fix the checks from step 4. Go on only when they pass.
-   3. Start `plan-verifier`, then show the user:
+   2. Run the plan's final checks, or without a plan the checks from step 4. Go on only when they pass.
+   3. Start `plan-verifier`, except on Light, then show the user:
       - its verdict, and the number of items per status
       - every row that isn't `MET`
       - everything it lists outside the table
@@ -169,7 +170,7 @@ The main session runs every step and passes everything on: agents don't talk to 
    - **Diff:** `git diff <from> <snapshot>`, with the exclusions the script prints, in a scratchpad file.
    - **Exclusions:** also add those it printed for `<from>`, because a secret file that was removed since then is no longer in the new list.
    - **Don't use the script's own list and diff.** They start from `main`, so they include earlier work.
-4. Add the plan's path, if there is one, and the implementers' "For the reviewers". For a recheck, add the findings that were fixed and those the user left.
+4. Add the plan's path, or for a Light change the approved points, and the implementers' "For the reviewers". For a recheck, add the findings that were fixed and those the user left.
 
 Added when needed:
 
@@ -220,6 +221,8 @@ The architecture reviewer owns where code lives, what it depends on, and the pro
 | Missing rate limit on LLM or GitHub calls | security | never |
 | Raw provider errors sent to the client | security | architecture finds an SDK type in inner code |
 
+The same rules are in "Who reports what" in [`architecture-reviewer.md`](architecture-reviewer.md) and [`security-reviewer.md`](security-reviewer.md), because the reviewers don't read this file. Change all three together.
+
 A reviewer that sees something in the other's area adds one line under "For the other reviewer", without a severity.
 
 Neither reviews React hooks, query performance or general correctness. `/pr-self-review` does, before the PR.
@@ -239,8 +242,9 @@ Neither reviews React hooks, query performance or general correctness. `/pr-self
 | `doc-writer` | `Read`, `Edit`, `Write`, `Bash` | Writes documentation and drafts only, never code. `Bash` only reads and checks diagrams |
 
 - **Enforced by the tool lists:** `brainstorm` and both reviewers can't write files or run commands.
+- **Partly enforced for `planner`:** a [hook](planner.md) refuses `Write` for anything that isn't a `.md` file directly in `docs/plans/`. It also refuses if the hook itself fails, and works only in a trusted folder. It can't tell its own plan from another one, so not overwriting other plans is only a written rule.
 - **Partly enforced for `test-writer`:** a [hook](test-writer.md) refuses `Edit` and `Write` outside test paths. It also refuses them if the hook itself fails. It covers only those two tools, and only in a trusted folder. Changes through `Bash` are found by comparing the changed files after the run.
-- **Partly enforced for `doc-writer`:** a [hook](doc-writer.md) of the same kind, with the same gaps, refuses `Edit` and `Write` for anything that isn't `.md` and for the Markdown it must not change, such as `INSIGHTS.md` and `docs/plans/`. It allows all of `AGENTS.md`, although the agent may only add a "Use when" line there.
+- **Partly enforced for `doc-writer`:** a [hook](doc-writer.md) of the same kind, with the same gaps, refuses `Edit` and `Write` for anything that isn't `.md` and for the Markdown it must not change, such as `INSIGHTS.md`, `docs/plans/` and the prompts in `server/src/prompts/`. It allows all of `AGENTS.md`, although the agent may only add a "Use when" line there.
 - **Partly enforced for secrets:** [`.claude/settings.json`](../settings.json) denies `Read` on secret files. It covers `Grep` and `Glob` only as a best effort ([Permissions](https://code.claude.com/docs/en/permissions)), and `Bash` only partly, so the agents are also told not to read them.
 - **Partly enforced for the database volume:** the same file denies `docker compose down -v` and `--volumes`, for the main session too. Another spelling, such as `docker compose -f <file> down -v`, isn't covered.
 - **Partly enforced for git:** the same file denies `git commit`, `push`, `stash`, `reset`, `restore` and `clean`, for the main session too. `git checkout` and `git switch` stay allowed, because the main session may need them, so for the agents they are only a written rule. Another spelling may get through.

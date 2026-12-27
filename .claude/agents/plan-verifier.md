@@ -166,6 +166,7 @@ Bash can write, so this limit is yours to keep: change no file, and nothing in g
 | `client/` | `pnpm typecheck`, `pnpm test` |
 | `reviewer-core/` | `npm run typecheck`, `npm test`, plus the `server/` checks |
 | `server/src/vendor/shared/` | the `server/`, `client/` and `reviewer-core/` checks |
+| `mcp-server/` | `npm run typecheck`, `npm test` |
 | `e2e/` | `npm run typecheck`. The flows need the running app, so use the raw output |
 
 ## Report format

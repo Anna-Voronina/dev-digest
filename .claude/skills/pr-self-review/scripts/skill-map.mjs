@@ -46,7 +46,7 @@ export const SKILL_RULES = [
   },
   {
     group: 'Security',
-    files: /^((server|client|reviewer-core)\/src\/|\.github\/workflows\/|(server\/)?docker-compose\.yml$|[\w-]+\/package\.json$|client\/next\.config\.\w+$)/,
+    files: /^((server|client|reviewer-core|mcp-server)\/src\/|\.github\/workflows\/|(server\/)?docker-compose\.yml$|[\w-]+\/package\.json$|client\/next\.config\.\w+$|\.mcp\.json$|mcp-server\/inspector\.json$)/,
     skills: ['security'],
   },
 ];

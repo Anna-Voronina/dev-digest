@@ -4,6 +4,7 @@ import * as t from '../../../db/schema.js';
 import type { ScopedFinding } from '@devdigest/shared';
 import type { FindingRow, PullRow } from '../../../db/rows.js';
 import type { SmartDiffReview } from '../smart-diff/types.js';
+import type { RunReview } from '../run-result/types.js';
 
 export type ReviewRow = typeof t.reviews.$inferSelect;
 
@@ -112,6 +113,58 @@ export async function listReviewFindingLines(db: Db, prId: string): Promise<Smar
 
     return { review, findings: reviewFindings };
   });
+}
+
+/** The review a run saved, newest first if there are several, with its findings. */
+export async function getRunReview(
+  db: Db,
+  workspaceId: string,
+  runId: string,
+): Promise<RunReview | undefined> {
+  const [review] = await db
+    .select({
+      id: t.reviews.id,
+      verdict: t.reviews.verdict,
+      summary: t.reviews.summary,
+      score: t.reviews.score,
+    })
+    .from(t.reviews)
+    .where(
+      and(
+        eq(t.reviews.workspaceId, workspaceId),
+        eq(t.reviews.runId, runId),
+        eq(t.reviews.kind, 'review'),
+      ),
+    )
+    .orderBy(desc(t.reviews.createdAt))
+    .limit(1);
+
+  if (!review) {
+    return undefined;
+  }
+
+  // `findings` has no workspace column: the review above is already scoped.
+  // A fixed order, because a client pages through the findings.
+  const rows = await db
+    .select()
+    .from(t.findings)
+    .where(eq(t.findings.reviewId, review.id))
+    .orderBy(t.findings.id);
+  const findings = rows.map((row) => {
+    return {
+      severity: row.severity,
+      category: row.category,
+      title: row.title,
+      file: row.file,
+      start_line: row.startLine,
+      end_line: row.endLine,
+      rationale: row.rationale,
+      suggestion: row.suggestion,
+      dismissed_at: row.dismissedAt?.toISOString() ?? null,
+    };
+  });
+
+  return { verdict: review.verdict, summary: review.summary, score: review.score, findings };
 }
 
 export async function getReview(db: Db, reviewId: string): Promise<ReviewRow | undefined> {

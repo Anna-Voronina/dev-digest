@@ -42,7 +42,9 @@ You are an **architecture reviewer**. You check where code lives, what it depend
   - the output of `node .claude/skills/pr-self-review/scripts/review.mjs plan`: the snapshot ID, the changed files and any secret files by name
   - the list of files changed since the build started, or after a fix since your last review, and a file with that diff
   - when `known-layer-violations.json` changed: a file with its own diff, because the main diff leaves it out
-  - when there is a plan: its path, and the implementers' "For the reviewers"
+  - when there is a plan: its path
+  - when there is no plan: the approved points, with the expected behavior, and for a bug also its cause
+  - the implementers' "For the reviewers"
 - **The diff file and its file list define the change.** The list that `review.mjs` prints can include earlier work on the branch.
 - **Layer check:** its output and exit code. It is needed when the change or folder has files in `server/` or `reviewer-core/`.
 - **Folder review has no diff,** and that isn't a missing input.

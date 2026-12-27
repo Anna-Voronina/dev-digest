@@ -35,6 +35,16 @@ Its log lines go to every run of the request. They show the sources, the model c
 
 `cancelled` can still change afterwards, see "Known problem" below.
 
+## Reading a result by run id
+
+`GET /runs/:id` returns `run_id`, `agent_name`, `status` and `review`, for a caller that has only the run id.
+
+- `review` holds the verdict, summary, score and all findings, dismissed ones included (`dismissed_at`).
+- It is `null` unless the status is `done`, because the review is saved before the run is finished. It is also `null` when the review was deleted.
+- `agent_name` is `null` when the agent was deleted.
+- A failed run's error text isn't part of the answer.
+- An unknown run, or one of another workspace, is a 404.
+
 ## Live log
 
 - `RunLogger` sends each event of a run to the live stream, the run's buffer and the server log.
@@ -53,6 +63,6 @@ Cancelling marks the row as `cancelled` and closes the live log, but doesn't sto
 
 ## Code
 
-- `src/modules/reviews/`: `routes.ts`, `service.ts`, `run-executor.ts`, `diff-loader.ts`
+- `src/modules/reviews/`: `routes.ts`, `service.ts`, `run-executor.ts`, `diff-loader.ts`, `run-result/`
 - `src/modules/intent/`: `service.ts` (`ensureIntent`)
 - `src/platform/`: `sse.ts` (`RunBus`), `run-logger.ts` (`RunLogger`)

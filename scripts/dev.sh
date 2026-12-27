@@ -78,6 +78,9 @@ install_if_needed server
 # reviewer-core's RAW source is imported by the API at runtime (tsconfig alias);
 # without its deps the API crashes at boot with ERR_MODULE_NOT_FOUND. It uses npm.
 [ -d reviewer-core/node_modules ] || { log "installing deps in reviewer-core"; (cd reviewer-core && npm ci); }
+# The MCP server in .mcp.json runs tsx from this package's node_modules. It uses npm.
+# Check for tsx itself: a failed npm ci can leave the folder without it.
+[ "$DB_ONLY" -eq 1 ] || [ -x mcp-server/node_modules/.bin/tsx ] || { log "installing deps in mcp-server"; (cd mcp-server && npm ci) || warn "npm ci failed in mcp-server, so the MCP server won't start. The rest goes on; to retry, run npm ci in mcp-server/."; }
 
 # --- migrate + seed ----------------------------------------------------------
 log "applying migrations"
