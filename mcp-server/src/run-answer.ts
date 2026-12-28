@@ -87,12 +87,16 @@ function buildPageNotes({ offset, shownCount, totalCount, isFiltered }: Findings
     return [];
   }
 
+  // `totalCount` counts only what the filter keeps, while the answer's `counts` cover every finding.
+  const totalLabel = isFiltered ? 'Total with this min_severity' : 'Total';
+
   if (shownCount === 0) {
-    return [`No findings at offset ${offset}: there are ${totalCount} in total.`];
+    return [`No findings at offset ${offset}. ${totalLabel}: ${totalCount}.`];
   }
 
   const nextOffset = offset + shownCount;
-  const range = `Showing findings ${offset + 1}-${nextOffset} of ${totalCount}.`;
+  const shownRange = `Showing findings ${offset + 1}-${nextOffset}`;
+  const range = isFiltered ? `${shownRange}. ${totalLabel}: ${totalCount}.` : `${shownRange} of ${totalCount}.`;
 
   if (nextOffset >= totalCount) {
     return [range];

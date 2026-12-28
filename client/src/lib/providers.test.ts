@@ -22,7 +22,7 @@ async function runFailingMutation(meta?: Record<string, unknown>) {
   });
 }
 
-async function runFailingQuery(error: Error) {
+async function runFailingQuery(error: Error, meta?: Record<string, unknown>) {
   const queryClient = createQueryClient();
 
   await queryClient
@@ -32,6 +32,7 @@ async function runFailingQuery(error: Error) {
         throw error;
       },
       retry: false,
+      meta,
     })
     .catch(() => {
       return undefined;
@@ -62,5 +63,17 @@ describe("createQueryClient", () => {
     showError.mockClear();
     await runFailingQuery(new ApiError("Can't reach the API", 0));
     expect(showError).toHaveBeenCalledWith("Can't reach the API");
+  });
+
+  it("never toasts a failed query whose page shows the error itself", async () => {
+    const showError = vi.spyOn(notify, "error");
+
+    for (const status of [500, 0]) {
+      await runFailingQuery(new ApiError("Server error", status), SHOWS_OWN_ERROR_META);
+    }
+    expect(showError).not.toHaveBeenCalled();
+
+    await runFailingQuery(new ApiError("Server error", 500));
+    expect(showError).toHaveBeenCalledWith("Server error");
   });
 });

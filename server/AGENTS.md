@@ -59,7 +59,7 @@ This project wins over the skill:
 - `GET /repos/:id/pulls` and `GET /pulls/:id` write: they sync from GitHub into the database, and the second one replaces the PR's stored files and commits. Don't call them for a read-only check.
 - `src/platform/{prompt,grounding,structured}.ts` are re-export shims — edit the real code in `reviewer-core/src/`.
 - Reviews run fire-and-forget in-process. On boot, `app.ts` reaps orphaned `running` runs. This assumes a single API instance.
-- Repo-intel facade methods must degrade (return empty) rather than throw — reviews rely on it.
+- Repo-intel facade methods that reviews use must degrade (return empty) rather than throw. `getBlastRadius` isn't one of them: without a usable index it returns an empty map with a reason, but a database error is thrown, so that the card can offer "Try again".
 - Clone jobs rebuild the URL from validated owner/name; never clone a stored URL or embed the token in it.
 - pgvector columns are fixed at 1536 dims (OpenAI `text-embedding-3-small`).
 

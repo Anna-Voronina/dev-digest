@@ -9,6 +9,7 @@ export const THIRD_RUN_ID = '33333333-3333-4333-8333-333333333333';
 export const REPO_ID = 'repo-1';
 export const PULL_ID = 'pull-42';
 export const START_ROUTE = `POST /pulls/${PULL_ID}/review`;
+export const BLAST_ROUTE = `GET /pulls/${PULL_ID}/blast`;
 export const RUN_ROUTE = `GET /runs/${RUN_ID}`;
 export const ASK_FIRST_SENTENCE = 'Ask the user before starting another review.';
 export const API_SECRET_TEXT = 'API-ERROR-TEXT sk-live-123';
@@ -72,6 +73,35 @@ export function buildReview(overrides: Record<string, unknown> = {}) {
   };
 }
 
+export function buildBlastSymbol(overrides: Record<string, unknown> = {}) {
+  return {
+    symbol: 'sum',
+    file: 'src/sum.ts',
+    caller_count: 1,
+    callers: [
+      { name: 'addAll', file: 'src/service.ts', line: 3, is_test: false, endpoints: ['GET /sums'], crons: [] },
+    ],
+    endpoints_affected: ['GET /sums'],
+    crons_affected: [],
+    ...overrides,
+  };
+}
+
+/** A complete map with one symbol and one caller. */
+export function buildBlast(overrides: Record<string, unknown> = {}) {
+  return {
+    changed_symbols: [{ name: 'sum', file: 'src/sum.ts', kind: 'function' }],
+    downstream: [buildBlastSymbol()],
+    summary: 'SUMMARY-TEXT',
+    totals: { symbols: 1, callers: 1, endpoints: 1, crons: 0 },
+    degraded: false,
+    reason: null,
+    indexed_sha: 'abc123',
+    coverage: { files_total: 2, files_saved: 2, files_not_indexed: 0 },
+    ...overrides,
+  };
+}
+
 /** One agent, one repo, PR #42 without reviews, and a start request whose run is done. */
 export function serveDefaults(api: FakeApi): void {
   api.on('GET /agents', { json: [buildAgent()] });
@@ -81,4 +111,6 @@ export function serveDefaults(api: FakeApi): void {
   api.on(`GET /pulls/${PULL_ID}/reviews`, { json: [] });
   api.on(START_ROUTE, { json: { runs: [{ run_id: RUN_ID }] } });
   api.on(RUN_ROUTE, { json: buildRun() });
+  api.on(`GET /pulls/${PULL_ID}`, { json: { id: PULL_ID, body: 'PR-BODY-TEXT', files: [] } });
+  api.on(BLAST_ROUTE, { json: buildBlast() });
 }

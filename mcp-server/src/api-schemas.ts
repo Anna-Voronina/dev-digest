@@ -6,6 +6,9 @@ import { z } from 'zod';
 
 export const SEVERITIES = ['CRITICAL', 'WARNING', 'SUGGESTION'] as const;
 
+/** Why the API says a blast radius may be incomplete. */
+export const BLAST_REASONS = ['flag_off', 'index_failed', 'index_partial', 'repo_too_large', 'no_data'] as const;
+
 const idSchema = z.string().min(1);
 
 export const agentsSchema = z.array(
@@ -112,6 +115,46 @@ export const reviewsSchema = z.array(
   }),
 );
 
+/** Only that the API loaded the PR matters here, so every field is dropped. */
+export const pullDetailSchema = z.object({});
+
+const blastSymbolSchema = z.object({
+  symbol: z.string(),
+  file: z.string(),
+  /** All callers, also those above the API's limit, which `callers` leaves out. */
+  caller_count: z.number().int(),
+  callers: z.array(
+    z.object({
+      name: z.string(),
+      file: z.string(),
+      line: z.number().int(),
+      is_test: z.boolean(),
+    }),
+  ),
+  endpoints_affected: z.array(z.string()),
+  crons_affected: z.array(z.string()),
+});
+
+export const blastRadiusSchema = z.object({
+  changed_symbols: z.array(z.object({ name: z.string(), file: z.string() })),
+  /** Only the symbols with callers, most important first. */
+  downstream: z.array(blastSymbolSchema),
+  totals: z.object({
+    symbols: z.number().int(),
+    callers: z.number().int(),
+    endpoints: z.number().int(),
+    crons: z.number().int(),
+  }),
+  degraded: z.boolean(),
+  reason: z.enum(BLAST_REASONS).nullable(),
+  indexed_sha: z.string().nullable(),
+  coverage: z.object({
+    files_total: z.number().int(),
+    files_saved: z.number().int(),
+    files_not_indexed: z.number().int(),
+  }),
+});
+
 export type Agent = z.infer<typeof agentsSchema>[number];
 export type Repo = z.infer<typeof reposSchema>[number];
 export type Pull = z.infer<typeof pullsSchema>[number];
@@ -122,4 +165,6 @@ export type StartedReview = z.infer<typeof startedReviewSchema>;
 export type Review = z.infer<typeof reviewsSchema>[number];
 export type RunResult = z.infer<typeof runResultSchema>;
 export type RunFinding = z.infer<typeof findingSchema>;
+export type BlastRadius = z.infer<typeof blastRadiusSchema>;
+export type BlastReasonType = (typeof BLAST_REASONS)[number];
 export type SeverityType = (typeof SEVERITIES)[number];

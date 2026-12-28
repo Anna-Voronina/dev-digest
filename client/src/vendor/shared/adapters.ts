@@ -119,6 +119,22 @@ export interface OpenPrPayload {
   body: string;
 }
 
+/** A merged PR that changed some of the paths asked for. */
+export interface PullTouchingFiles {
+  number: number;
+  title: string;
+  author: string;
+  merged_at: string;
+  /** Which of the requested paths it changed. */
+  paths: string[];
+}
+
+export interface PullsTouchingFiles {
+  /** When the PR we ask for was merged; null while it isn't. */
+  currentMergedAt: string | null;
+  pulls: PullTouchingFiles[];
+}
+
 export interface GitHubClient {
   listPullRequests(repo: RepoRef): Promise<PrMeta[]>;
   getPullRequest(repo: RepoRef, n: number): Promise<PrDetail>;
@@ -135,6 +151,8 @@ export interface GitHubClient {
   getIssue(repo: RepoRef, n: number): Promise<IssueMeta>;
   /** A text file at a commit. Null when it doesn't exist, isn't a file or is too big for GitHub to return. */
   readTextFile(repo: RepoRef, path: string, ref: string): Promise<string | null>;
+  /** Merged PRs in the recent history of these paths on the default branch. One request, unsorted. */
+  findPullsTouchingFiles(repo: RepoRef, prNumber: number, paths: string[]): Promise<PullsTouchingFiles>;
   /** GET /user — for "posting as @user". */
   currentLogin(): Promise<string>;
 }

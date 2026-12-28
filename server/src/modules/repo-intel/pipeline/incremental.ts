@@ -34,11 +34,12 @@ import type {
   IndexerSymbolRow,
   RepoIntelRepository,
 } from '../repository.js';
-import type { IndexResult, IndexStatus } from '../types.js';
+import type { IndexLogger, IndexResult, IndexStatus } from '../types.js';
 import { runFullIndex, type IndexPayload } from './full.js';
-import { walkClone } from './walk.js';
+import { classifyFileForIndex, isInExcludedDir, walkClone } from './walk.js';
 import { computeFileRank } from './rank.js';
 import { renderRepoMap } from './repo-map.js';
+import { tryResolveReferences } from './resolve.js';
 
 /**
  * Threshold above which incremental becomes more expensive than full-index.
@@ -53,6 +54,7 @@ export async function runIncremental(
   container: Container,
   repository: RepoIntelRepository,
   payload: IndexPayload,
+  logger?: IndexLogger,
 ): Promise<IndexResult> {
   const startedAt = Date.now();
   const repoId = payload.repoId;
@@ -76,7 +78,7 @@ export async function runIncremental(
   //     bumps whenever the parser/schema changes shape; mixing rows from two
   //     versions would corrupt downstream consumers (step 1).
   if (!state || state.indexerVersion !== INDEXER_VERSION) {
-    return runFullIndex(container, repository, payload);
+    return runFullIndex(container, repository, payload, logger);
   }
 
   const ref: RepoRef = { owner: repo.owner, name: repo.name };
@@ -113,7 +115,7 @@ export async function runIncremental(
     // diff failure (shallow clone, missing base, etc.) — fall back to full.
     // The full path is heavier but correct; degrading silently to "no-op" would
     // leave the index drifted from HEAD.
-    return runFullIndex(container, repository, payload);
+    return runFullIndex(container, repository, payload, logger);
   }
   const changed = changedAll.filter((p) => SUPPORTED_SET.has(extname(p).toLowerCase()));
 
@@ -132,7 +134,7 @@ export async function runIncremental(
 
   // (4) Large diff → cheaper to redo a full index than to slice.
   if (changed.length > INCREMENTAL_FULL_THRESHOLD) {
-    return runFullIndex(container, repository, payload);
+    return runFullIndex(container, repository, payload, logger);
   }
 
   // (5) Slice path: delete then reparse the changed files.
@@ -144,23 +146,38 @@ export async function runIncremental(
   const parseDegraded: Array<{ file: string; reason: string }> = [];
 
   for (const relPath of changed) {
+    // A full run never walks these folders. The path stays in `changed`, so rows
+    // that an earlier run saved for it are cleared below.
+    if (isInExcludedDir(relPath)) {
+      continue;
+    }
+
     const lang = langForFile(relPath);
     if (!lang) {
       filesSkipped += 1;
       continue;
     }
-    let source: string;
-    try {
-      const contained = await readContainedFile(repo.clonePath, relPath);
-      if (contained === null) throw new Error('unreadable or outside the clone (symlink?)');
-      source = contained;
-    } catch (err) {
-      // File was deleted between the diff and the read — count as skipped
-      // (its old rows still get cleared below).
-      filesSkipped += 1;
-      parseDegraded.push({ file: relPath, reason: asMessage(err) });
+    // A full run leaves these out and can still be `full`. Their old rows are
+    // cleared below.
+    const fileKind = await classifyFileForIndex(repo.clonePath, relPath);
+
+    if (fileKind === 'absent') {
       continue;
     }
+
+    if (fileKind === 'too_large') {
+      filesSkipped += 1;
+      continue;
+    }
+
+    const source = await readContainedFile(repo.clonePath, relPath);
+
+    if (source === null) {
+      filesSkipped += 1;
+      parseDegraded.push({ file: relPath, reason: 'unreadable or outside the clone' });
+      continue;
+    }
+
     const contentHash = sha1(source);
     try {
       const parsed = await withTimeout(
@@ -215,14 +232,27 @@ export async function runIncremental(
   // parse). A future optimization could patch only the changed files' edges;
   // v1 favours simple correctness.
   let graphFailed: string | undefined;
+  let resolveFailed: string | undefined;
+  let refreshFailed: string | undefined;
   let edgeRows: IndexerEdgeRow[] = [];
+  let boundedCount = 0;
   try {
-    const allFiles = (await walkClone(repo.clonePath)).files;
-    const edges = await container.depgraph.buildEdges(repo.clonePath, allFiles);
-    edgeRows = edges.map((e) => ({ fromFile: e.from, toFile: e.to }));
+    const walk = await walkClone(repo.clonePath);
+    const allFiles = walk.files;
+    boundedCount = walk.stats.bounded;
+
+    // As in a full run, a failed graph leaves no edges, and the rest still runs.
+    try {
+      const edges = await container.depgraph.buildEdges(repo.clonePath, allFiles);
+      edgeRows = edges.map((e) => ({ fromFile: e.from, toFile: e.to }));
+    } catch (err) {
+      graphFailed = asMessage(err);
+      logger?.error({ err, repoId }, 'repo-intel: import graph failed');
+    }
+
     await repository.replaceEdges(repoId, edgeRows);
     // reset: a changed decl-file can invalidate a prior resolution.
-    await repository.resolveReferences(repoId, { reset: true });
+    resolveFailed = await tryResolveReferences(repository, repoId, { reset: true }, logger);
     const rankRows = computeFileRank(allFiles, edgeRows);
     await repository.replaceFileRank(repoId, rankRows);
     // The repo-map is keyed per commit_sha → prior entries are now stale.
@@ -237,11 +267,20 @@ export async function runIncremental(
       map.tokens,
     );
   } catch (err) {
-    graphFailed = asMessage(err);
+    // Our own text: a database error quotes the query.
+    refreshFailed = "The graph, the ranks or the repo map couldn't be saved";
+    logger?.error({ err, repoId }, 'repo-intel: refresh failed');
   }
 
-  // Keep 'full' only if the prior index was full AND this slice stayed clean.
-  const clean = parseDegraded.length === 0 && !graphFailed;
+  // Keep 'full' only if the prior index was full AND this slice stayed clean
+  // AND the repo is still within the file limit.
+  const isBounded = boundedCount > 0;
+  const clean =
+    parseDegraded.length === 0 &&
+    !graphFailed &&
+    !resolveFailed &&
+    !refreshFailed &&
+    !isBounded;
   const status: IndexStatus = clean && state.status === 'full' ? 'full' : 'partial';
 
   const stats: Record<string, unknown> = {
@@ -252,7 +291,10 @@ export async function runIncremental(
     edgesWritten: edgeRows.length,
     hotnessAvailable: false,
     ...(graphFailed ? { graphFailed } : {}),
+    ...(resolveFailed ? { resolveFailed } : {}),
+    ...(refreshFailed ? { refreshFailed } : {}),
     parseDegraded,
+    ...(isBounded ? { degradedReason: 'repo_too_large' } : {}),
     durationMs: Date.now() - startedAt,
   };
 
@@ -277,7 +319,7 @@ export async function runIncremental(
     filesIndexed,
     filesSkipped,
     durationMs: Date.now() - startedAt,
-    reason: 'incremental',
+    reason: isBounded ? 'repo_too_large' : 'incremental',
   };
 }
 

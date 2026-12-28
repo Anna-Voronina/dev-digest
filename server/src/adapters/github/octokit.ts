@@ -1,4 +1,5 @@
 import { Octokit } from 'octokit';
+import { z } from 'zod';
 import type {
   GitHubClient,
   RepoRef,
@@ -11,10 +12,153 @@ import type {
   OpenPrPayload,
   CommitFilesPayload,
   IssueMeta,
+  PullTouchingFiles,
+  PullsTouchingFiles,
 } from '@devdigest/shared';
+import { ExternalServiceError } from '../../platform/errors.js';
 import { withRetry, withTimeout } from '../../platform/resilience.js';
 
 const TIMEOUT = 30_000;
+/** A page view waits for the prior PRs, so this request gets less time than the others. */
+const HISTORY_TIMEOUT = 10_000;
+const COMMITS_PER_PATH = 10;
+const PULLS_PER_COMMIT = 5;
+
+const AssociatedPull = z.object({
+  number: z.number().int(),
+  title: z.string(),
+  mergedAt: z.string().nullable(),
+  author: z.object({ login: z.string() }).nullable(),
+  baseRepository: z.object({ id: z.string() }).nullable(),
+});
+
+/** The commits that changed one path, each with its pull requests. */
+const PathHistory = z.object({
+  nodes: z.array(
+    z
+      .object({
+        associatedPullRequests: z
+          .object({ nodes: z.array(AssociatedPull.nullable()) })
+          .nullable(),
+      })
+      .nullable(),
+  ),
+});
+
+const TouchingFilesData = z.object({
+  repository: z.object({
+    id: z.string(),
+    pullRequest: z.object({ mergedAt: z.string().nullable() }).nullable(),
+    // Null in an empty repository. The target's fields are the aliases, one per path.
+    defaultBranchRef: z.object({ target: z.record(z.string(), PathHistory) }).nullable(),
+  }),
+});
+
+type TouchingFilesRepository = z.infer<typeof TouchingFilesData>['repository'];
+
+/** One history per path, under the alias `f<index>`. The paths themselves go in as variables. */
+function buildTouchingFilesQuery(pathCount: number): string {
+  const indexes = Array.from({ length: pathCount }, (_, index) => {
+    return index;
+  });
+  const declarations = indexes
+    .map((index) => {
+      return `$p${index}: String!`;
+    })
+    .join(', ');
+  const histories = indexes
+    .map((index) => {
+      return `f${index}: history(first: ${COMMITS_PER_PATH}, path: $p${index}) { ...PathHistory }`;
+    })
+    .join('\n          ');
+
+  return `query PullsTouchingFiles($owner: String!, $name: String!, $number: Int!, ${declarations}) {
+  repository(owner: $owner, name: $name) {
+    id
+    pullRequest(number: $number) { mergedAt }
+    defaultBranchRef {
+      target {
+        ... on Commit {
+          ${histories}
+        }
+      }
+    }
+  }
+}
+
+fragment PathHistory on CommitHistoryConnection {
+  nodes {
+    associatedPullRequests(first: ${PULLS_PER_COMMIT}) {
+      nodes { number title mergedAt author { login } baseRepository { id } }
+    }
+  }
+}`;
+}
+
+/**
+ * The merged PRs of the answer, each once, with the paths it was found under.
+ * In a fork GitHub also returns PRs of the original repository: those are dropped.
+ */
+function collectMergedPulls(
+  repository: TouchingFilesRepository,
+  paths: string[],
+): PullTouchingFiles[] {
+  const pullsByNumber = new Map<number, PullTouchingFiles>();
+  const histories = repository.defaultBranchRef?.target;
+
+  if (!histories) {
+    return [];
+  }
+
+  paths.forEach((path, index) => {
+    const history = histories[`f${index}`];
+
+    if (!history) {
+      throw new ExternalServiceError('GitHub returned an unknown answer');
+    }
+
+    const associated = history.nodes.flatMap((commit) => {
+      return commit?.associatedPullRequests?.nodes ?? [];
+    });
+
+    for (const pull of associated) {
+      if (!pull?.mergedAt || pull.baseRepository?.id !== repository.id) {
+        continue;
+      }
+
+      const known = pullsByNumber.get(pull.number);
+
+      if (!known) {
+        pullsByNumber.set(pull.number, {
+          number: pull.number,
+          title: pull.title,
+          author: pull.author?.login ?? 'unknown',
+          merged_at: pull.mergedAt,
+          paths: [path],
+        });
+      } else if (!known.paths.includes(path)) {
+        known.paths.push(path);
+      }
+    }
+  });
+
+  return [...pullsByNumber.values()];
+}
+
+/** Our own text and at most the status: Octokit's messages quote GitHub. */
+function toHistoryError(error: unknown): ExternalServiceError {
+  const { status, name } = error as { status?: unknown; name?: unknown };
+
+  if (typeof status === 'number') {
+    return new ExternalServiceError(`GitHub couldn't answer the request (status ${status})`);
+  }
+
+  if (name === 'GraphqlResponseError') {
+    return new ExternalServiceError('GitHub returned an error');
+  }
+
+  return new ExternalServiceError("GitHub didn't answer the request");
+}
 
 function mapStatus(state: string, merged: boolean | undefined): PrStatus {
   if (merged) return 'merged';
@@ -24,7 +168,8 @@ function mapStatus(state: string, merged: boolean | undefined): PrStatus {
 
 /**
  * GitHubClient over Octokit REST — thin. PAT auth (fine-grained).
- * Reads PR list/detail/files/commits/issue/text files; posts reviews; opens PRs.
+ * Reads PR list/detail/files/commits/issue/text files and the merged PRs of some
+ * paths (GraphQL); posts reviews; opens PRs.
  */
 export class OctokitGitHubClient implements GitHubClient {
   private octokit: Octokit;
@@ -125,7 +270,9 @@ export class OctokitGitHubClient implements GitHubClient {
 
   /** linked issue via regex on PR body (#123 / closes #123). */
   private async resolveLinkedIssue(repo: RepoRef, body: string): Promise<IssueMeta | undefined> {
-    const m = body.match(/(?:closes|fixes|resolves)?\s*#(\d+)/i);
+    // The first `#123`, with or without "closes". Nothing before the `#` in the
+    // pattern: the description is a stranger's, and `\s*` there is quadratic.
+    const m = body.match(/#(\d+)/);
     if (!m?.[1]) return undefined;
     try {
       return await this.getIssue(repo, Number(m[1]));
@@ -390,6 +537,53 @@ export class OctokitGitHubClient implements GitHubClient {
 
       throw error;
     }
+  }
+
+  async findPullsTouchingFiles(
+    repo: RepoRef,
+    prNumber: number,
+    paths: string[],
+  ): Promise<PullsTouchingFiles> {
+    if (paths.length === 0) {
+      return { currentMergedAt: null, pulls: [] };
+    }
+
+    const pathVariables = Object.fromEntries(
+      paths.map((path, index) => {
+        return [`p${index}`, path];
+      }),
+    );
+    const variables = { owner: repo.owner, name: repo.name, number: prNumber, ...pathVariables };
+    const query = buildTouchingFilesQuery(paths.length);
+    let answer: unknown;
+
+    try {
+      answer = await withRetry(
+        () => {
+          return withTimeout(
+            // The one retry is ours, so Octokit's own retries are switched off.
+            this.octokit.graphql<unknown>(query, { ...variables, request: { retries: 0 } }),
+            HISTORY_TIMEOUT,
+          );
+        },
+        { retries: 1 },
+      );
+    } catch (error) {
+      throw toHistoryError(error);
+    }
+
+    const data = TouchingFilesData.safeParse(answer);
+
+    if (!data.success) {
+      throw new ExternalServiceError('GitHub returned an unknown answer');
+    }
+
+    const { repository } = data.data;
+
+    return {
+      currentMergedAt: repository.pullRequest?.mergedAt ?? null,
+      pulls: collectMergedPulls(repository, paths),
+    };
   }
 
   async currentLogin(): Promise<string> {

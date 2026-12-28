@@ -239,14 +239,24 @@ export class SimpleGitClient implements GitClient {
    * pick the file set that changed since `last_indexed_sha`. Two-dot is
    * intentional (commits reachable from `head` but not `base`), unlike the
    * three-dot symmetric form `diff()` uses for review diffs.
+   *
+   * A renamed file is listed with its old and its new path (`--no-renames`), so
+   * the old path's rows are cleared. `-z` keeps paths as they are: without it git
+   * quotes names such as `ü.ts`, which then match no file.
    */
   async diffNameOnly(repo: RepoRef, base: string, head: string): Promise<string[]> {
     if (base === head) return [];
-    const raw = await this.git(repo).raw(['diff', '--name-only', `${base}..${head}`]);
-    return raw
-      .split('\n')
-      .map((s) => s.trim())
-      .filter((s) => s.length > 0);
+    const raw = await this.git(repo).raw([
+      'diff',
+      '--name-only',
+      '--no-renames',
+      '-z',
+      `${base}..${head}`,
+    ]);
+
+    return raw.split('\0').filter((path) => {
+      return path.length > 0;
+    });
   }
 
   async blame(repo: RepoRef, path: string): Promise<BlameLine[]> {

@@ -11,7 +11,10 @@
  * happy path here takes the cheap `sha_unchanged` branch — it exercises the
  * sync→delegate handoff without re-running the parse.
  */
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, onTestFinished, vi } from 'vitest';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { RepoIntelService } from '../src/modules/repo-intel/service.js';
 import { MockGitClient } from '../src/adapters/mocks.js';
 import { INDEXER_VERSION } from '../src/modules/repo-intel/constants.js';
@@ -31,7 +34,21 @@ interface Basics {
 function makeService(opts: { basics: Basics | null; state?: IndexState | null; git: MockGitClient }) {
   let state = opts.state ?? null;
   const touched = { n: 0 };
+  const savedStates: { status: string; stats: Record<string, unknown> }[] = [];
   const repo = {
+    upsertIndexState: async (saved: { status: string; stats: Record<string, unknown> }) => {
+      savedStates.push(saved);
+    },
+    deleteAllForRepo: async () => {},
+    insertSymbols: async () => {},
+    insertReferences: async () => {},
+    replaceEdges: async () => {},
+    resolveReferences: async () => {},
+    replaceFileRank: async () => {},
+    replaceFileFacts: async () => {},
+    getRepoMapCandidates: async () => [],
+    deleteRepoMapCache: async () => {},
+    putRepoMapCache: async () => {},
     getRepoBasics: async () => opts.basics,
     tryGetIndexState: async () => state,
     touchIndexState: async () => {
@@ -49,7 +66,7 @@ function makeService(opts: { basics: Basics | null; state?: IndexState | null; g
 
   const service = new RepoIntelService(container);
   (service as unknown as { repo: RepoIntelRepository }).repo = repo;
-  return { service, touched };
+  return { service, touched, savedStates, container, repo };
 }
 
 function stateAt(sha: string): IndexState {
@@ -96,6 +113,69 @@ describe('RepoIntelService.resyncRepo', () => {
     expect(result.status).toBe('degraded');
     expect(result.reason).toBe('no_clone');
     expect(git.syncs).toHaveLength(0);
+  });
+
+  it.each(['partial', 'degraded', 'failed'] as const)(
+    'rebuilds a `%s` index in full, also without new commits',
+    async (status) => {
+      const clonePath = await mkdtemp(join(tmpdir(), 'repo-intel-resync-'));
+      onTestFinished(async () => {
+        await rm(clonePath, { recursive: true, force: true });
+      });
+      await writeFile(join(clonePath, 'a.ts'), 'export function go() {}\n');
+      const git = new MockGitClient({ head: 'sha-1', syncedHead: 'sha-1' });
+      const { service, touched, savedStates } = makeService({
+        basics: { id: 'r1', owner: 'acme', name: 'app', defaultBranch: 'main', clonePath },
+        state: { ...stateAt('sha-1'), status },
+        git,
+      });
+
+      const result = await service.resyncRepo('r1');
+
+      expect(git.syncs).toHaveLength(1);
+      expect(result.status).toBe('full');
+      expect(savedStates.map((saved) => saved.status)).toEqual(['full']);
+      expect(touched.n).toBe(0);
+    },
+  );
+
+  it('hands its logger to the run it starts', async () => {
+    const clonePath = await mkdtemp(join(tmpdir(), 'repo-intel-resync-'));
+    onTestFinished(async () => {
+      await rm(clonePath, { recursive: true, force: true });
+    });
+    await writeFile(join(clonePath, 'a.ts'), 'export function go() {}\n');
+    const logger = { error: vi.fn() };
+    const failure = new Error("The import graph couldn't be built");
+    const { container, repo } = makeService({
+      basics: { id: 'r1', owner: 'acme', name: 'app', defaultBranch: 'main', clonePath },
+      state: { ...stateAt('sha-1'), status: 'partial' },
+      git: new MockGitClient({ head: 'sha-1', syncedHead: 'sha-1' }),
+    });
+    (container as unknown as { depgraph: unknown }).depgraph = {
+      buildEdges: async () => {
+        throw failure;
+      },
+    };
+    const service = new RepoIntelService(container, logger);
+    (service as unknown as { repo: RepoIntelRepository }).repo = repo;
+
+    await service.resyncRepo('r1');
+
+    expect(logger.error.mock.calls).toEqual([[{ err: failure, repoId: 'r1' }, expect.any(String)]]);
+  });
+
+  it('saves a state row that says there is no clone', async () => {
+    const { service, savedStates } = makeService({
+      basics: { id: 'r1', owner: 'acme', name: 'app', defaultBranch: 'main', clonePath: null },
+      git: new MockGitClient({}),
+    });
+
+    await service.resyncRepo('r1');
+
+    expect(savedStates).toHaveLength(1);
+    expect(savedStates[0]!.status).toBe('degraded');
+    expect(savedStates[0]!.stats.reason).toBe('no_clone');
   });
 
   it('degrades to sync_failed (never throws) when the fetch errors', async () => {

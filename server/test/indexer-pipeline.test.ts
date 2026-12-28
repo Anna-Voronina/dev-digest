@@ -15,8 +15,8 @@
  *
  * Full-DB persistence is covered by integration.test.ts (Docker-gated).
  */
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
+import { describe, it, expect, beforeEach, afterEach, onTestFinished, vi } from 'vitest';
+import { chmod, mkdtemp, mkdir, symlink, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runFullIndex } from '../src/modules/repo-intel/pipeline/full.js';
@@ -44,15 +44,29 @@ function makeRepoStub(opts: {
   const symbols: unknown[] = [];
   const references: unknown[] = [];
   let state: IndexState | null = opts.initialState ?? null;
+  let stats: Record<string, unknown> = {};
+  /** What the pipeline wrote after the graph step, by repository method. */
+  const writes = {
+    fileRank: [] as { filePath: string }[],
+    facts: [] as { filePath: string; endpoints: string[] }[],
+    repoMaps: 0,
+    deletedFiles: [] as string[],
+    patchedFiles: [] as string[],
+    /** The repository calls that delete rows of the whole repo. */
+    cleared: [] as string[],
+    resolveOptions: [] as { reset: boolean }[],
+  };
 
   const stub = {
     getRepoBasics: async () => opts.basics,
     tryGetIndexState: async () => state,
     deleteAllForRepo: async () => {
+      writes.cleared.push('symbols and references');
       symbols.length = 0;
       references.length = 0;
     },
     deleteForFiles: async (_repoId: string, paths: string[]) => {
+      writes.deletedFiles.push(...paths);
       const set = new Set(paths);
       for (let i = symbols.length - 1; i >= 0; i--) {
         if (set.has((symbols[i] as { path: string }).path)) symbols.splice(i, 1);
@@ -78,6 +92,7 @@ function makeRepoStub(opts: {
       filesSkipped: number;
       stats: Record<string, unknown>;
     }) => {
+      stats = s.stats;
       state = {
         repoId: s.repoId,
         status: s.status,
@@ -98,14 +113,35 @@ function makeRepoStub(opts: {
       if (state) state = { ...state, lastIndexedSha: sha, updatedAt: new Date() };
     },
     // T3 writes/reads — no-op/in-memory; persistence is covered by integration.
-    replaceEdges: async () => {},
-    replaceFileRank: async () => {},
-    replaceFileFacts: async () => {},
-    patchFileFacts: async () => {},
-    resolveReferences: async () => {},
+    replaceEdges: async (_repoId: string, rows: unknown[]) => {
+      if (rows.length === 0) writes.cleared.push('edges');
+    },
+    replaceFileRank: async (_repoId: string, rows: { filePath: string }[]) => {
+      if (rows.length === 0) writes.cleared.push('ranks');
+      writes.fileRank = rows;
+    },
+    replaceFileFacts: async (_repoId: string, rows: { filePath: string; endpoints: string[] }[]) => {
+      if (rows.length === 0) writes.cleared.push('facts');
+      writes.facts = rows;
+    },
+    patchFileFacts: async (
+      _repoId: string,
+      files: string[],
+      rows: { filePath: string; endpoints: string[] }[],
+    ) => {
+      writes.patchedFiles = files;
+      writes.facts = rows;
+    },
+    resolveReferences: async (_repoId: string, options: { reset: boolean }) => {
+      writes.resolveOptions.push(options);
+    },
     getRepoMapCandidates: async () => [],
-    deleteRepoMapCache: async () => {},
-    putRepoMapCache: async () => {},
+    deleteRepoMapCache: async () => {
+      writes.cleared.push('repo map');
+    },
+    putRepoMapCache: async () => {
+      writes.repoMaps += 1;
+    },
   };
 
   // The pipeline calls these via the typed repository; the stub satisfies the
@@ -116,6 +152,8 @@ function makeRepoStub(opts: {
     symbols,
     references,
     getState: () => state,
+    getStats: () => stats,
+    writes,
   };
 }
 
@@ -142,6 +180,20 @@ async function writeFileAt(root: string, rel: string, contents: string): Promise
   const slash = full.lastIndexOf('/');
   if (slash > 0) await mkdir(full.slice(0, slash), { recursive: true });
   await writeFile(full, contents);
+}
+
+/** A saved `full` index at an older commit, so an incremental run has one slice to do. */
+function createFullState(): IndexState {
+  return {
+    repoId: 'r1',
+    status: 'full',
+    filesIndexed: 1,
+    filesSkipped: 0,
+    durationMs: 1,
+    lastIndexedSha: 'sha-old',
+    indexerVersion: INDEXER_VERSION,
+    updatedAt: new Date(0),
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -237,22 +289,45 @@ describe('runFullIndex', () => {
     expect(stub.getState()).toBeNull();
   });
 
-  it('returns partial with filesIndexed=0 when the clone has no supported files', async () => {
-    await writeFileAt(root, 'README.md', '# nothing to parse');
+  const EVERY_KIND = ['symbols and references', 'edges', 'ranks', 'facts', 'repo map'];
 
-    const stub = makeRepoStub({
-      basics: { id: 'r3', owner: 'acme', name: 'app', clonePath: root },
-    });
+  async function runOn(clonePath: string) {
+    const stub = makeRepoStub({ basics: { id: 'r3', owner: 'acme', name: 'app', clonePath } });
     const container = makeContainer({
       currentHead: async () => 'sha-empty',
       diffNameOnly: async () => [],
     });
-
     const result = await runFullIndex(container, stub.repo, { repoId: 'r3' });
-    expect(result.status).toBe('partial');
-    expect(result.filesIndexed).toBe(0);
-    expect(result.reason).toBe('no_files');
+
+    return { result, stub };
+  }
+
+  it('is `full` with no files, and clears every old row, without any JS or TS file', async () => {
+    await writeFileAt(root, 'README.md', '# nothing to parse');
+
+    const { result, stub } = await runOn(root);
+
+    expect(result).toMatchObject({ status: 'full', filesIndexed: 0, reason: 'no_files' });
+    expect(stub.getState()!.status).toBe('full');
     expect(stub.getState()!.lastIndexedSha).toBe('sha-empty');
+    expect(stub.writes.cleared).toEqual(EVERY_KIND);
+  });
+
+  it('is `partial` when every such file is too large', async () => {
+    await writeFileAt(root, 'src/huge.ts', `// ${'x'.repeat(400 * 1024)}\n`);
+
+    const { result, stub } = await runOn(root);
+
+    expect(result).toMatchObject({ status: 'partial', filesSkipped: 1 });
+    expect(stub.writes.cleared).toEqual(EVERY_KIND);
+  });
+
+  it('is `partial` and deletes nothing when the clone folder is missing', async () => {
+    const { result, stub } = await runOn(join(root, 'gone'));
+
+    expect(result.status).toBe('partial');
+    expect(stub.getState()!.status).toBe('partial');
+    expect(stub.writes.cleared).toEqual([]);
   });
 });
 
@@ -423,5 +498,303 @@ describe('runIncremental', () => {
     const result = await runIncremental(container, stub.repo, { repoId: 'r1' });
     expect(result.status).toBe('full');
     expect(stub.getState()!.lastIndexedSha).toBe('sha-new');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// An index that is incomplete says so, in full and incremental runs.
+// ---------------------------------------------------------------------------
+
+describe('an incomplete index is saved as partial', () => {
+  const ROUTE_FILE = "export function register(app: any) {\n  app.get('/health', () => 'ok');\n}\n";
+  /** `MAX_INDEXED_FILES` is 5,000. */
+  const TOO_MANY_FILES = 5001;
+  const RUNS = ['full', 'incremental'] as const;
+
+  let root: string;
+
+  beforeEach(async () => {
+    root = await mkdtemp(join(tmpdir(), 'repo-intel-partial-'));
+    await writeFileAt(root, 'src/routes.ts', ROUTE_FILE);
+  });
+  afterEach(async () => {
+    await rm(root, { recursive: true, force: true });
+  });
+
+  function makeStub() {
+    return makeRepoStub({
+      basics: { id: 'r1', owner: 'acme', name: 'app', clonePath: root },
+      initialState: createFullState(),
+    });
+  }
+
+  function makeGitContainer(): Container {
+    return makeContainer({
+      currentHead: async () => 'sha-new',
+      diffNameOnly: async () => ['src/routes.ts'],
+    });
+  }
+
+  function runIndex(kind: (typeof RUNS)[number], container: Container, repo: RepoIntelRepository) {
+    const run = kind === 'full' ? runFullIndex : runIncremental;
+
+    return run(container, repo, { repoId: 'r1' });
+  }
+
+  it.each(RUNS)('when the import graph fails (%s run)', async (kind) => {
+    const stub = makeStub();
+    const container = makeGitContainer();
+    (container as unknown as { depgraph: unknown }).depgraph = {
+      buildEdges: async () => {
+        throw new Error("The import graph couldn't be built");
+      },
+    };
+
+    const result = await runIndex(kind, container, stub.repo);
+
+    expect(result.status).toBe('partial');
+    expect(stub.getState()!.status).toBe('partial');
+    expect(stub.getStats().graphFailed).toBe("The import graph couldn't be built");
+  });
+
+  it.each(RUNS)('when the repository has more files than the limit (%s run)', async (kind) => {
+    await Promise.all(
+      Array.from({ length: TOO_MANY_FILES - 1 }, (_, index) => {
+        return writeFile(join(root, `src/empty-${index}.ts`), '');
+      }),
+    );
+    const stub = makeStub();
+
+    const result = await runIndex(kind, makeGitContainer(), stub.repo);
+
+    expect(result.status).toBe('partial');
+    expect(result.reason).toBe('repo_too_large');
+    expect(stub.getStats().degradedReason).toBe('repo_too_large');
+  });
+
+  const FAILURES = [
+    ['a database error', new Error('Failed query: UPDATE "references" SET decl_file')],
+    [
+      'a cancelled statement',
+      new Error('Failed query: UPDATE "references" SET decl_file', { cause: { code: '57014' } }),
+    ],
+  ] as const;
+
+  describe.each(FAILURES)('when resolving the references fails with %s', (_name, failure) => {
+    it.each(RUNS)('saves the rest of the index (%s run)', async (kind) => {
+      const stub = makeStub();
+      stub.repo.resolveReferences = async () => {
+        throw failure;
+      };
+
+      const result = await runIndex(kind, makeGitContainer(), stub.repo);
+
+      expect(result.status).toBe('partial');
+      expect(stub.getState()!.status).toBe('partial');
+      expect(stub.getState()!.lastIndexedSha).toBe('sha-new');
+      // Our own text: the database's error quotes the query.
+      expect(stub.getStats().resolveFailed).toEqual(expect.any(String));
+      expect(stub.getStats().resolveFailed).not.toContain('UPDATE');
+      expect(stub.writes.fileRank.map((row) => row.filePath)).toEqual(['src/routes.ts']);
+      expect(stub.writes.repoMaps).toBe(1);
+      expect(stub.writes.facts).toEqual([
+        { filePath: 'src/routes.ts', endpoints: ['GET /health'], crons: [] },
+      ]);
+    });
+  });
+
+});
+
+// ---------------------------------------------------------------------------
+// What an incremental run does with each kind of changed file.
+// ---------------------------------------------------------------------------
+
+describe('runIncremental: changed files', () => {
+  /** A symbol, a call and an endpoint, so that each kind of row would show. */
+  const SOURCE = "export function register(app: any) {\n  app.get('/health', () => ping());\n}\n";
+
+  let root: string;
+
+  beforeEach(async () => {
+    root = await mkdtemp(join(tmpdir(), 'repo-intel-changed-'));
+    await writeFileAt(root, 'src/kept.ts', 'export const kept = 1;\n');
+  });
+  afterEach(async () => {
+    await rm(root, { recursive: true, force: true });
+  });
+
+  async function runSlice(changed: string[]) {
+    const stub = makeRepoStub({
+      basics: { id: 'r1', owner: 'acme', name: 'app', clonePath: root },
+      initialState: createFullState(),
+    });
+    const container = makeContainer({
+      currentHead: async () => 'sha-new',
+      diffNameOnly: async () => changed,
+    });
+    const result = await runIncremental(container, stub.repo, { repoId: 'r1' });
+
+    return { result, stub };
+  }
+
+  function expectNoRows(stub: ReturnType<typeof makeRepoStub>) {
+    expect(stub.symbols).toEqual([]);
+    expect(stub.references).toEqual([]);
+    expect(stub.writes.facts).toEqual([]);
+  }
+
+  it.each<[string, string, () => Promise<unknown>]>([
+    ['a deleted file, as the old path of a rename is', 'src/gone.ts', async () => {}],
+    [
+      'a symlink',
+      'src/link.ts',
+      async () => {
+        await writeFileAt(root, 'src/target.md', SOURCE);
+        await symlink('target.md', join(root, 'src/link.ts'));
+      },
+    ],
+    ['a file in `vendor/`', 'vendor/lib.ts', () => writeFileAt(root, 'vendor/lib.ts', SOURCE)],
+    ['a file in a nested `dist/`', 'pkg/dist/lib.ts', () => writeFileAt(root, 'pkg/dist/lib.ts', SOURCE)],
+  ])('clears the rows of %s and stays `full`', async (_name, path, createFile) => {
+    await createFile();
+
+    const { result, stub } = await runSlice([path]);
+
+    expect(result.status).toBe('full');
+    expect(stub.getStats().parseDegraded).toEqual([]);
+    expect(stub.writes.deletedFiles).toEqual([path]);
+    expect(stub.writes.patchedFiles).toEqual([path]);
+    expectNoRows(stub);
+  });
+
+  it('counts a file that grew over the size limit as skipped, and stays `full`', async () => {
+    await writeFileAt(root, 'src/routes.ts', `${SOURCE}// ${'x'.repeat(400 * 1024)}\n`);
+
+    const { result, stub } = await runSlice(['src/routes.ts']);
+
+    expect(result).toMatchObject({ status: 'full', filesSkipped: 1 });
+    expect(stub.writes.deletedFiles).toEqual(['src/routes.ts']);
+    expectNoRows(stub);
+  });
+
+  it('indexes the new path of a rename, and a file only named like an excluded folder', async () => {
+    await writeFileAt(root, 'src/dist.ts', SOURCE);
+
+    const { result, stub } = await runSlice(['src/old.ts', 'src/dist.ts']);
+
+    expect(result).toMatchObject({ status: 'full', filesIndexed: 1 });
+    expect(stub.writes.deletedFiles).toEqual(['src/old.ts', 'src/dist.ts']);
+    expect(stub.symbols.map((symbol) => (symbol as { path: string }).path)).toEqual(['src/dist.ts']);
+    expect(stub.writes.facts).toEqual([{ filePath: 'src/dist.ts', endpoints: ['GET /health'], crons: [] }]);
+  });
+
+  it('ends `partial` without rows for a file behind a folder that links out of the clone', async () => {
+    const outside = await mkdtemp(join(tmpdir(), 'repo-intel-outside-'));
+    onTestFinished(async () => {
+      await rm(outside, { recursive: true, force: true });
+    });
+    await writeFileAt(outside, 'secret.ts', SOURCE);
+    await symlink(outside, join(root, 'linked'));
+
+    const { result, stub } = await runSlice(['linked/secret.ts']);
+
+    expect(result.status).toBe('partial');
+    expect(stub.getStats().parseDegraded).toEqual([expect.objectContaining({ file: 'linked/secret.ts' })]);
+    expectNoRows(stub);
+  });
+
+  // Root reads a file whatever its mode says.
+  it.skipIf(process.getuid?.() === 0)('ends `partial` for a file that cannot be read', async () => {
+    await writeFileAt(root, 'src/locked.ts', SOURCE);
+    await chmod(join(root, 'src/locked.ts'), 0o000);
+
+    const { result, stub } = await runSlice(['src/locked.ts']);
+
+    expect(result.status).toBe('partial');
+    expect(stub.getStats().parseDegraded).toEqual([expect.objectContaining({ file: 'src/locked.ts' })]);
+    expectNoRows(stub);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// A failed step: what is still written, what is saved and what is logged.
+// ---------------------------------------------------------------------------
+
+describe('a failed step of a run', () => {
+  const DATABASE_ERROR = 'Failed query: INSERT INTO "file_rank" /srv/clones/acme';
+
+  let root: string;
+
+  beforeEach(async () => {
+    root = await mkdtemp(join(tmpdir(), 'repo-intel-failed-'));
+    await writeFileAt(root, 'src/a.ts', 'export function go() {}\n');
+  });
+  afterEach(async () => {
+    await rm(root, { recursive: true, force: true });
+  });
+
+  async function run(kind: 'full' | 'incremental', breakStep: (stub: any, container: any) => void) {
+    const stub = makeRepoStub({
+      basics: { id: 'r1', owner: 'acme', name: 'app', clonePath: root },
+      initialState: createFullState(),
+    });
+    const container = makeContainer({
+      currentHead: async () => 'sha-new',
+      diffNameOnly: async () => ['src/a.ts'],
+    });
+    breakStep(stub.repo, container);
+    const logger = { error: vi.fn() };
+    const runner = kind === 'full' ? runFullIndex : runIncremental;
+    const result = await runner(container, stub.repo, { repoId: 'r1' }, logger);
+
+    return { result, stub, logger };
+  }
+
+  it.each(['full', 'incremental'] as const)('logs a failed graph once and still saves the rest (%s run)', async (kind) => {
+    const failure = new Error("The import graph couldn't be built");
+
+    const { result, stub, logger } = await run(kind, (_repository, container) => {
+      container.depgraph = {
+        buildEdges: async () => {
+          throw failure;
+        },
+      };
+    });
+
+    expect(result.status).toBe('partial');
+    expect(stub.writes.fileRank.map((row) => row.filePath)).toEqual(['src/a.ts']);
+    expect(stub.writes.repoMaps).toBe(1);
+    // The old values don't hold without edges, so an incremental run clears them.
+    expect(stub.writes.resolveOptions).toEqual([{ reset: kind === 'incremental' }]);
+    expect(logger.error.mock.calls).toEqual([[{ err: failure, repoId: 'r1' }, expect.any(String)]]);
+  });
+
+  it.each(['full', 'incremental'] as const)('logs a failed resolution once (%s run)', async (kind) => {
+    const failure = new Error(DATABASE_ERROR);
+
+    const { logger } = await run(kind, (repository) => {
+      repository.resolveReferences = async () => {
+        throw failure;
+      };
+    });
+
+    expect(logger.error.mock.calls).toEqual([[{ err: failure, repoId: 'r1' }, expect.any(String)]]);
+  });
+
+  it('ends an incremental run as `partial` when a later step fails, without SQL or paths', async () => {
+    const failure = new Error(DATABASE_ERROR);
+
+    const { result, stub, logger } = await run('incremental', (repository) => {
+      repository.replaceFileRank = async () => {
+        throw failure;
+      };
+    });
+
+    expect(result.status).toBe('partial');
+    expect(stub.getState()!.status).toBe('partial');
+    expect(stub.getStats().refreshFailed).toEqual(expect.any(String));
+    expect(stub.getStats().refreshFailed).not.toMatch(/INSERT|file_rank|\/srv/);
+    expect(stub.getStats().graphFailed).toBeUndefined();
+    expect(logger.error.mock.calls).toEqual([[{ err: failure, repoId: 'r1' }, expect.any(String)]]);
   });
 });

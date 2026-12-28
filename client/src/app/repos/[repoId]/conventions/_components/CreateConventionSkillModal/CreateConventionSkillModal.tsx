@@ -50,16 +50,9 @@ export function CreateConventionSkillModal({ repoName, conventions, onClose }: I
 
   const errorKeys = isSubmitted ? getSkillFormErrorKeys(values) : {};
 
-  // The kit's Modal doesn't manage focus: move it into the form, and back when the modal closes.
+  // The kit's Modal focuses the dialog, not a field: move the focus on into the form.
   useEffect(() => {
-    const previouslyFocusedElement = document.activeElement;
     contentRef.current?.querySelector("input")?.focus();
-
-    return () => {
-      if (previouslyFocusedElement instanceof HTMLElement) {
-        previouslyFocusedElement.focus();
-      }
-    };
   }, []);
 
   const handleChange = (patch: Partial<SkillFormValues>) => {

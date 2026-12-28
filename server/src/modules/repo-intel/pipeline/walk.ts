@@ -20,7 +20,7 @@
  * Pure-ish: takes a root path + does fs ops; returns plain data so the caller
  * (full.ts / incremental.ts) can decide what to do with it.
  */
-import { readdir, stat } from 'node:fs/promises';
+import { lstat, readdir, stat } from 'node:fs/promises';
 import type { Dirent } from 'node:fs';
 import { extname, join, relative, sep } from 'node:path';
 import {
@@ -40,6 +40,8 @@ export interface WalkStats {
   skippedTooLarge: number;
   /** Candidates dropped because the file list exceeded MAX_INDEXED_FILES. */
   bounded: number;
+  /** Set when `root` itself couldn't be listed: the empty result says nothing. */
+  isRootUnreadable?: boolean;
 }
 
 export interface WalkResult {
@@ -70,6 +72,41 @@ export async function walkClone(root: string): Promise<WalkResult> {
   return { files: out, stats };
 }
 
+/**
+ * Whether a repo-relative path lies in a folder that is never walked, so no run
+ * indexes it.
+ */
+export function isInExcludedDir(relPath: string): boolean {
+  return relPath
+    .split('/')
+    .slice(0, -1)
+    .some((folder) => {
+      return EXCLUDED_SET.has(folder);
+    });
+}
+
+/**
+ * How a full run would treat one changed file: `absent` when it isn't there to
+ * list (deleted, a symlink, not a regular file, or it can't be checked), and
+ * `too_large` when it is over `MAX_FILE_SIZE`.
+ */
+export async function classifyFileForIndex(
+  root: string,
+  relPath: string,
+): Promise<'absent' | 'too_large' | 'file'> {
+  try {
+    const info = await lstat(join(root, relPath));
+
+    if (!info.isFile()) {
+      return 'absent';
+    }
+
+    return info.size > MAX_FILE_SIZE ? 'too_large' : 'file';
+  } catch {
+    return 'absent';
+  }
+}
+
 async function walkDir(
   root: string,
   dir: string,
@@ -82,6 +119,10 @@ async function walkDir(
   } catch {
     // Unreadable directory (permissions, dangling symlink) — skip cleanly so
     // the indexer keeps making progress on the parts of the clone it CAN read.
+    if (dir === root) {
+      stats.isRootUnreadable = true;
+    }
+
     return;
   }
 

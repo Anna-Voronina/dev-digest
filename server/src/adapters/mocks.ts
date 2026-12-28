@@ -14,6 +14,7 @@ import type {
   GitHubReviewPayload,
   CreateReviewCommentInput,
   PrReviewComment,
+  PullsTouchingFiles,
   OpenPrPayload,
   CommitFilesPayload,
   IssueMeta,
@@ -133,6 +134,10 @@ export interface MockGitHubOptions {
   files?: Record<string, string>;
   /** Makes getIssue reject; delete it from the options to make the issue readable again. */
   issueError?: Error;
+  /** Returned by findPullsTouchingFiles; no prior PRs without it. */
+  pullsTouchingFiles?: PullsTouchingFiles;
+  /** Makes findPullsTouchingFiles reject. */
+  pullsTouchingFilesError?: Error;
 }
 
 export class MockGitHubClient implements GitHubClient {
@@ -140,6 +145,7 @@ export class MockGitHubClient implements GitHubClient {
   public openedPrs: OpenPrPayload[] = [];
   public committed: CommitFilesPayload[] = [];
   public createdComments: CreateReviewCommentInput[] = [];
+  public historyRequests: { n: number; paths: string[] }[] = [];
 
   constructor(private opts: MockGitHubOptions = {}) {}
 
@@ -248,6 +254,20 @@ export class MockGitHubClient implements GitHubClient {
 
   async readTextFile(_repo: RepoRef, path: string, _ref: string): Promise<string | null> {
     return this.opts.files?.[path] ?? null;
+  }
+
+  async findPullsTouchingFiles(
+    _repo: RepoRef,
+    n: number,
+    paths: string[],
+  ): Promise<PullsTouchingFiles> {
+    this.historyRequests.push({ n, paths });
+
+    if (this.opts.pullsTouchingFilesError) {
+      throw this.opts.pullsTouchingFilesError;
+    }
+
+    return this.opts.pullsTouchingFiles ?? { currentMergedAt: null, pulls: [] };
   }
 
   async currentLogin(): Promise<string> {

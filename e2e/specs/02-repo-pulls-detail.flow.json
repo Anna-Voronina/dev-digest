@@ -10,6 +10,8 @@
     { "cmd": ["wait", "--load", "networkidle"], "label": "PR detail data settles" },
     { "cmd": ["wait", "--text", "Add rate limiting to public API endpoints"], "label": "PR title renders on the detail page" },
     { "cmd": ["wait", "--text", "Add rate limiting to public API endpoints to prevent abuse from unauthenticated clients."], "label": "Intent card shows the seeded summary" },
-    { "cmd": ["wait", "--text", "Return 429 with Retry-After header"], "label": "Intent card lists the seeded scope" }
+    { "cmd": ["wait", "--text", "Return 429 with Retry-After header"], "label": "Intent card lists the seeded scope" },
+    { "cmd": ["wait", "--text", "Incomplete index"], "label": "Blast Radius card warns that the index is incomplete" },
+    { "cmd": ["wait", "--text", "The repository isn't indexed yet."], "label": "Blast Radius card says why: the repo is not indexed" }
   ]
 }

@@ -79,11 +79,20 @@ import {
   BarChart,
   TrendingUp,
   TrendingDown,
-  Workflow,
+  Network,
   PanelRight,
   CornerDownRight,
+  createLucideIcon,
   type LucideIcon,
 } from "lucide-react";
+
+/** The prototype's drawing: two boxes joined by two lines. lucide's `Workflow` has only one. */
+const Workflow = createLucideIcon("Workflow", [
+  ["rect", { x: "3", y: "3", width: "7", height: "7", rx: "1", key: "start-box" }],
+  ["rect", { x: "14", y: "14", width: "7", height: "7", rx: "1", key: "end-box" }],
+  ["path", { d: "M10 6.5h4a2 2 0 0 1 2 2V14", key: "upper-line" }],
+  ["path", { d: "M6.5 10v4a2 2 0 0 0 2 2h2", key: "lower-line" }],
+]);
 
 /** Names used throughout the ported prototype, mapped to lucide-react. */
 export const Icon = {
@@ -166,6 +175,7 @@ export const Icon = {
   TrendingUp,
   TrendingDown,
   Workflow,
+  Network,
   PanelRight,
   CornerDownRight,
 } satisfies Record<string, LucideIcon>;

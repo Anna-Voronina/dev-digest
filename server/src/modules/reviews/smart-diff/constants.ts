@@ -1,4 +1,5 @@
 import type { SmartDiffRole } from '@devdigest/shared';
+import { TEST_PATH_PATTERNS } from '../../_shared/constants.js';
 
 /** The order of the groups in the response. */
 export const ROLE_ORDER: readonly SmartDiffRole[] = [
@@ -44,7 +45,7 @@ export const CLASSIFICATION_RULES: readonly {
   },
   {
     role: 'tests',
-    patterns: [/\.(test|spec)\.[jt]sx?$/, /(^|\/)(test|tests|__tests__)\//, /^e2e\//],
+    patterns: TEST_PATH_PATTERNS,
   },
   {
     role: 'wiring',

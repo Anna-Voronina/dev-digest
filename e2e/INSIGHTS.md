@@ -9,6 +9,7 @@
 ## What Doesn't Work
 <!-- - **YYYY-MM-DD** — <dead end or antipattern> → <what to do instead>. Evidence: `path/file.ts` (`symbol`). -->
 - **2026-12-19** — A flow that clicks right after `wait --url` fails now and then ("open the PR row — Command failed") → `agent-browser find … click` doesn't wait for the element, and the URL changes before the data loads. Put a `wait --text` for the same text just before the click. Evidence: `specs/04-pr-findings.flow.json`, `specs/05-pr-diff.flow.json`.
+- **2026-12-28** — `wait --text "Blast Radius"` never finds a card's title although it is on the page → `SectionLabel` shows titles in capitals through CSS, and the browser's visible text is then "BLAST RADIUS" → wait for text in the card that no style changes. Evidence: `specs/02-repo-pulls-detail.flow.json`, `../client/src/vendor/ui/primitives/SectionLabel.tsx`.
 
 ## Codebase Patterns
 <!-- - **YYYY-MM-DD** — <convention or design decision not visible from one file>. Evidence: `path/file.ts` (`symbol`). -->

@@ -25,6 +25,17 @@ export const EXCLUDED_DIRS = [
   '.git',
 ] as const;
 
+/** An index file, which usually only re-exports other files (a Postgres regex). */
+export const INDEX_FILE_PATTERN = `(^|/)index\\.(${SUPPORTED_EXT.map((extension) => {
+  return extension.slice(1);
+}).join('|')})$`;
+
+/**
+ * Postgres cancels a statement of the reference resolution after this long. An
+ * index file graph made by a stranger can make the query run for minutes.
+ */
+export const RESOLVE_TIMEOUT_MS = 30_000;
+
 // --- Read-time limits -------------------------------------------------------
 /** [T1] Caller fan-out cap per changed symbol (ORDER BY rank DESC LIMIT N). */
 export const MAX_CALLERS_PER_SYMBOL = 20;
@@ -35,8 +46,13 @@ export const MAX_CALLERS_PER_SYMBOL = 20;
  *
  * v2 (T3): graph + decl_file resolution + file_rank + repo-map landed, so every
  * T2 `partial` index must be rebuilt to gain the rank-driven data.
+ *
+ * v3: endpoint and cron extraction changed (no `api.*` calls or comments, paths
+ * on the next line), so the saved `file_facts` of older indexes are wrong. Also
+ * type-only imports are edges now, and references resolve through index files,
+ * so callers are missing in older indexes.
  */
-export const INDEXER_VERSION = 2;
+export const INDEXER_VERSION = 3;
 
 // --- [T2] Full-index limits (documented now, enforced in the pipeline) ------
 export const MAX_INDEXED_FILES = 5000;

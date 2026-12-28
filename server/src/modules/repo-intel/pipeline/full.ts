@@ -40,10 +40,11 @@ import type {
   IndexerSymbolRow,
   RepoIntelRepository,
 } from '../repository.js';
-import type { IndexResult, IndexStatus } from '../types.js';
+import type { IndexLogger, IndexResult, IndexStatus } from '../types.js';
 import { walkClone } from './walk.js';
 import { computeFileRank } from './rank.js';
 import { renderRepoMap } from './repo-map.js';
+import { tryResolveReferences } from './resolve.js';
 
 export interface IndexPayload {
   repoId: string;
@@ -71,6 +72,7 @@ export async function runFullIndex(
   container: Container,
   repository: RepoIntelRepository,
   payload: IndexPayload,
+  logger?: IndexLogger,
 ): Promise<IndexResult> {
   const startedAt = Date.now();
   const repoId = payload.repoId;
@@ -98,13 +100,23 @@ export async function runFullIndex(
   // Walk + filter -------------------------------------------------------
   const walk = await walkClone(repo.clonePath);
   if (walk.files.length === 0) {
-    await safePersist(repository, repoId, currentSha, 'partial', 0, walk.stats.skippedTooLarge, {
+    // A repo without files to index is complete. Files left out for their size
+    // and a clone that can't be listed are not "nothing to index".
+    const status =
+      walk.stats.skippedTooLarge === 0 && !walk.stats.isRootUnreadable ? 'full' : 'partial';
+
+    // Rows of an earlier index describe files that are gone or left out now.
+    if (!walk.stats.isRootUnreadable) {
+      await clearIndex(repository, repoId);
+    }
+
+    await safePersist(repository, repoId, currentSha, status, 0, walk.stats.skippedTooLarge, {
       ...walk.stats,
       reason: 'no_files',
       durationMs: Date.now() - startedAt,
     });
     return {
-      status: 'partial',
+      status,
       filesIndexed: 0,
       filesSkipped: walk.stats.skippedTooLarge,
       durationMs: Date.now() - startedAt,
@@ -210,6 +222,7 @@ export async function runFullIndex(
   // Skipped when the soft budget tripped: we're already over time, and the
   // graph build would blow past the hard cap. status then stays 'partial'.
   let graphFailed: string | undefined;
+  let resolveFailed: string | undefined;
   let edgeRows: IndexerEdgeRow[] = [];
   let rankCount = 0;
   if (!softBudgetReached) {
@@ -218,12 +231,13 @@ export async function runFullIndex(
       edgeRows = edges.map((e) => ({ fromFile: e.from, toFile: e.to }));
     } catch (err) {
       graphFailed = asMessage(err);
+      logger?.error({ err, repoId }, 'repo-intel: import graph failed');
     }
     await repository.replaceEdges(repoId, edgeRows);
 
     // Resolve references.decl_file via the fresh graph. Full index inserts
     // rows with NULL decl_file, so no reset is needed (step 5).
-    await repository.resolveReferences(repoId, { reset: false });
+    resolveFailed = await tryResolveReferences(repository, repoId, { reset: false }, logger);
 
     // Rank (PageRank only; hotness=0 — Option B).
     const rankRows = computeFileRank(walk.files, edgeRows);
@@ -248,9 +262,15 @@ export async function runFullIndex(
     await repository.replaceFileFacts(repoId, factsBuf);
   }
 
-  // Clean pass → 'full'. Any degradation (soft budget, graph failure, or a
-  // parse error) keeps it honestly 'partial'.
-  const clean = !softBudgetReached && !graphFailed && parseDegraded.length === 0;
+  // Clean pass → 'full'. Any degradation (soft budget, graph or resolution
+  // failure, a parse error, or files over the limit) keeps it honestly 'partial'.
+  const isBounded = walk.stats.bounded > 0;
+  const clean =
+    !softBudgetReached &&
+    !graphFailed &&
+    !resolveFailed &&
+    parseDegraded.length === 0 &&
+    !isBounded;
   const status: IndexStatus = clean ? 'full' : 'partial';
   const stats: Record<string, unknown> = {
     ...walk.stats,
@@ -262,8 +282,10 @@ export async function runFullIndex(
     factsWritten: factsBuf.length,
     hotnessAvailable: false, // Option B — rank = pagerank only
     ...(graphFailed ? { graphFailed } : {}),
+    ...(resolveFailed ? { resolveFailed } : {}),
     softBudgetReached,
     parseDegraded,
+    ...(isBounded ? { degradedReason: 'repo_too_large' } : {}),
     durationMs: Date.now() - startedAt,
   };
 
@@ -282,8 +304,25 @@ export async function runFullIndex(
     filesIndexed,
     filesSkipped,
     durationMs: Date.now() - startedAt,
-    reason: softBudgetReached ? 'soft_budget' : graphFailed ? 'graph_failed' : undefined,
+    reason: softBudgetReached
+      ? 'soft_budget'
+      : graphFailed
+        ? 'graph_failed'
+        : resolveFailed
+          ? 'resolve_failed'
+          : isBounded
+            ? 'repo_too_large'
+            : undefined,
   };
+}
+
+/** Delete every row that an earlier index saved for the repo. */
+async function clearIndex(repository: RepoIntelRepository, repoId: string): Promise<void> {
+  await repository.deleteAllForRepo(repoId);
+  await repository.replaceEdges(repoId, []);
+  await repository.replaceFileRank(repoId, []);
+  await repository.replaceFileFacts(repoId, []);
+  await repository.deleteRepoMapCache(repoId);
 }
 
 function recordParseDegraded(buf: ParseDegradedEntry[], file: string, reason: string): void {
@@ -311,7 +350,7 @@ async function safePersist(
   repository: RepoIntelRepository,
   repoId: string,
   sha: string,
-  status: 'partial' | 'degraded',
+  status: 'full' | 'partial' | 'degraded',
   filesIndexed: number,
   filesSkipped: number,
   stats: Record<string, unknown>,

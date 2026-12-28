@@ -31,6 +31,11 @@ export type DegradedReason =
   | 'repo_too_large'
   | 'no_data';
 
+/** Where an indexing run logs the original of an error that it doesn't pass on. */
+export interface IndexLogger {
+  error(details: object, message: string): void;
+}
+
 export interface IndexResult {
   status: IndexStatus;
   filesIndexed: number;
@@ -50,39 +55,51 @@ export interface IndexState extends IndexResult {
 }
 
 // ---------------------------------------------------------------------------
-// Blast radius (facade method `getBlastRadius`). Adopted by blast/service.ts in
-// T2; in T1 the facade returns a degraded best-effort over container.codeIndex.
+// Blast radius (facade method `getBlastRadius`). Read from the saved index only.
 // ---------------------------------------------------------------------------
 
 export interface BlastChangedSymbol {
   file: string;
   name: string;
   kind: string;
+  /** All callers found, before the limit per symbol. */
+  callerCount: number;
 }
 
 export interface BlastCallerRow {
   file: string;
+  /** The function that contains the reference. */
   symbol: string;
   /** Which changed symbol this caller reaches. */
   viaSymbol: string;
-  /** 1-based line of the reference (representative; for the BlastRadius view). */
+  /** The changed file that declares `viaSymbol`. */
+  viaFile: string;
+  /** 1-based line of the first reference. */
   line: number;
-  /** file_rank.rank of the caller file (0 in the degraded/ripgrep path). */
+  /** file_rank.rank of the caller file. */
   rank: number;
+  isTest: boolean;
 }
 
 export interface BlastResult {
   changedSymbols: BlastChangedSymbol[];
+  /** At most `MAX_CALLERS_PER_SYMBOL` per symbol, tests last, then by rank. */
   callers: BlastCallerRow[];
-  /** "METHOD /path" (via extractEndpoints / file_facts) — flat union. */
+  /** "METHOD /path" (from file_facts) — flat union of `factsByFile`. */
   impactedEndpoints: string[];
   /**
-   * Per-caller-file precomputed facts, so consumers (blast) can attribute
-   * endpoints/crons to the changed symbol whose callers live in that file.
-   * Present on the persistent (non-degraded) path; absent otherwise.
+   * By caller file: what is reached through it in at most `BFS_DEPTH` steps,
+   * without test files. A caller file that reaches nothing has no entry.
    */
-  factsByFile?: Record<string, { endpoints: string[]; crons: string[] }>;
-  degraded?: boolean;
+  factsByFile: Record<string, { endpoints: string[]; crons: string[] }>;
+  /** Null when no index was saved. */
+  indexStatus: IndexStatus | null;
+  /** The commit that the lines belong to; null when unknown. */
+  indexedSha: string | null;
+  /** Changed files of a supported type that the index doesn't have. */
+  notIndexedFiles: string[];
+  degraded: boolean;
+  /** Set only when `degraded` is true. */
   reason?: DegradedReason;
 }
 

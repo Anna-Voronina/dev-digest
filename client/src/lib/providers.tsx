@@ -12,7 +12,7 @@ import { ThemeProvider } from "./theme";
 import { RepoProvider } from "./repo-context";
 import { ToastProvider, notify } from "./toast";
 import { ApiError } from "./api";
-import { shouldToastMutationError } from "./mutation-errors";
+import { shouldToastMutationError, shouldToastQueryError } from "./mutation-errors";
 
 function errorMessage(e: unknown): string {
   if (e instanceof Error) return e.message;
@@ -30,12 +30,15 @@ export function createQueryClient(): QueryClient {
       },
     },
     // Global error surfacing (errors anywhere → toast). Mutations toast
-    // (they are user actions), unless their page shows the error itself. Queries only toast on network/5xx —
-    // expected 4xx like a 404 "no tour yet" stay silent for inline empty states.
+    // (they are user actions). Queries only toast on network/5xx — expected 4xx like a 404
+    // "no tour yet" stay silent for inline empty states. Neither toasts when its page shows the error itself.
     queryCache: new QueryCache({
-      onError: (err) => {
+      onError: (err, query) => {
         const status = err instanceof ApiError ? err.status : 500;
-        if (status === 0 || status >= 500) notify.error(errorMessage(err));
+
+        if (shouldToastQueryError(query.meta) && (status === 0 || status >= 500)) {
+          notify.error(errorMessage(err));
+        }
       },
     }),
     mutationCache: new MutationCache({

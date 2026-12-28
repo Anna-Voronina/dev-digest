@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { describe, it, expect, afterEach, vi } from "vitest";
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { renderWithProviders } from "@/test/render";
@@ -76,6 +77,34 @@ describe("CreateConventionSkillModal", () => {
     expect(body).toContain("Rule b");
     expect(body).not.toContain("Rule c");
     expect(body).not.toContain("Rule d");
+  });
+
+  it("moves the focus to the name on opening, and back to the opening button on closing", () => {
+    function Opener() {
+      const [isOpen, setIsOpen] = useState(false);
+
+      return (
+        <>
+          <button onClick={() => setIsOpen(true)}>Open</button>
+          {isOpen && (
+            <CreateConventionSkillModal
+              repoName="acme/payments-api"
+              conventions={CONVENTIONS}
+              onClose={() => setIsOpen(false)}
+            />
+          )}
+        </>
+      );
+    }
+    renderWithProviders(<Opener />);
+    const opener = screen.getByRole("button", { name: "Open" });
+
+    opener.focus();
+    fireEvent.click(opener);
+    expect(screen.getByRole("textbox", { name: "Name" })).toHaveFocus();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+    expect(opener).toHaveFocus();
   });
 
   it("saves the edited text as an extracted skill, says so, and opens it", async () => {
