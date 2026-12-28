@@ -18,6 +18,7 @@
 ## Tool & Library Notes
 <!-- - **YYYY-MM-DD** — <dependency quirk, version gotcha, surprising default> → <how to handle it>. -->
 - **2026-12-27** — Testing against a fake API with the MCP Inspector → it ignores `DEVDIGEST_API_URL` from the terminal and calls the real API on port 3001, where `run_agent_on_pr` starts a paid review without asking → set `env` in a copy of `inspector.json`. Before raising the Inspector's version, check again that it listens only on `127.0.0.1` and refuses requests without its token or from another origin. Evidence: `inspector.json`, `package.json` (`inspect`).
+- **2026-12-28** — In the MCP Inspector, `get_findings` with only `run_id` fails with "repo: Too small" → after a text field is filled in and cleared, the form sends `"repo": ""` instead of leaving it out, and the tool refuses empty text → switch on "Edit as JSON" and send only `{"run_id": "<run id>"}`. It isn't a bug in the tool: a `repo` that is really left out works. Seen in Inspector 2.13.0. Evidence: `src/tools/get-findings.ts` (`inputSchema`).
 
 ## Recurring Errors & Fixes
 <!-- - **YYYY-MM-DD** — <symptom> → cause: <cause> → fix: <fix>. Evidence: `path/file.ts` (`symbol`). -->

@@ -148,6 +148,7 @@ Both answer 404 for a PR that is unknown or belongs to another workspace, and 42
 - **Some changed code files always count as "not in the index":** those in folders that are never indexed, such as `vendor/` and `dist/`, and files over 400 KB. A rebuild can't change that, but the card still offers one.
 - **Only JavaScript and TypeScript files are indexed.**
 - **Imports through a path alias aren't followed.** Callers that import through one, such as `@/` in DevDigest's `client/`, are missing.
+- **Calls through an interface aren't found.** A file that imports only an interface, such as a service that uses its `ports.ts`, isn't listed as a caller of the class behind it.
 - **Passing a symbol as a value, or using it only as a type, isn't a call,** so it makes no caller.
 - **An endpoint or cron job in a comment after code,** or in a block comment without leading stars, still counts.
 - **The graph's caller count can differ from the card's.** The graph counts its boxes, so callers above the limit aren't in it.

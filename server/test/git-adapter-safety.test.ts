@@ -99,7 +99,8 @@ describe('SimpleGitClient.clone', () => {
       (error: Error) => error,
     );
 
-    expect(failure?.message).toContain('127.0.0.1 port 1');
+    // Only the proxy's address: the rest of the text differs between curl versions.
+    expect(failure?.message).toContain('127.0.0.1');
     expect(run(dest, 'remote', 'get-url', 'origin')).toBe('https://github.com/legacy/repo.git');
   });
 

@@ -39,7 +39,7 @@ const EXPECTED_TOOLS = {
   },
   get_blast_radius: {
     description:
-      "Show what a pull request may affect: who calls the symbols in its changed files, and the endpoints and cron jobs they lead to. Endpoints and cron jobs are a file-level estimate, so a listed one may never run the changed code, and some may be missing. Call it before reviewing a PR, or when the user asks what a change can break. Callers are file:line at the indexed commit. Free: it reads DevDigest's saved index and calls no model.",
+      "Show what a pull request may affect: who calls the symbols in its changed files, and the endpoints and cron jobs they lead to. Endpoints and cron jobs are a file-level estimate, so a listed one may never run the changed code, and some may be missing. Some callers may be missing too, such as those that import through a path alias or call through an interface. Call it before reviewing a PR, or when the user asks what a change can break. Callers are file:line at the indexed commit. Free: it reads DevDigest's saved index and calls no model.",
     annotations: { readOnlyHint: true, openWorldHint: true },
     fields: { repo: REPO, pr: PR },
   },
