@@ -56,12 +56,14 @@ describe('buildTestApp', () => {
     expect(database.countConnections()).toBe(0);
 
     // The count does see a client that connects, so zero above means something.
-    const handle = createDb(database.url, { max: 1 });
-    onTestFinished(async () => {
-      await handle.close();
+    const { sql } = createDb(database.url, { max: 1 });
+    // Not awaited: on Linux the driver retries a dropped connection forever.
+    const query = sql`select 1`.catch(() => null);
+    await vi.waitFor(() => {
+      expect(database.countConnections()).toBeGreaterThan(0);
     });
-    await expect(handle.sql`select 1`).rejects.toThrow();
-    expect(database.countConnections()).toBeGreaterThan(0);
+    await sql.end({ timeout: 0 });
+    await query;
   });
 
   it('starts with no keys, whatever the developer has saved', async () => {
