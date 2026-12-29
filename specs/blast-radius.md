@@ -146,9 +146,9 @@ The button starts a re-sync: the server downloads the newest code of the default
 - **AC-28:** IF writing the new files into the clone stops halfway, for example because the disk is full, THEN the server shall put the old commit back if it can. If it can't, the clone can hold old and new files until the next successful re-sync.
 - **AC-27:** IF the clone was deleted from disk, the whole folder or only its `.git`, THEN the re-sync shall fail as "Not cloned", and the old map and its commit shall stay.
 - **AC-9:** IF the index build fails after the download, THEN the server shall keep the new code in the clone.
-- **AC-10:** IF the index build fails, or a restart of the API interrupts it, after it began to replace the old index, THEN the map shall be empty with the reason `index_failed` and no indexed commit, also in the MCP tool. The card then shows the warning "Indexing the repository failed.", "Indexed commit unknown" and the rebuild button.
+- **AC-10:** IF the index build fails, or a restart of the API interrupts it, after it began to replace the old index, THEN the map shall be empty with the reason `index_failed` and no indexed commit, also in the MCP tool, except as [Known limits](#known-limits) says. The card then shows the warning "Indexing the repository failed.", "Indexed commit unknown" and the rebuild button.
 - **AC-11:** IF a rebuild fails as "Index build failed" before it began to replace the old index, also before the download, THEN the old map and its commit shall stay.
-- **AC-12:** WHEN a rebuild follows a failure or an interruption of AC-10, the server shall rebuild the index in full.
+- **AC-12:** WHEN a rebuild follows a failure or an interruption of AC-10, the server shall rebuild the index in full, except as [Known limits](#known-limits) says.
 
 ### Default branch
 
@@ -216,6 +216,7 @@ Any client can do this, not only the card.
 - **A rebuild that a restart of the API interrupts isn't reported as failed.** The card waits 3 minutes and then says the rebuild may still be running. The map can then be empty (AC-10).
 - **Some renames of the default branch break the rebuild.** Git can't keep two branch names in one clone if one is the start of the other, followed by a slash. So a rename from `dev` to `dev/main`, or the other way round, makes every rebuild fail as "Download failed", and the old map stays. Deleting the clone's folder and pressing the refresh button on the pull request list repairs it.
 - **Another page can hide a page's result.** The server keeps only the latest re-sync of a repository. If another page starts a new one before a page has read its own result, that page waits until its 3 minutes are over (AC-3), and doesn't show how its rebuild ended. This can also happen when both pages shared that rebuild (AC-17). After a reload, the page shows the current map.
+- **Two index builds of one repository at once can save a wrong map as complete.** This can happen when a rebuild starts during the index build that follows a first clone or the refresh button, or when a second re-sync starts while the first one still works (AC-18). If one build then fails, the map can miss callers and still count as complete, so it isn't empty (AC-10) and the next rebuild isn't a full one (AC-12). If a re-sync changes the code while a build reads it, the map can mix two commits. The refresh button on the pull request list repairs it when nothing else runs, because it builds the index in full after its download. "Rebuild index" often doesn't: it leaves a complete index as it is without new commits, and otherwise usually reads only the changed files.
 
 Open technical points are in the [backend refactoring backlog](../server/docs/refactoring-backlog.md).
 
@@ -245,3 +246,4 @@ These changes came from the code review:
 
 - 2026-12-29 - changed AC-13, added a known limit - some renames of the default branch make every rebuild fail - git can't keep both names in one clone, and AC-13 had no exception
 - 2026-12-29 - changed AC-5, AC-17, added a known limit - a page can miss how its rebuild ended when another page starts a new one - the server keeps only the latest re-sync, and AC-5 and AC-17 had no exception
+- 2026-12-29 - changed AC-10, AC-12, added a known limit - two index builds of one repository at once can save a wrong map as complete - both replace the same data, and AC-10 and AC-12 had no exception
