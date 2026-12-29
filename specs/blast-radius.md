@@ -1,5 +1,9 @@
 # Blast Radius
 
+- **Status:** approved
+
+Only rules added or changed since 2026-12-29 have an ID, such as AC-1.
+
 Show what a PR may affect outside its diff: who calls the symbols in its changed files, and which endpoints and cron jobs may depend on them. The map is on the PR page and in the MCP tool `get_blast_radius`.
 
 ## Where the data comes from
@@ -101,7 +105,7 @@ The map is incomplete when the index is, when a changed code file isn't in the i
   | Reason | When |
   |---|---|
   | `flag_off` | indexing is switched off |
-  | `index_failed` | indexing the repository failed |
+  | `index_failed` | a rebuild failed, or a restart of the API interrupted it, and the old index was damaged, so the map is empty (AC-10) |
   | `index_partial` | the index is partial, or was built by an older indexer version |
   | `repo_too_large` | the repository has more than 5,000 files, so only part of it is indexed |
   | `no_data` | the repository isn't indexed |
@@ -113,14 +117,54 @@ The map is incomplete when the index is, when a changed code file isn't in the i
 
 ## Rebuild index
 
-The button rebuilds the index from the newest code of the default branch. An index that isn't `full` is rebuilt in full, also without new commits.
+The button starts a re-sync: the server downloads the newest code of the default branch into the clone, then rebuilds the index from it. An index that isn't `full` is rebuilt in full, also without new commits.
 
 - It is in the warning when a rebuild can make the map more complete: the index is incomplete, or a changed code file isn't in it. Otherwise it is in the title row.
 - It doesn't show when indexing is switched off.
 - While it runs, the button is disabled and "Rebuilding…" replaces the commit.
-- When it ends, every loaded map reloads.
-- After 3 minutes the page stops waiting, reloads the maps once and says that the rebuild may still be running.
-- If it can't be started, the card says so.
+
+### How a rebuild ends
+
+- **AC-1:** WHEN a rebuild succeeds, or fails as "Index build failed", the page shall reload every loaded map.
+- **AC-2:** WHEN the index was built but is incomplete, the rebuild shall count as a success: no red alert, only the warning under [Incomplete map](#incomplete-map).
+- **AC-3:** IF a rebuild hasn't ended after 3 minutes, THEN the page shall stop waiting, reload the maps once and show "The rebuild is taking longer than 3 minutes. It may still be running, so reload the page later."
+- **AC-4:** IF a rebuild can't be started, THEN the card shall show "The rebuild couldn't be started."
+- **AC-5:** IF a rebuild fails, THEN the card shall show the text for its reason:
+
+  | Reason | When | Text |
+  |---|---|---|
+  | Download failed | GitHub can't be reached or refuses access, the default branch can't be found, or the new code can't be put in place | "The rebuild failed: the code couldn't be downloaded. Check your connection and the GitHub token in Settings." |
+  | Not cloned | the repository isn't cloned yet, or its clone was deleted from disk | "The rebuild failed: the repository isn't cloned yet. If you just added it, wait a moment. Otherwise, use the refresh button on the pull request list to clone it." |
+  | Index build failed | the new code is in place, but no index could be built from it, or DevDigest itself failed before the download, for example on a database error | "The rebuild failed: the index couldn't be built." |
+
+- **AC-6:** The card shall show the texts of AC-3 to AC-5 in a red alert, below the totals and the warning and above the list of symbols, and announce it to screen readers. No toast shows as well.
+- **AC-7:** The alert shall stay until the user starts another rebuild or reloads the page. After the user leaves the page, it is kept for 5 minutes.
+
+### What a failed rebuild leaves behind
+
+- **AC-8:** IF the download fails, THEN the server shall leave the clone and the saved index as they are, so the map and its commit stay. AC-28 is the only exception, and only for the clone.
+- **AC-28:** IF writing the new files into the clone stops halfway, for example because the disk is full, THEN the server shall put the old commit back if it can. If it can't, the clone can hold old and new files until the next successful re-sync.
+- **AC-27:** IF the clone was deleted from disk, the whole folder or only its `.git`, THEN the re-sync shall fail as "Not cloned", and the old map and its commit shall stay.
+- **AC-9:** IF the index build fails after the download, THEN the server shall keep the new code in the clone.
+- **AC-10:** IF the index build fails, or a restart of the API interrupts it, after it began to replace the old index, THEN the map shall be empty with the reason `index_failed` and no indexed commit, also in the MCP tool. The card then shows the warning "Indexing the repository failed.", "Indexed commit unknown" and the rebuild button.
+- **AC-11:** IF a rebuild fails as "Index build failed" before it began to replace the old index, also before the download, THEN the old map and its commit shall stay.
+- **AC-12:** WHEN a rebuild follows a failure or an interruption of AC-10, the server shall rebuild the index in full.
+
+### Default branch
+
+- **AC-13:** WHEN a re-sync runs, the server shall ask GitHub for the repository's current default branch and download the code of that branch, also when the branch was renamed or isn't `main`.
+- **AC-14:** WHEN a re-sync has downloaded the code, the server shall save the name of that branch as the repository's default branch.
+- **AC-15:** IF GitHub doesn't name a default branch, THEN the re-sync shall fail as "Download failed", and never use the saved branch instead.
+- **AC-16:** WHEN a new repository has been cloned for the first time, the server shall save its real default branch.
+- **AC-25:** IF GitHub names a new default branch, but the download then fails, THEN the server shall keep the old name saved until a download works.
+- **AC-26:** IF the default branch of a new repository can't be found after the first clone, THEN adding the repository shall still succeed, with `main` saved until the next successful re-sync corrects it.
+
+A repository that was added earlier can have `main` saved until its next re-sync.
+
+### Two rebuilds at once
+
+- **AC-17:** WHILE a re-sync of a repository is running and was started at most 3 minutes ago, WHEN another one is requested, the server shall start no second one and answer with the ID of the running one. Both pages then show the same result.
+- **AC-18:** WHILE a re-sync of a repository is running and was started more than 3 minutes ago, WHEN another one is requested, the server shall start a new one with its own ID.
 
 ## MCP tool
 
@@ -138,8 +182,22 @@ The button rebuilds the index from the newest code of the default branch. An ind
 |---|---|
 | `GET /pulls/:id/blast` | the `BlastRadius` contract, plus totals, `degraded`, `reason`, the indexed commit and the coverage of the PR's files |
 | `GET /pulls/:id/history` | the `PrHistory` contract, plus the numbers of checked and all files |
+| `POST /repos/:id/resync` | 202 at once, with the ID of the re-sync. It runs in the background |
+| `GET /repos/:id/index-state` | the state of the saved index, plus the repository's latest re-sync |
 
-Both answer 404 for a PR that is unknown or belongs to another workspace, and 422 for an id that isn't a UUID. `history` also answers 400 without a GitHub token, 502 when GitHub fails and 429 above 30 requests a minute.
+The first two answer 404 for a PR that is unknown or belongs to another workspace. All four answer 422 for an id that isn't a UUID. `history` also answers 400 without a GitHub token, 502 when GitHub fails and 429 above 30 requests a minute.
+
+- **AC-19:** IF the repository is unknown or belongs to another workspace, THEN `POST /repos/:id/resync` and `GET /repos/:id/index-state` shall answer 404, and no re-sync shall start.
+
+### Reading the result of a re-sync
+
+Any client can do this, not only the card.
+
+- **AC-20:** `POST /repos/:id/resync` shall return the ID of the re-sync. An answer without an ID means that it couldn't be started.
+- **AC-21:** `GET /repos/:id/index-state` shall return the re-sync that was started last: its ID, its state (running, done or failed) and, only when it failed, one of the three reasons of AC-5. Without a known re-sync this part is empty. The other fields stay as they are.
+- **AC-22:** The state shall be "running" from the request until the work has really ended, also when the server's own limit of 2 minutes for background jobs has passed. A failure after that limit is still reported as "failed".
+- **AC-23:** The page shall take a result only from the re-sync with the ID it got from `POST`. WHILE the answer shows another one or none, or can't be read, it shall keep waiting, up to the 3 minutes of AC-3.
+- **AC-24:** The server shall send only the reason of a failure, never the original error, because that can contain local paths. The original error goes to the server's log.
 
 ## Known limits
 
@@ -155,7 +213,7 @@ Both answer 404 for a PR that is unknown or belongs to another workspace, and 42
 - **Prior PRs can be missed.** Only merged ones are listed, found through the last 10 commits of the 20 most changed files.
 - **At most 100 files of a PR are saved.**
 - **The map can be emptier while a rebuild runs,** and isn't marked incomplete for that.
-- **A rebuild that can't download the code isn't reported as failed,** for example for a repository whose default branch isn't `main`. The card waits 3 minutes and then says the rebuild may still be running.
+- **A rebuild that a restart of the API interrupts isn't reported as failed.** The card waits 3 minutes and then says the rebuild may still be running. The map can then be empty (AC-10).
 
 Open technical points are in the [backend refactoring backlog](../server/docs/refactoring-backlog.md).
 
@@ -165,3 +223,18 @@ Open technical points are in the [backend refactoring backlog](../server/docs/re
 - Client: `client/src/domains/blast/` and `BlastRadiusCard` in `client/src/app/repos/[repoId]/pulls/[number]/_components/`
 - MCP: `mcp-server/src/tools/get-blast-radius.ts`, `mcp-server/src/blast-answer.ts`
 - `server/test/blast-helpers.test.ts`, `server/test/blast.it.test.ts`, `server/test/repo-intel-blast.test.ts`, `server/test/repo-intel-resolve.it.test.ts`, `BlastRadiusCard.test.tsx`, `mcp-server/test/blast-answer.test.ts`
+- Re-sync: `client/src/lib/hooks/repo-intel.ts` with `repo-intel.test.tsx`, `server/test/repo-intel-resync.test.ts`
+
+## Changelog
+
+- 2026-12-29 - added AC-1 to AC-12, removed the known limit about failed downloads - a rebuild that fails shows a red alert with its reason, and a damaged index gives an empty map - a failure looked like a slow rebuild, and a repository that isn't cloned counted as a success
+- 2026-12-29 - added AC-13 to AC-16, AC-25, AC-26 - the real default branch comes from GitHub and is saved - re-sync worked only for `main`
+- 2026-12-29 - added AC-17, AC-18 - a second re-sync joins the running one - two at once could block each other and report a false failure
+- 2026-12-29 - added AC-19 to AC-24 - a client can read the result of its re-sync, and both endpoints answer 404 for a repository of another workspace - no endpoint returned the failure, and the workspace wasn't checked
+
+These changes came from the review before planning:
+
+- 2026-12-29 - added AC-27, changed AC-5 - a clone that was deleted from disk counts as "Not cloned", and that text tells the user to wait after adding a repository - this case was missing, and a new repository may still be cloning
+- 2026-12-29 - changed AC-1, AC-5, AC-11 - a failure of DevDigest itself before the download counts as "Index build failed" - it had no reason
+- 2026-12-29 - added AC-28, changed AC-8 - the server puts the old commit back if writing the new files stops halfway - AC-8 couldn't be kept in this case
+- 2026-12-29 - changed AC-10, AC-12 - they also apply when a restart of the API interrupts the index build - a damaged index could still count as complete
