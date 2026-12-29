@@ -129,7 +129,7 @@ The button starts a re-sync: the server downloads the newest code of the default
 - **AC-2:** WHEN the index was built but is incomplete, the rebuild shall count as a success: no red alert, only the warning under [Incomplete map](#incomplete-map).
 - **AC-3:** IF a rebuild hasn't ended after 3 minutes, THEN the page shall stop waiting, reload the maps once and show "The rebuild is taking longer than 3 minutes. It may still be running, so reload the page later."
 - **AC-4:** IF a rebuild can't be started, THEN the card shall show "The rebuild couldn't be started."
-- **AC-5:** IF a rebuild fails, THEN the card shall show the text for its reason:
+- **AC-5:** IF a rebuild fails, THEN the card shall show the text for its reason, except as [Known limits](#known-limits) says:
 
   | Reason | When | Text |
   |---|---|---|
@@ -152,7 +152,7 @@ The button starts a re-sync: the server downloads the newest code of the default
 
 ### Default branch
 
-- **AC-13:** WHEN a re-sync runs, the server shall ask GitHub for the repository's current default branch and download the code of that branch, also when the branch was renamed or isn't `main`.
+- **AC-13:** WHEN a re-sync runs, the server shall ask GitHub for the repository's current default branch and download the code of that branch, also when the branch was renamed or isn't `main`. Some renames are an exception, see [Known limits](#known-limits).
 - **AC-14:** WHEN a re-sync has downloaded the code, the server shall save the name of that branch as the repository's default branch.
 - **AC-15:** IF GitHub doesn't name a default branch, THEN the re-sync shall fail as "Download failed", and never use the saved branch instead.
 - **AC-16:** WHEN a new repository has been cloned for the first time, the server shall save its real default branch.
@@ -163,7 +163,7 @@ A repository that was added earlier can have `main` saved until its next re-sync
 
 ### Two rebuilds at once
 
-- **AC-17:** WHILE a re-sync of a repository is running and was started at most 3 minutes ago, WHEN another one is requested, the server shall start no second one and answer with the ID of the running one. Both pages then show the same result.
+- **AC-17:** WHILE a re-sync of a repository is running and was started at most 3 minutes ago, WHEN another one is requested, the server shall start no second one and answer with the ID of the running one. Both pages then show the same result, except as [Known limits](#known-limits) says.
 - **AC-18:** WHILE a re-sync of a repository is running and was started more than 3 minutes ago, WHEN another one is requested, the server shall start a new one with its own ID.
 
 ## MCP tool
@@ -214,6 +214,8 @@ Any client can do this, not only the card.
 - **At most 100 files of a PR are saved.**
 - **The map can be emptier while a rebuild runs,** and isn't marked incomplete for that.
 - **A rebuild that a restart of the API interrupts isn't reported as failed.** The card waits 3 minutes and then says the rebuild may still be running. The map can then be empty (AC-10).
+- **Some renames of the default branch break the rebuild.** Git can't keep two branch names in one clone if one is the start of the other, followed by a slash. So a rename from `dev` to `dev/main`, or the other way round, makes every rebuild fail as "Download failed", and the old map stays. Deleting the clone's folder and pressing the refresh button on the pull request list repairs it.
+- **Another page can hide a page's result.** The server keeps only the latest re-sync of a repository. If another page starts a new one before a page has read its own result, that page waits until its 3 minutes are over (AC-3), and doesn't show how its rebuild ended. This can also happen when both pages shared that rebuild (AC-17). After a reload, the page shows the current map.
 
 Open technical points are in the [backend refactoring backlog](../server/docs/refactoring-backlog.md).
 
@@ -238,3 +240,8 @@ These changes came from the review before planning:
 - 2026-12-29 - changed AC-1, AC-5, AC-11 - a failure of DevDigest itself before the download counts as "Index build failed" - it had no reason
 - 2026-12-29 - added AC-28, changed AC-8 - the server puts the old commit back if writing the new files stops halfway - AC-8 couldn't be kept in this case
 - 2026-12-29 - changed AC-10, AC-12 - they also apply when a restart of the API interrupts the index build - a damaged index could still count as complete
+
+These changes came from the code review:
+
+- 2026-12-29 - changed AC-13, added a known limit - some renames of the default branch make every rebuild fail - git can't keep both names in one clone, and AC-13 had no exception
+- 2026-12-29 - changed AC-5, AC-17, added a known limit - a page can miss how its rebuild ended when another page starts a new one - the server keeps only the latest re-sync, and AC-5 and AC-17 had no exception
