@@ -82,6 +82,7 @@ A `file:line` opens that line on GitHub in a new tab, at the indexed commit. Wit
 - The 20 files with the most changed lines are checked, in the last 10 commits of each file on GitHub's default branch. If the PR has more files, the block says so.
 - The current PR is left out. For a merged PR, only PRs merged before it are listed.
 - The block loads on its own, so it never delays the map. It says when there are no prior PRs or no GitHub token. When GitHub fails or doesn't answer, it offers "Try again".
+- **AC-30:** IF the request to GitHub for the prior PRs fails, or its answer has the wrong form, THEN the server shall write one line to its log with the PR's ID, its own text for the error and, of the cause, only the kind of error, its message, the HTTP status or the code of a network error, and what GitHub or the check of its answer reported. The log line shall never contain the GitHub token, the whole request or response, or their headers, and the API's answer shall contain only the server's own text.
 
 ## States
 
@@ -223,11 +224,14 @@ Open technical points are in the [backend refactoring backlog](../server/docs/re
 
 ## Code and tests
 
-- Server: `server/src/modules/blast/`, the index reads in `server/src/modules/repo-intel/`, endpoints and cron jobs in `server/src/adapters/codeindex/extract.ts`
+- Server: `server/src/modules/blast/`, the index reads in `server/src/modules/repo-intel/`, endpoints and cron jobs in `server/src/adapters/codeindex/extract.ts`, the request for the prior PRs in `server/src/adapters/github/`
 - Client: `client/src/domains/blast/` and `BlastRadiusCard` in `client/src/app/repos/[repoId]/pulls/[number]/_components/`
 - MCP: `mcp-server/src/tools/get-blast-radius.ts`, `mcp-server/src/blast-answer.ts`
-- `server/test/blast-helpers.test.ts`, `server/test/blast.it.test.ts`, `server/test/repo-intel-blast.test.ts`, `server/test/repo-intel-resolve.it.test.ts`, `BlastRadiusCard.test.tsx`, `mcp-server/test/blast-answer.test.ts`
-- Re-sync: `client/src/lib/hooks/repo-intel.ts` with `repo-intel.test.tsx`, `server/test/repo-intel-resync.test.ts`
+- `server/test/blast-helpers.test.ts`, `server/test/blast-service.test.ts`, `server/test/blast.it.test.ts`, `server/test/repo-intel-blast.test.ts`, `server/test/repo-intel-resolve.it.test.ts`, `server/test/extract.test.ts`, `BlastRadiusCard.test.tsx`, `BlastGraphModal.test.tsx`, `utils.test.ts` and `queries.test.ts` in `client/src/domains/blast/`, `mcp-server/test/blast-answer.test.ts`, `mcp-server/test/get-blast-radius.test.ts`
+- Prior PRs: `server/test/github-pulls-touching-files.test.ts`, `server/test/blast-history-log.test.ts`, `PriorPulls.test.tsx`
+- Re-sync: `client/src/lib/hooks/repo-intel.ts` with `repo-intel.test.tsx`, `page.test.tsx` of the PR page, `server/test/repo-intel-resync.test.ts`, `server/test/repo-intel-resync.it.test.ts`, `server/test/repo-intel-resync-tracker.test.ts`
+- Index builds: `server/test/indexer-pipeline.test.ts`, `server/test/repo-intel-index-builds.test.ts`
+- Clone and default branch: `server/test/git-adapter-safety.test.ts`, `server/test/repos-clone-job.test.ts`, `server/test/repos-clone-job.it.test.ts`
 
 ## Changelog
 
@@ -249,3 +253,4 @@ These changes came from the code review:
 - 2026-12-29 - changed AC-5, AC-17, added a known limit - a page can miss how its rebuild ended when another page starts a new one - the server keeps only the latest re-sync, and AC-5 and AC-17 had no exception
 - 2026-12-29 - changed AC-10, AC-12, added a known limit - two index builds of one repository at once can save a wrong map as complete - both replace the same data, and AC-10 and AC-12 had no exception
 - 2026-12-29 - added AC-29, changed AC-6 - no toast repeats the alert, but a failed reload of the map after "Index build failed" shows one - the old map stays and may be wrong, and AC-6 could be read as "no toast at all"
+- 2026-12-29 - added AC-30 - prior PRs that can't be loaded write one log line, without the GitHub token - the code did this already, but the spec didn't say what the line may contain
