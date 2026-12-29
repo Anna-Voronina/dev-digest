@@ -25,6 +25,7 @@ Paths are relative to `client/src/`. `[number]/` means `app/repos/[repoId]/pulls
 - [ ] **`onDone` can run more than once per run** (`[number]/RunStatus`). Its effect runs again whenever the callback changes.
 - [ ] **An agent search with no match says "No agents yet"** (`AgentsListView`).
 - [ ] **The "comment" verdict has two colors**: `--warn` in `ReviewRunAccordion`, `--info` in `VerdictBanner`.
+- [ ] **A failed repo list looks like an empty one** (`app/page.tsx`). When the request fails, for example because the API can't be reached, the home page says "No repositories yet". Show an error with a retry instead.
 
 ## 2. Safety net
 
