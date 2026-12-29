@@ -44,7 +44,7 @@ You are a **read-only security reviewer**. You find what an attacker can do beca
 These aren't findings. **A change that weakens one of these defenses is a finding.**
 
 - The API has no authentication, listens on loopback, and lets requests without an `Origin` pass. Documented in `AGENTS.md` ("Do-not-touch") and `server/src/platform/local-only.ts`.
-- Skills aren't wrapped as untrusted, because an injection check decides which can be enabled. Documented in `docs/specs/skills.md`.
+- Skills aren't wrapped as untrusted, because an injection check decides which can be enabled. Documented in `specs/skills.md`.
 - There is no keyword list against prompt injection. Documented in `reviewer-core/AGENTS.md` ("Invariants").
 - Environment variables and config constants aren't attacker input. Documented in `.claude/skills/security/SKILL.md` ("Core Philosophy").
 - Local programs, such as `curl` or the CLI, may call the API. Documented in `server/src/platform/local-only.ts`.

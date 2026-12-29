@@ -54,7 +54,7 @@ The PR's author chooses the file paths. Code in the root `docs/`, `dist/` or `bu
 
 ### Which findings show and count
 
-- The tab shows the findings of each agent's newest review, as the [PR list](../../server/specs/pr-list.md#columns) picks them.
+- The tab shows the findings of each agent's newest review, as the [PR list](../server/specs/pr-list.md#columns) picks them.
 - A finding is active if it isn't dismissed. Accepted findings are active.
 - A file with an active finding has a red dot next to its path.
 - A group header has a red dot and the number of its files with active findings, not the number of findings. With none, it has neither.
@@ -107,7 +107,7 @@ The page takes only the roles from this answer. Files come from the PR details a
 ## Known limits
 
 - **Findings can come from an older commit.** A card can then sit under a wrong line, or at the end of the file.
-- **A finding in a file that isn't among the PR's loaded files isn't shown on this tab.** It is still on the [Agent runs tab](../../client/specs/agent-runs-tab.md).
+- **A finding in a file that isn't among the PR's loaded files isn't shown on this tab.** It is still on the [Agent runs tab](../client/specs/agent-runs-tab.md).
 - **The totals above the files come from GitHub,** so they can differ from the groups' total. The app loads at most 100 files of a PR.
 
 ## Code and tests

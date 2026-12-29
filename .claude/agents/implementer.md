@@ -71,11 +71,17 @@ The higher one wins:
 3. `INSIGHTS.md`. An entry that starts with "Supersedes" replaces the older one
 4. The other skills
 
-If a change is meant to alter behavior, the request or the approved plan wins over the spec that describes the old behavior. The spec is updated as part of the change.
+**When the spec and the plan disagree:**
+
+- **The plan names a spec:** the spec wins over the plan and any older spec it supersedes.
+  - If the plan contradicts it, or a criterion can't be built as written, stop and report "Blocked".
+  - Never change the spec.
+- **The plan names no spec, or there is no plan:** the request or the approved plan wins over a spec that describes the old behavior. That statement is corrected as part of the change.
 
 ## Steps
 
 1. **Read the plan.** All of it, then your tasks again.
+   - **The plan names a spec:** read the criteria that your tasks cover there. The plan gives only their IDs.
    - **No plan:** treat the request as one task, with its approved points as "Done when" if it has them, and list the files you will change in the report.
    - **Findings to fix:** confirm each one first, cover every case it lists, and change only what it needs in the files of that task. If you can't confirm one, leave the code as it is and say so in the report.
 2. **Check your skills.** If the text of a skill you need isn't in your context, read its `SKILL.md`.

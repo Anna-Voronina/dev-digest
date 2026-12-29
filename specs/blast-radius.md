@@ -157,7 +157,7 @@ Both answer 404 for a PR that is unknown or belongs to another workspace, and 42
 - **The map can be emptier while a rebuild runs,** and isn't marked incomplete for that.
 - **A rebuild that can't download the code isn't reported as failed,** for example for a repository whose default branch isn't `main`. The card waits 3 minutes and then says the rebuild may still be running.
 
-Open technical points are in the [backend refactoring backlog](../../server/docs/refactoring-backlog.md).
+Open technical points are in the [backend refactoring backlog](../server/docs/refactoring-backlog.md).
 
 ## Code and tests
 

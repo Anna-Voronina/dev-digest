@@ -13,7 +13,7 @@ export const CONVENTION_SKILL_NAME = "repo-conventions";
 
 /**
  * Description a skill made from conventions starts with. The reviewer reads it
- * first, as an instruction (see docs/specs/skills.md), so it isn't UI text.
+ * first, as an instruction (see specs/skills.md), so it isn't UI text.
  */
 export const CONVENTION_SKILL_DESCRIPTION =
   "Flag code that breaks the house conventions below as a SUGGESTION, or a WARNING if it spreads the wrong pattern to new files. Name the convention and cite the file and line. Don't flag code the change didn't touch.";

@@ -8,7 +8,7 @@ List what must be done or known before running this change: new dependencies, mi
 
 ## References
 
-- **Plan or spec:** `docs/plans/`, `docs/specs/` or `<package>/specs/`
+- **Plan or spec:** `docs/plans/`, `specs/` or `<package>/specs/`
 - **Issue or ticket:** code and link
 - **Optional:** screenshots, screencasts or other links
 

@@ -97,18 +97,18 @@ The sources set the highest possible level. The model can only lower it.
 ## In a review
 
 - The intent goes into the review prompt as untrusted data.
-- At high or medium confidence, the model labels each finding against it, and minor out-of-scope findings are hidden. A missing source alone doesn't turn this off. What stays visible: [scope filter](../../reviewer-core/specs/review-output.md#scope-filter).
+- At high or medium confidence, the model labels each finding against it, and minor out-of-scope findings are hidden. A missing source alone doesn't turn this off. What stays visible: [scope filter](../reviewer-core/specs/review-output.md#scope-filter).
 - At low confidence, nothing is labelled or hidden.
 - Without an intent, the prompt and the answer format are those of a review without this feature.
 - The score, finding count and blockers count only visible findings.
 
-For the steps of a run, see [life of a review run](../../server/docs/review-run-lifecycle.md).
+For the steps of a run, see [life of a review run](../server/docs/review-run-lifecycle.md).
 
 ## On the PR page
 
 - The Intent card is at the top of the Overview tab. It shows the summary, both scope lists, the confidence, the sources and the missing context. At low confidence, it also says why.
 - It has a button to generate or regenerate the intent, and says when the PR has changed since the intent was generated. That is judged from the PR data saved in the app.
-- For the tag on findings, see [Agent runs tab](../../client/specs/agent-runs-tab.md#out-of-scope-findings).
+- For the tag on findings, see [Agent runs tab](../client/specs/agent-runs-tab.md#out-of-scope-findings).
 - The run details show the intent that went into the prompt.
 
 ## API
@@ -136,7 +136,7 @@ It's optional and added in Settings → API Keys. It is checked before it's save
 | Receiver | What it gets |
 |---|---|
 | The intent model's provider | title, description (without HTML comments), changed file names, hunk headers with the code on those lines, texts of the read issues, documents and tickets, and names of the missing sources |
-| The review agent's provider | what a review sends anyway (see [review context](../../server/README.md#review-context-non-obvious)), plus the summary and scope lists, which can repeat what the sources say |
+| The review agent's provider | what a review sends anyway (see [review context](../server/README.md#review-context-non-obvious)), plus the summary and scope lists, which can repeat what the sources say |
 | GitHub | issue numbers and file paths to read |
 | Linear | ticket IDs to read |
 

@@ -24,6 +24,26 @@ Where the practices in the agent files come from. How the agents work together i
 | One feature at a time | [Long-running agents](https://www.anthropic.com/engineering/effective-harnesses-for-long-running-agents) | "Splitting into tasks" | `description` |
 | Parallel workers own different files | [Agent teams](https://code.claude.com/docs/en/agent-teams) | "Splitting into tasks" | "Rules" |
 
+## Sources for `spec-creator`
+
+All links opened on 2026-12-29, and each page supports its practice.
+
+| Practice | Source | In `spec-creator.md` |
+| --- | --- | --- |
+| Criteria in five sentence patterns and their combination | [EARS](https://alistairmavin.com/ears/) | "Acceptance criteria" |
+| What, not how, and open points marked instead of guessed | [Spec Kit](https://github.com/github/spec-kit/blob/main/spec-driven.md) | "Rules", "What belongs in a spec" |
+| The spec stays after the build and changes with the feature | [Three SDD tools](https://martinfowler.com/articles/exploring-gen-ai/sdd-3-tools.html), "spec-anchored" | "Updating an existing spec" |
+| The user is interviewed before the spec is written | [Best practices](https://code.claude.com/docs/en/best-practices) | "Steps", "Questions" |
+| Questions go through the main session, because subagents can't ask the user | [Subagents](https://code.claude.com/docs/en/sub-agents) | "Answer format" |
+
+**Team decisions:**
+
+- **Questions:** six fixed categories, from data and loading to edge cases. The main session starts any research.
+- **Spec format:** in English, 1-3 pages, with fixed sections, a status and a changelog. Optional sections are left out when empty. Each input is labeled as reused, calculated by code, a new model call or user input.
+- **Criteria:** their IDs never change. The plan, the tests and the verification refer to them by ID.
+- **Tests:** expected results come from the spec, not from the code.
+- **Files:** dates in the names instead of numbers. Which folders the agent may write to is a written rule, without a hook.
+
 ## Sources for the other agents
 
 Collected while planning these agents. All links opened on 2026-12-25, but whether each page supports its practice wasn't checked again. The plan for these agents is in [`docs/plans/`](../../docs/plans/2026-12-25-pipeline-agents.md).

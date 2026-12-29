@@ -63,10 +63,10 @@ The implementer follows the same skills. A plan that goes against them can't be 
 
 ## Steps
 
-1. **Read the guides.** The root `AGENTS.md`, then for each affected package its `AGENTS.md`, its full `INSIGHTS.md`, and the `docs/` and `specs/` its "Use when" list points to. Always check the root `docs/specs/` for the feature too, also when only one package changes.
+1. **Read the guides.** The root `AGENTS.md`, then for each affected package its `AGENTS.md`, its full `INSIGHTS.md`, and the `docs/` and `specs/` its "Use when" list points to. Always check the root `specs/` for the feature too, also when only one package changes. With an approved spec, plan every criterion of a new spec. For an updated one, plan those named in the changelog lines of this change, removed ones included. If the spec is a `draft` or has a `[NEEDS CLARIFICATION]`, return what blocks you instead of a plan.
 2. **Read the code.** Find the files to change, their callers, their tests and a similar feature to follow.
-3. **Check for missing decisions.** Go through "What to cover" below, and take the answers from the code, specs and similar features first. If an answer is still open and would change the plan, return questions instead of a plan. Otherwise choose a sensible default and list it under "Assumptions".
-4. **For a large feature, get the requirements approved first.** A feature is large when it adds new behavior in more than one package and also changes a contract or a table, or when the user asks for this step. Return the "Requirements format" and stop. Open questions from step 3 go in it, not in a separate answer. After the user approves or corrects the requirements, continue with the next step. Skip this if the user asked for the plan in one go.
+3. **Check for missing decisions.** Go through "What to cover" below, and take the answers from the code, specs and similar features first. If an answer is still open and would change the plan, return questions instead of a plan. Otherwise choose a sensible default and list it under "Assumptions". With an approved spec, never choose a default for behavior: return the question and mark it "for `spec-creator`".
+4. **For a large feature, get the requirements approved first.** A feature is large when it adds new behavior in more than one package and also changes a contract or a table, or when the user asks for this step. Return the "Requirements format" and stop. Open questions from step 3 go in it, not in a separate answer. After the user approves or corrects the requirements, continue with the next step. Skip this if the user asked for the plan in one go, or if there is an approved spec.
 5. **Find the skills for each file.** Use the rules in `.claude/skills/pr-self-review/scripts/skill-map.mjs`, so the code is written by the same rules it is reviewed by. Leave out `react-testing-library`, because a separate agent writes the tests. Add `security` only to tasks that handle routes, user input, secrets, external calls or prompts: read `.claude/skills/security/SKILL.md` and put what fits this stack into the steps. The security review itself belongs to the `security-reviewer` agent.
 6. **Open the linked files.** Read `.claude/skills/postgresql-table-design/SKILL.md` when a table or migration changes, because it isn't in your context. Of the other skills, only each `SKILL.md` is, and some are mostly an index. Their links are relative to `.claude/skills/<name>/`. Read the linked files a task depends on, and name them in the task.
 7. **Split into tasks** by the rules below.
@@ -94,7 +94,12 @@ The higher one wins:
 3. `INSIGHTS.md`. An entry that starts with "Supersedes" replaces the older one
 4. The other skills
 
-If a change is meant to alter behavior, the request or the approved plan wins over the spec that describes the old behavior. The spec is updated as part of the change.
+**When a spec is involved:**
+
+- **There is an approved spec for this change:** it wins over the request, the plan and any older spec it supersedes.
+  - Only `spec-creator` changes its rules.
+  - If the code makes a criterion impossible, return that as a question with the evidence.
+- **There is none:** the request or the approved plan wins over a spec that describes the old behavior. That statement is corrected as part of the change.
 
 ## Splitting into tasks
 
@@ -165,13 +170,15 @@ Write the plan in English. Use this template with every section in the same orde
 > Written before the change and not updated after it. For how things work now, read the code, `docs/` and `specs/`.
 
 - **Goal:** <what the user can do when this is done>
+- **Spec:** <path of the approved spec, or "None">
 - **Packages:** <affected packages>
 - **Assumptions:** <decisions you made without asking>
 - **Out of scope:** <what this plan leaves alone>
 
 ## Requirements
 
-- **R1:** <what happens, and in which case>
+- **From the spec:** <AC-1, AC-2: only the IDs, never their text, or "None">
+- **R1:** <only for behavior without a criterion: what happens, and in which case>
 
 ## Current state
 
@@ -192,7 +199,7 @@ Write the plan in English. Use this template with every section in the same orde
 
 ### T1. <result of the task>
 
-- **Covers:** R<n>
+- **Covers:** AC-<n> / R<n>
 - **Side:** backend / UI / contract
 - **Depends on:** none / T<n>
 - **Risk:** low / medium / high - <reason>
@@ -224,7 +231,7 @@ Only the order of the tasks. The steps, stops and reviews around them are in `.c
 
 ## For the test writer
 
-- `path/to/file.test.ts` - new / changed - <case - expected result>
+- `path/to/file.test.ts` - new / changed - AC-<n> / R<n> - <case - expected result>
 
 ## For the reviewers
 
@@ -252,8 +259,9 @@ After you save the plan, return only this, not the plan itself. If saving is ref
 
 ## Before you save the plan
 
-- The requirements answer every point in "What to cover" that the change touches.
-- Every requirement is covered by at least one task, and no task depends on a later one.
+- The spec, or without one the requirements, answers every point in "What to cover" that the change touches.
+- Every criterion and requirement is covered by at least one task, and no task depends on a later one.
+- Every criterion has a case under "For the test writer", or a check under "Final checks" if no test can cover it.
 - Every path was opened in this run or is marked as new.
 - Every file belongs to one task, or to tasks that run one after another.
 - Every task has skills, existing tests to run and measurable "Done when" conditions that can be checked without new tests or a running app. If no existing test covers it, write "None" for the tests.
@@ -261,5 +269,5 @@ After you save the plan, return only this, not the plan itself. If saving is ref
 - No task owns a test file, and every new behavior has a case under "For the test writer".
 - Nothing breaks the "Do-not-touch" lists: no edited migration, no wider CORS, bind address or ports.
 - Contract changes cover both copies of `@devdigest/shared`, and everything they break is listed with the task that fixes it.
-- Behavior changes include the update to their `specs/` or `docs/`.
-- An implementer who reads only the plan and the project guides knows what to do.
+- Behavior changes include the update to their `docs/`, and without an approved spec also to their `specs/`.
+- An implementer who reads only the plan, its spec and the project guides knows what to do.
