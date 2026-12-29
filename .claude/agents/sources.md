@@ -44,6 +44,17 @@ All links opened on 2026-12-29, and each page supports its practice.
 - **Tests:** expected results come from the spec, not from the code.
 - **Files:** dates in the names instead of numbers. A hook limits the folders the agent may write to.
 
+## Sources for the order of steps
+
+From the saved runs of five features, Safe errors to Blast Radius:
+
+- **Bug review before the tests:** the two reviewers don't look for ordinary bugs, and `/pr-self-review` found them only after the tests. Tested on the code from before those reviews, `/code-review` found both known bugs in Smart Diff and 3 of the 7 known warnings in Blast Radius. It also found bugs that `/pr-self-review` had missed. So there is no bug reviewer of our own, and `/pr-self-review` stays for the rest. The text it gets now, with the spec and the plan, is untested.
+- **Early check by `plan-verifier`:** the main gaps it found at the end were already visible at the first review.
+- **The user looks at the page before the reviews:** later design changes led to more reviews and tests.
+- **Build in a new chat:** the main chat was the biggest cost, mostly from reading its own history again.
+- **A new reviewer after a long wait:** continuing an old one costs much more then. The cost of a new one is untested.
+- **"Done when" stays in the final check:** otherwise only the implementer checks it.
+
 ## Sources for the other agents
 
 Collected while planning these agents. All links opened on 2026-12-25, but whether each page supports its practice wasn't checked again. The plan for these agents is in [`docs/plans/`](../../docs/plans/2026-12-25-pipeline-agents.md).

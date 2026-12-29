@@ -28,7 +28,7 @@
   - `server/src/vendor/shared` (used by server + reviewer-core)
   - `client/src/vendor/shared` (a copy that has already drifted)
 - Where a skill differs from an `AGENTS.md`, the `AGENTS.md` wins. `server/AGENTS.md` and `client/AGENTS.md` list more differences:
-  - `zod`: version 3 is installed, so v4-only features don't work
+  - `zod`: version 3 is installed, so v4-only features don't work. Only `mcp-server/` has version 4
   - `security`: written for Express, MongoDB and JWT, so apply only what fits this stack
 - Package knowledge lives in two folders:
   - `docs/`: how something works now

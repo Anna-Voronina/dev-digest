@@ -38,7 +38,7 @@ These change behavior.
 
 ### 4. Finish a run in one transaction (M, after item 1) ✔
 
-- **Problem:** the review, findings, reviewed commit, run and trace are five separate writes. If saving the trace fails, a paid, successful run becomes `failed` and its cost is lost.
+- **Problem:** the review, findings, reviewed commit, run and trace are five separate writes. If saving the trace fails, a paid, successful run becomes `failed` and its cost is lost. If saving the findings fails, an empty review stays and hides the agent's earlier findings.
 - **Fix:** one repository method saves the first four in a transaction, and only if the run is still `running`. Save the trace afterwards, so it can't fail the run.
 - **Tests:** a failure at each write.
 
@@ -51,6 +51,16 @@ These change behavior.
 
 - **Problem:** the default branch is always stored as `main`, so re-sync never works for other repos. `resyncRepo` returns the failure, but the job handler drops it and the job counts as done. `POST /repos/:id/refresh` only fetches, so the index doesn't move forward either.
 - **Fix:** save the real branch after cloning, let the job fail when the sync fails, and make refresh advance the clone.
+
+### 20. Right callers in the Blast Radius map (M)
+
+- **Problem, wrong callers:** calls are matched by name only, and a method is also saved under its bare name. In a file that imports the class's file, also through an index file, `rows.filter(...)` on an array counts as a call to the class's own `filter`.
+- **Problem, wrong names:** `findEnclosingName` in `repo-intel/helpers.ts` takes the closest symbol above the line, even if it has already ended. Calls at the top level of a file get the name of the function above them, and separate callers can be merged into one.
+- **Fix:**
+  - *Callers:* in `resolveReferences` in `repo-intel/repository.ts`, for a match through an index file or a type-only import, also check that the file imports that symbol or its class.
+  - *Names:* use the symbol's last line, which the index already saves as `end_line`, and skip symbols that end before the call. Without a function around the call, use the file's name.
+- **Tests:** neither problem was reproduced yet, so start with a test that fails.
+- **Spec first:** `specs/blast-radius.md` describes both rules as they are now. If one changes, `spec-creator` updates the spec before the code.
 
 ## Phase 2: structure, cheapest first
 
@@ -137,6 +147,9 @@ Do these when you touch the file:
 
 - `sliceDiff` in `reviewer-core` matches `src/a.tsx` when it looks for `src/a.ts`. It only affects map-reduce reviews.
 - `reviewsForPull` in `reviews/service.ts` loads each agent separately just for its name.
+- `reviewsForPull` in `reviews/repository/review.repo.ts` loads findings without a fixed order. After Accept or Dismiss, cards of the same severity can swap places, and a second click can hit the wrong one. Sort by `findings.id`, as `getRunReview` in the same file does.
+- `parseUnifiedDiff` in `adapters/git/diff-parser.ts` counts `\ No newline at end of file` as a line. Later line numbers in that hunk are one too high, so a finding can point to a line that doesn't exist. Skip that marker, as `parsePatch` in the client does.
+- For an older merged PR, the Blast Radius card can say "No prior PRs found" although there are some: `adapters/github/octokit.ts` reads only each file's newest 10 commits, and `buildPriorPulls` in `blast/helpers.ts` drops the PRs merged after this one. Read the history up to the PR's merge, or say that older PRs weren't checked. The limit is described in `specs/blast-radius.md`.
 - `reviews/findings.ts` answers 500 instead of 404 if the finding was deleted in the meantime.
 - `GET /repos/:id/index-state` and `POST /repos/:id/resync` don't check that the repo belongs to the workspace. Load it for that workspace first, and answer 404.
 - `repo-intel/pipeline/resolve.ts` reads a Postgres error code to recognize a timeout. Catch the error in `resolveReferences` in the repository instead, and throw an `ExternalServiceError` with our own text.
