@@ -170,7 +170,7 @@ New arrays, objects, and functions created inline in JSX props break `React.memo
 - Reuse existing types and constants over creating new ones
 
 ### Explicit Returns
-- Every function that returns a value has braces and a `return`, callbacks in `map`, `filter` and `queryFn` included
+- A callback that fits on one line can stay without braces: event handlers, state updates, `map`, `filter`, `queryFn` and others
+- A callback that needs more than one line has braces and an explicit `return`. Named functions always have both
 - Every `if` has braces, early returns too
-- A handler that only triggers an action may stay on one line: `onClick={() => setOpen(true)}`
 - Applies to new code: don't reformat code around a change

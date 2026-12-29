@@ -230,23 +230,29 @@ const handleSubmit = async () => {
 ## Explicit Returns
 
 ```tsx
-// BAD: Implicit return and an if without braces
+// BAD: A named function and an if without braces, and a long callback without a return
 const getOpenPulls = (pulls) => pulls.filter((pull) => pull.status === "open");
 if (isPending) return <Loader />;
+const rows = pulls.map((pull) => (
+  <PullRow key={pull.id} pull={pull} />
+));
 
 // GOOD: Braces and a return
 const getOpenPulls = (pulls) => {
-  return pulls.filter((pull) => {
-    return pull.status === "open";
-  });
+  return pulls.filter((pull) => pull.status === "open");
 };
 
 if (isPending) {
   return <Loader />;
 }
 
-// OK: A handler that only triggers an action returns nothing
-<Button onClick={() => setOpen(true)} />
+const rows = pulls.map((pull) => {
+  return <PullRow key={pull.id} pull={pull} />;
+});
+
+// OK: Callbacks that fit on one line
+<Button onClick={() => setIsOpen((wasOpen) => !wasOpen)} />
+const numbers = pulls.map((pull) => pull.number);
 ```
 
 ---

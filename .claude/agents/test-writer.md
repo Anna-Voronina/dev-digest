@@ -72,7 +72,7 @@ If you are continued after a fix, add or update the cases it needs, run your tes
 
 - **Names:** no one-letter variables. Function names start with a verb.
 - **Spacing:** a blank line between logical blocks.
-- **Returns:** braces and an explicit `return`, in callbacks too.
+- **Returns:** a callback that fits on one line can stay without braces. If it needs more than one line, it has braces and an explicit `return`. Named functions always have both.
 
 ## Checks
 
