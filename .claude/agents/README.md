@@ -92,7 +92,7 @@ Every track is the same flow, with some steps left out. The first match wins:
 
 ### The decisions file
 
-`docs/plans/<YYYY-MM-DD>-<topic>.decisions.md` holds what only the chat knows. Git doesn't ignore it, so that every change to it shows, and the user decides whether to commit it. The main session creates it when the user confirms the track, before a long chat can be summarized and lose the user's exact words, and updates it at every stop. The plan gets the same date and topic: give the name to `implementation-planner`. Light has none.
+`docs/plans/<YYYY-MM-DD>-<topic>.decisions.md` holds what only the chat knows. It stays on the user's computer: git ignores it, so the lasting decisions belong in the spec and the plan. Only the hash check below shows a change to it. Keep it until the PR is merged. The main session creates it when the user confirms the track, before a long chat can be summarized and lose the user's exact words, and updates it at every stop. The plan gets the same date and topic: give the name to `implementation-planner`. Light has none.
 
 - **Request:** the original request, word for word
 - **Decisions:** the chosen approach, corrections to the requirements and later decisions, each with its date and the user's own words

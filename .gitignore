@@ -1,26 +1,46 @@
+# ----- Dependencies -----
+
 node_modules/
+.pnpm-store/
+
+# ----- Build output and caches -----
+
 dist/
-# agent-runner ships as a JS GitHub Action — its bundled dist/ MUST be committed
+build/
+out/
+.next/
+.turbo/
+*.tsbuildinfo
+
+# agent-runner ships as a JS GitHub Action, so its bundled dist/ MUST be committed
 # (GitHub runs action.yml `main: dist/index.js` as-is, with no build step).
 !agent-runner/dist/
 !agent-runner/dist/**
-build/
-.next/
-out/
-coverage/
-*.tsbuildinfo
+
+# ----- Secrets -----
+
 .env
 .env.*
 !.env.example
-.DS_Store
-.idea/
-.turbo/
-.pnpm-store/
-*.log
-.devdigest/cache/
+
+# ----- DevDigest runtime data -----
+
 clones/
+.devdigest/cache/
+
+# ----- Tests and logs -----
+
+coverage/
 playwright-report/
 test-results/
+*.log
 
-# emdash worktree config (local)
+# ----- Agent workflow -----
+
+docs/plans/*.decisions.md
+
+# ----- Editor, system and local tools -----
+
+.DS_Store
+.idea/
 .emdash.json
