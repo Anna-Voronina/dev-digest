@@ -137,7 +137,8 @@ The button starts a re-sync: the server downloads the newest code of the default
   | Not cloned | the repository isn't cloned yet, or its clone was deleted from disk | "The rebuild failed: the repository isn't cloned yet. If you just added it, wait a moment. Otherwise, use the refresh button on the pull request list to clone it." |
   | Index build failed | the new code is in place, but no index could be built from it, or DevDigest itself failed before the download, for example on a database error | "The rebuild failed: the index couldn't be built." |
 
-- **AC-6:** The card shall show the texts of AC-3 to AC-5 in a red alert, below the totals and the warning and above the list of symbols, and announce it to screen readers. No toast shows as well.
+- **AC-6:** The card shall show the texts of AC-3 to AC-5 in a red alert, below the totals and the warning and above the list of symbols, and announce it to screen readers. No toast shall repeat that the rebuild failed, couldn't be started or took too long.
+- **AC-29:** IF a rebuild failed as "Index build failed" and the map on screen then can't be reloaded, because the server can't be reached or answers with a server error, THEN the page shall show an error toast.
 - **AC-7:** The alert shall stay until the user starts another rebuild or reloads the page. After the user leaves the page, it is kept for 5 minutes.
 
 ### What a failed rebuild leaves behind
@@ -247,3 +248,4 @@ These changes came from the code review:
 - 2026-12-29 - changed AC-13, added a known limit - some renames of the default branch make every rebuild fail - git can't keep both names in one clone, and AC-13 had no exception
 - 2026-12-29 - changed AC-5, AC-17, added a known limit - a page can miss how its rebuild ended when another page starts a new one - the server keeps only the latest re-sync, and AC-5 and AC-17 had no exception
 - 2026-12-29 - changed AC-10, AC-12, added a known limit - two index builds of one repository at once can save a wrong map as complete - both replace the same data, and AC-10 and AC-12 had no exception
+- 2026-12-29 - added AC-29, changed AC-6 - no toast repeats the alert, but a failed reload of the map after "Index build failed" shows one - the old map stays and may be wrong, and AC-6 could be read as "no toast at all"
