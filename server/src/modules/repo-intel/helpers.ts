@@ -4,7 +4,14 @@
  */
 import { TEST_PATH_PATTERNS } from '../_shared/constants.js';
 import { BFS_DEPTH, MAX_CALLERS_PER_SYMBOL } from './constants.js';
-import type { BlastCallerRow, BlastChangedSymbol, BlastResult } from './types.js';
+import type {
+  BlastCallerRow,
+  BlastChangedSymbol,
+  BlastResult,
+  DegradedReason,
+  IndexState,
+  SavedIndexValues,
+} from './types.js';
 
 /** A saved symbol of a file. */
 interface DeclaredSymbol {
@@ -242,4 +249,36 @@ export function mergeFactsByCallerFile(
   }
 
   return merged;
+}
+
+/** The index state that readers get, from the saved values. */
+export function buildIndexState(values: SavedIndexValues, updatedAt: Date): IndexState {
+  const { stats, status } = values;
+  const durationMs = typeof stats.durationMs === 'number' ? stats.durationMs : 0;
+  const reason = typeof stats.reason === 'string' ? stats.reason : undefined;
+  // A persisted row is the "real" index state. We only mark it `degraded`
+  // when the indexer itself stamped status='degraded'|'failed' (e.g. the
+  // repo had no clone). 'partial' is still a working index — no degraded
+  // flag, but it does say why it is incomplete.
+  const isDegraded = status === 'degraded' || status === 'failed';
+  const isPartial = status === 'partial';
+  const savedReason = stats.degradedReason as DegradedReason | undefined;
+
+  return {
+    repoId: values.repoId,
+    status,
+    filesIndexed: values.filesIndexed,
+    filesSkipped: values.filesSkipped,
+    durationMs,
+    reason,
+    lastIndexedSha: values.lastIndexedSha,
+    indexerVersion: values.indexerVersion,
+    updatedAt,
+    degraded: isDegraded ? true : undefined,
+    degradedReason: isDegraded
+      ? (savedReason ?? 'index_failed')
+      : isPartial
+        ? (savedReason ?? 'index_partial')
+        : undefined,
+  };
 }

@@ -64,9 +64,11 @@ export function useSecretsStatus() {
 }
 
 // ---- Repos (F1: GET/POST /repos, refresh, delete) ----
+export const REPOS_QUERY_KEY = ["repos"] as const;
+
 export function useRepos() {
   return useQuery({
-    queryKey: ["repos"],
+    queryKey: REPOS_QUERY_KEY,
     queryFn: () => api.get<Repo[]>("/repos"),
   });
 }
@@ -75,7 +77,7 @@ export function useAddRepo() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (url: string) => api.post<Repo>("/repos", { url }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["repos"] }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: REPOS_QUERY_KEY }),
   });
 }
 
@@ -84,7 +86,7 @@ export function useRefreshRepo() {
   return useMutation({
     mutationFn: (repoId: string) => api.post<Repo>(`/repos/${repoId}/refresh`),
     onSuccess: (_d, repoId) => {
-      qc.invalidateQueries({ queryKey: ["repos"] });
+      qc.invalidateQueries({ queryKey: REPOS_QUERY_KEY });
       qc.invalidateQueries({ queryKey: ["pulls", repoId] });
     },
   });
@@ -94,7 +96,7 @@ export function useDeleteRepo() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (repoId: string) => api.del<{ deleted: string }>(`/repos/${repoId}`),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["repos"] }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: REPOS_QUERY_KEY }),
   });
 }
 

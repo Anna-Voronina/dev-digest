@@ -10,6 +10,10 @@
  *      → repo-map render → file_facts
  *   5. upsert `repo_index_state` (status='full' on a clean pass)
  *
+ * Before the first old row is deleted, the state is saved as 'failed'
+ * (pipeline/replace.ts). Step 5 replaces that mark. A clone whose folder can't be
+ * listed, or whose current commit can't be read, saves and deletes nothing.
+ *
  * Soft budget self-watch: JobRunner wraps the handler in
  * `withTimeout(120s)` and rejects → `failed`+retry on hit.
  * The handler can't catch its own outer timeout, so we self-monitor
@@ -41,10 +45,12 @@ import type {
   RepoIntelRepository,
 } from '../repository.js';
 import type { IndexLogger, IndexResult, IndexStatus } from '../types.js';
-import { walkClone } from './walk.js';
+import { walkClone, type WalkResult } from './walk.js';
 import { computeFileRank } from './rank.js';
 import { renderRepoMap } from './repo-map.js';
 import { tryResolveReferences } from './resolve.js';
+import { markIndexAsReplacing, saveBuiltIndex } from './replace.js';
+import { runningIndexBuilds, type RunningBuild } from '../index-builds.js';
 
 export interface IndexPayload {
   repoId: string;
@@ -64,14 +70,26 @@ const PARSE_DEGRADED_CAP = 50;
 
 /**
  * Full index of one repo. Returns the final IndexResult so the caller can
- * report it (job ack, HTTP response). Errors that abort the whole run still
- * stamp a `status='failed'` row before re-throwing — the handler is
- * idempotent on retry.
+ * report it (job ack, HTTP response). An error after the first delete leaves
+ * the saved state as `failed`; before it, the saved index stays as it was. The
+ * handler is idempotent on retry.
  */
 export async function runFullIndex(
   container: Container,
   repository: RepoIntelRepository,
   payload: IndexPayload,
+  logger?: IndexLogger,
+): Promise<IndexResult> {
+  return runningIndexBuilds.run(payload.repoId, (build) => {
+    return buildFullIndex(container, repository, payload, build, logger);
+  });
+}
+
+async function buildFullIndex(
+  container: Container,
+  repository: RepoIntelRepository,
+  payload: IndexPayload,
+  build: RunningBuild,
   logger?: IndexLogger,
 ): Promise<IndexResult> {
   const startedAt = Date.now();
@@ -95,25 +113,45 @@ export async function runFullIndex(
   }
 
   const ref: RepoRef = { owner: repo.owner, name: repo.name };
-  const currentSha = await safeCurrentHead(container, ref);
+  const head = await readCurrentHead(container, ref);
 
   // Walk + filter -------------------------------------------------------
   const walk = await walkClone(repo.clonePath);
+  // A clone that can't be listed says nothing about its files, so the saved index
+  // stays as it is.
+  if (walk.stats.isRootUnreadable) {
+    return reportUnreadableClone(walk, repoId, startedAt, logger);
+  }
+  // Without the commit, the index couldn't say which code it holds.
+  if (head.sha === undefined) {
+    logger?.error({ err: head.error, repoId }, "repo-intel: the current commit couldn't be read");
+
+    return {
+      status: 'degraded',
+      filesIndexed: 0,
+      filesSkipped: 0,
+      durationMs: Date.now() - startedAt,
+      reason: 'git_head_failed',
+    };
+  }
+  const currentSha = head.sha;
+
   if (walk.files.length === 0) {
     // A repo without files to index is complete. Files left out for their size
-    // and a clone that can't be listed are not "nothing to index".
-    const status =
-      walk.stats.skippedTooLarge === 0 && !walk.stats.isRootUnreadable ? 'full' : 'partial';
+    // are not "nothing to index".
+    const status = walk.stats.skippedTooLarge === 0 ? 'full' : 'partial';
 
     // Rows of an earlier index describe files that are gone or left out now.
-    if (!walk.stats.isRootUnreadable) {
-      await clearIndex(repository, repoId);
-    }
-
-    await safePersist(repository, repoId, currentSha, status, 0, walk.stats.skippedTooLarge, {
-      ...walk.stats,
-      reason: 'no_files',
-      durationMs: Date.now() - startedAt,
+    await markIndexAsReplacing(repository, repoId, build);
+    await clearIndex(repository, repoId);
+    await saveBuiltIndex(repository, {
+      repoId,
+      lastIndexedSha: currentSha,
+      indexerVersion: INDEXER_VERSION,
+      status,
+      filesIndexed: 0,
+      filesSkipped: walk.stats.skippedTooLarge,
+      stats: { ...walk.stats, reason: 'no_files', durationMs: Date.now() - startedAt },
     });
     return {
       status,
@@ -214,6 +252,7 @@ export async function runFullIndex(
   // Persist phase -------------------------------------------------------
   // Delete-then-insert is the idempotent shape blast already uses. Keeps
   // the new UNIQUE index (symbols_repo_path_name_kind_line_uq) happy.
+  await markIndexAsReplacing(repository, repoId, build);
   await repository.deleteAllForRepo(repoId);
   await repository.insertSymbols(symbolsBuf);
   await repository.insertReferences(refsBuf);
@@ -289,7 +328,7 @@ export async function runFullIndex(
     durationMs: Date.now() - startedAt,
   };
 
-  await repository.upsertIndexState({
+  await saveBuiltIndex(repository, {
     repoId,
     lastIndexedSha: currentSha,
     indexerVersion: INDEXER_VERSION,
@@ -338,11 +377,32 @@ function sha1(s: string): string {
   return createHash('sha1').update(s).digest('hex');
 }
 
-async function safeCurrentHead(container: Container, ref: RepoRef): Promise<string> {
+/** The result of a build that leaves the saved index alone: the clone can't be listed. */
+export function reportUnreadableClone(
+  walk: WalkResult,
+  repoId: string,
+  startedAt: number,
+  logger?: IndexLogger,
+): IndexResult {
+  logger?.error({ err: walk.rootError, repoId }, "repo-intel: the clone's folder couldn't be listed");
+
+  return {
+    status: 'failed',
+    filesIndexed: 0,
+    filesSkipped: 0,
+    durationMs: Date.now() - startedAt,
+    reason: 'clone_unreadable',
+  };
+}
+
+async function readCurrentHead(
+  container: Container,
+  ref: RepoRef,
+): Promise<{ sha: string; error?: undefined } | { sha?: undefined; error: unknown }> {
   try {
-    return await container.git.currentHead(ref);
-  } catch {
-    return '';
+    return { sha: await container.git.currentHead(ref) };
+  } catch (error) {
+    return { error };
   }
 }
 

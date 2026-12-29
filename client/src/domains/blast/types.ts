@@ -4,6 +4,13 @@ export interface IBlastMapMessage {
   values?: { count: number };
 }
 
+/** The message keys in the `blast` namespace of the alert about a rebuild. */
+export interface IRebuildAlertKeys {
+  title: string;
+  /** Absent when the title says it all. */
+  text?: string;
+}
+
 /* The blast radius graph. Every id is unique across all kinds of box. */
 
 export interface IBlastSymbolBox {

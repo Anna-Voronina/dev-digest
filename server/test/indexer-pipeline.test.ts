@@ -322,12 +322,47 @@ describe('runFullIndex', () => {
     expect(stub.writes.cleared).toEqual(EVERY_KIND);
   });
 
-  it('is `partial` and deletes nothing when the clone folder is missing', async () => {
-    const { result, stub } = await runOn(join(root, 'gone'));
+  it('is `failed`, saving and deleting nothing, when the clone folder is missing', async () => {
+    const stub = makeRepoStub({
+      basics: { id: 'r3', owner: 'acme', name: 'app', clonePath: join(root, 'gone') },
+      initialState: createFullState(),
+    });
+    const container = makeContainer({
+      currentHead: async () => 'sha-new',
+      diffNameOnly: async () => [],
+    });
+    const logger = { error: vi.fn() };
 
-    expect(result.status).toBe('partial');
-    expect(stub.getState()!.status).toBe('partial');
+    const result = await runFullIndex(container, stub.repo, { repoId: 'r3' }, logger);
+
+    expect(result).toMatchObject({ status: 'failed', reason: 'clone_unreadable' });
+    expect(stub.getState()).toEqual(createFullState());
     expect(stub.writes.cleared).toEqual([]);
+    // The original error of the listing is logged.
+    expect(logger.error.mock.calls).toEqual([
+      [{ err: expect.objectContaining({ code: 'ENOENT' }), repoId: 'r3' }, expect.any(String)],
+    ]);
+  });
+
+  it('is `degraded`, saving and deleting nothing, when the current commit cannot be read', async () => {
+    await writeFileAt(root, 'src/a.ts', 'export function go() {}\n');
+    const stub = makeRepoStub({
+      basics: { id: 'r3', owner: 'acme', name: 'app', clonePath: root },
+      initialState: createFullState(),
+    });
+    const container = makeContainer({
+      currentHead: async () => {
+        throw new Error('git is gone');
+      },
+      diffNameOnly: async () => [],
+    });
+
+    const result = await runFullIndex(container, stub.repo, { repoId: 'r3' });
+
+    expect(result).toMatchObject({ status: 'degraded', reason: 'git_head_failed' });
+    expect(stub.getState()).toEqual(createFullState());
+    expect(stub.writes.cleared).toEqual([]);
+    expect(stub.symbols).toEqual([]);
   });
 });
 
@@ -796,5 +831,146 @@ describe('a failed step of a run', () => {
     expect(stub.getStats().refreshFailed).not.toMatch(/INSERT|file_rank|\/srv/);
     expect(stub.getStats().graphFailed).toBeUndefined();
     expect(logger.error.mock.calls).toEqual([[{ err: failure, repoId: 'r1' }, expect.any(String)]]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The index is marked `failed` before the first old row is deleted.
+// ---------------------------------------------------------------------------
+
+describe('a build that replaces the index', () => {
+  const RUNS = ['full', 'incremental'] as const;
+
+  let root: string;
+
+  beforeEach(async () => {
+    root = await mkdtemp(join(tmpdir(), 'repo-intel-mark-'));
+    await writeFileAt(root, 'src/a.ts', 'export function go() {}\n');
+  });
+  afterEach(async () => {
+    await rm(root, { recursive: true, force: true });
+  });
+
+  /** A repository that notes, in order, each saved state and each delete. */
+  function createSetup(initialState: IndexState = createFullState()) {
+    const stub = makeRepoStub({
+      basics: { id: 'r1', owner: 'acme', name: 'app', clonePath: root },
+      initialState,
+    });
+    const steps: string[] = [];
+    const repository = stub.repo as unknown as Record<string, (...args: any[]) => Promise<unknown>>;
+    const noteStep = (method: string, describeStep: (...args: any[]) => string) => {
+      const original = repository[method]!;
+      repository[method] = async (...args: any[]) => {
+        steps.push(describeStep(...args));
+
+        return original(...args);
+      };
+    };
+    noteStep('upsertIndexState', (saved) => {
+      return `save ${saved.status} '${saved.lastIndexedSha}'`;
+    });
+    noteStep('deleteAllForRepo', () => {
+      return 'delete';
+    });
+    noteStep('deleteForFiles', () => {
+      return 'delete';
+    });
+    noteStep('advanceSha', () => {
+      return 'advance';
+    });
+    const container = makeContainer({
+      currentHead: async () => 'sha-new',
+      diffNameOnly: async () => ['src/a.ts'],
+    });
+
+    return { stub, steps, container };
+  }
+
+  function runIndex(kind: (typeof RUNS)[number], setup: ReturnType<typeof createSetup>) {
+    const run = kind === 'full' ? runFullIndex : runIncremental;
+
+    return run(setup.container, setup.stub.repo, { repoId: 'r1' });
+  }
+
+  it.each(RUNS)('saves the mark before the first delete and the result last (%s run)', async (kind) => {
+    const setup = createSetup();
+
+    await runIndex(kind, setup);
+
+    expect(setup.steps).toEqual(["save failed ''", 'delete', "save full 'sha-new'"]);
+  });
+
+  it.each(RUNS)('leaves `failed` without a commit when inserting fails (%s run)', async (kind) => {
+    const setup = createSetup();
+    setup.stub.repo.insertSymbols = async () => {
+      throw new Error('disk full');
+    };
+
+    await expect(runIndex(kind, setup)).rejects.toThrow('disk full');
+
+    expect(setup.stub.getState()).toMatchObject({ status: 'failed', lastIndexedSha: '' });
+  });
+
+  it.each(RUNS)('deletes nothing when the mark cannot be saved (%s run)', async (kind) => {
+    const setup = createSetup();
+    setup.stub.repo.upsertIndexState = async () => {
+      throw new Error('connection lost');
+    };
+
+    await expect(runIndex(kind, setup)).rejects.toThrow('connection lost');
+
+    expect(setup.steps).not.toContain('delete');
+    expect(setup.stub.getState()).toEqual(createFullState());
+  });
+
+  it('keeps `failed` when a repository without code files cannot save its result', async () => {
+    await rm(join(root, 'src'), { recursive: true });
+    const setup = createSetup();
+    const save = setup.stub.repo.upsertIndexState.bind(setup.stub.repo);
+    setup.stub.repo.upsertIndexState = async (values) => {
+      if (values.status !== 'failed') {
+        throw new Error('connection lost');
+      }
+
+      return save(values);
+    };
+
+    await expect(runIndex('full', setup)).rejects.toThrow('connection lost');
+
+    expect(setup.steps).toContain('delete');
+    expect(setup.stub.getState()).toMatchObject({ status: 'failed', lastIndexedSha: '' });
+  });
+
+  it.each<[string, Partial<IndexState>]>([
+    ['marked `failed`', { status: 'failed' }],
+    ['without a commit', { lastIndexedSha: '' }],
+  ])('builds an index %s in full on an incremental run, and never only advances it', async (_name, damage) => {
+    const setup = createSetup({ ...createFullState(), ...damage });
+    // Nothing changed for git, which would otherwise only save the new commit.
+    setup.container = makeContainer({
+      currentHead: async () => 'sha-new',
+      diffNameOnly: async () => [],
+    });
+
+    await runIndex('incremental', setup);
+
+    expect(setup.steps).toEqual(["save failed ''", 'delete', "save full 'sha-new'"]);
+    expect(setup.stub.symbols).toEqual([expect.objectContaining({ name: 'go' })]);
+  });
+
+  it('writes nothing and logs the error when an incremental run cannot list the clone', async () => {
+    await rm(root, { recursive: true });
+    const setup = createSetup();
+    const logger = { error: vi.fn() };
+
+    const result = await runIncremental(setup.container, setup.stub.repo, { repoId: 'r1' }, logger);
+
+    expect(result).toMatchObject({ status: 'failed', reason: 'clone_unreadable' });
+    expect(setup.steps).toEqual([]);
+    expect(setup.stub.writes.cleared).toEqual([]);
+    expect(logger.error.mock.calls).toEqual([
+      [{ err: expect.objectContaining({ code: 'ENOENT' }), repoId: 'r1' }, expect.any(String)],
+    ]);
   });
 });

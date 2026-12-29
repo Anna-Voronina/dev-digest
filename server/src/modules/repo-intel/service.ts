@@ -10,7 +10,8 @@
  *   - `getIndexState` synthesises a degraded row when none was saved, so callers
  *     never throw.
  */
-import type { RepoRef } from '@devdigest/shared';
+import type { RepoIndexState, RepoRef, ResyncFailureReason } from '@devdigest/shared';
+import { z } from 'zod';
 import type { Container } from '../../platform/container.js';
 import {
   parseImports,
@@ -19,6 +20,7 @@ import {
   langForFile,
 } from '../../adapters/astgrep/index.js';
 import { readContainedFile } from '../../platform/contained-read.js';
+import { NotFoundError } from '../../platform/errors.js';
 import { extname } from 'node:path';
 import { RepoIntelRepository, type IndexerEdgeRow } from './repository.js';
 import { buildCallers, listChangedSymbols, mergeFactsByCallerFile } from './helpers.js';
@@ -41,12 +43,13 @@ import {
   INDEX_JOB_KIND,
   INDEXER_VERSION,
   MAX_CALLERS_PER_SYMBOL,
-  REFRESH_JOB_KIND,
   RESYNC_JOB_KIND,
   SUPPORTED_EXT,
 } from './constants.js';
 import { runFullIndex, type IndexPayload } from './pipeline/full.js';
 import { runIncremental } from './pipeline/incremental.js';
+import { runningIndexBuilds } from './index-builds.js';
+import { ResyncFailedError, ResyncTracker } from './resyncs.js';
 
 /**
  * GLOBALS allowlist — common JS/TS builtins + runtime that appear as bare
@@ -91,10 +94,14 @@ const PHANTOM_GLOBALS_ALLOWLIST: ReadonlySet<string> = new Set([
   'afterAll', 'afterEach', 'vi', 'jest',
 ]);
 
+const resyncPayloadSchema = z.object({ repoId: z.string() });
+
 export class RepoIntelService implements RepoIntel {
   private readonly repo: RepoIntelRepository;
+  /** Only the instance that registers the jobs starts and reads re-syncs. */
+  private readonly resyncs = new ResyncTracker();
 
-  /** `logger` is only used by the indexing jobs. */
+  /** `logger` is only used by the indexing jobs and the re-sync. */
   constructor(
     private container: Container,
     private logger?: IndexLogger,
@@ -121,7 +128,7 @@ export class RepoIntelService implements RepoIntel {
   }
 
   /**
-   * Run an incremental refresh INLINE. Same enqueue/inline split as indexRepo.
+   * Run an incremental refresh INLINE. No job calls it: a re-sync runs the pipeline itself.
    * If the persisted state is missing or its `indexerVersion` is stale, this
    * delegates to `runFullIndex` internally.
    */
@@ -130,60 +137,137 @@ export class RepoIntelService implements RepoIntel {
   }
 
   /**
-   * Manual "re-analyze": advance the clone to `origin/<defaultBranch>` (so the
-   * index reflects the latest code), then run an incremental refresh. The
-   * incremental pass falls back to a full reindex internally when the diff base
-   * is unreachable or the indexer version moved, so this is always
-   * correct — never a destructive re-clone. A saved index that isn't `full` is
-   * rebuilt in full, also without new commits. Degrades (never throws) when the
-   * repo isn't cloned yet or the fetch fails; without a clone it also saves a
+   * Manual "re-analyze": ask GitHub for the default branch, advance the clone to
+   * its tip, save the name, then index. The incremental pass falls back to a full
+   * reindex when the diff base is unreachable or the indexer version moved — never
+   * a destructive re-clone. A saved index that isn't `full` is rebuilt in full,
+   * also without new commits.
+   *
+   * Returns the result of a `full` or `partial` build and throws
+   * `ResyncFailedError` for everything else. Without a clone path it also saves a
    * state row that says so.
    */
   async resyncRepo(repoId: string): Promise<IndexResult> {
-    const startedAt = Date.now();
-    const repo = await this.repo.getRepoBasics(repoId);
+    const repo = await this.runResyncStep(repoId, 'index_build_failed', () => {
+      return this.repo.getRepoBasics(repoId);
+    });
+
     if (!repo?.clonePath) {
-      return runFullIndex(this.container, this.repo, { repoId }, this.logger);
+      const result = await this.runResyncStep(repoId, 'index_build_failed', () => {
+        return runFullIndex(this.container, this.repo, { repoId }, this.logger);
+      });
+
+      return this.checkResyncResult(repoId, result);
     }
+
     const ref: RepoRef = { owner: repo.owner, name: repo.name };
+    const isCloned = await this.runResyncStep(repoId, 'index_build_failed', () => {
+      return this.container.git.hasClone(ref);
+    });
+    if (!isCloned) {
+      throw this.failResync(repoId, 'not_cloned', {});
+    }
+
+    const branch = await this.runResyncStep(repoId, 'download_failed', async () => {
+      const found = await this.container.git.getDefaultBranch(ref);
+      await this.container.git.sync(ref, found);
+
+      return found;
+    });
+
+    const result = await this.runResyncStep(repoId, 'index_build_failed', async () => {
+      await this.repo.saveDefaultBranch(repoId, branch);
+      const state = await this.repo.tryGetIndexState(repoId);
+      const build = state?.status === 'full' ? runIncremental : runFullIndex;
+
+      return build(this.container, this.repo, { repoId }, this.logger);
+    });
+
+    return this.checkResyncResult(repoId, result);
+  }
+
+  /** Runs one step of a re-sync. Its error is logged here, and only `reason` goes on. */
+  private async runResyncStep<T>(
+    repoId: string,
+    reason: ResyncFailureReason,
+    step: () => Promise<T>,
+  ): Promise<T> {
     try {
-      await this.container.git.sync(ref, repo.defaultBranch);
-    } catch (err) {
-      return {
-        status: 'degraded',
-        filesIndexed: 0,
-        filesSkipped: 0,
-        durationMs: Date.now() - startedAt,
-        reason: `sync_failed:${err instanceof Error ? err.message : String(err)}`,
-      };
+      return await step();
+    } catch (error) {
+      throw this.failResync(repoId, reason, { err: error });
     }
+  }
 
-    const state = await this.repo.tryGetIndexState(repoId);
+  private failResync(
+    repoId: string,
+    reason: ResyncFailureReason,
+    details: object,
+  ): ResyncFailedError {
+    this.logger?.error({ ...details, repoId, reason }, 'repo-intel: re-sync failed');
 
-    if (state && state.status !== 'full') {
-      return runFullIndex(this.container, this.repo, { repoId }, this.logger);
-    }
+    return new ResyncFailedError(reason);
+  }
 
-    return runIncremental(this.container, this.repo, { repoId }, this.logger);
+  private checkResyncResult(repoId: string, result: IndexResult): IndexResult {
+    if (result.status === 'full' || result.status === 'partial') return result;
+
+    const reason = result.reason === 'no_clone' ? 'not_cloned' : 'index_build_failed';
+    throw this.failResync(repoId, reason, { indexReason: result.reason });
   }
 
   /**
-   * Register the INDEX_JOB_KIND + REFRESH_JOB_KIND handlers on the JobRunner.
+   * The ID of the re-sync that was started, or of the running one that this
+   * request joins. `null` when none could be started.
+   */
+  async startResync(workspaceId: string, repoId: string): Promise<string | null> {
+    await this.assertRepoInWorkspace(workspaceId, repoId);
+
+    try {
+      return await this.resyncs.start(repoId, () => {
+        return this.container.jobs.enqueue(workspaceId, RESYNC_JOB_KIND, { repoId });
+      });
+    } catch (error) {
+      this.logger?.error({ err: error, repoId }, "repo-intel: re-sync couldn't be started");
+      return null;
+    }
+  }
+
+  /** The index state and the latest re-sync of a repository. */
+  async readIndexState(workspaceId: string, repoId: string): Promise<RepoIndexState> {
+    await this.assertRepoInWorkspace(workspaceId, repoId);
+
+    // The re-sync first: one that reads as ended then comes with the state after it.
+    const resync = this.resyncs.getLatest(repoId);
+    const state = await this.getIndexState(repoId);
+
+    return { ...state, updatedAt: state.updatedAt.toISOString(), resync };
+  }
+
+  private async assertRepoInWorkspace(workspaceId: string, repoId: string): Promise<void> {
+    if (!(await this.repo.checkIsInWorkspace(workspaceId, repoId))) {
+      throw new NotFoundError('Repo not found');
+    }
+  }
+
+  /**
+   * Register the INDEX and RESYNC job handlers on the JobRunner.
    * Mirrors `RepoService.registerCloneJobHandler` so the registration is an
    * explicit one-shot at app startup (`repoIntel/routes.ts` invokes this).
    *
-   * The handlers swallow the IndexResult on purpose — JobRunner expects
-   * `Promise<void>`. Status/progress is observable via `repo_index_state`.
+   * JobRunner expects `Promise<void>`, so the handlers drop the IndexResult.
+   * How a re-sync ended is kept by `ResyncTracker`; the other one shows only in
+   * `repo_index_state`.
    */
   registerIndexJobHandlers(): void {
     this.container.jobs.register(INDEX_JOB_KIND, async (payload) => {
       await this.indexRepo((payload as IndexPayload).repoId);
     });
-    this.container.jobs.register(REFRESH_JOB_KIND, async (payload) => {
-      await this.refreshIndex((payload as IndexPayload).repoId);
-    });
-    this.container.jobs.register(RESYNC_JOB_KIND, async (payload) => {
-      await this.resyncRepo((payload as IndexPayload).repoId);
+    this.container.jobs.register(RESYNC_JOB_KIND, async (payload, { jobId }) => {
+      const { repoId } = resyncPayloadSchema.parse(payload);
+      await this.resyncs.run(repoId, jobId, () => {
+        return this.resyncRepo(repoId);
+      });
     });
   }
 
@@ -193,7 +277,7 @@ export class RepoIntelService implements RepoIntel {
    * without ever hitting a thrown error.
    */
   async getIndexState(repoId: string): Promise<IndexState> {
-    const persisted = await this.repo.tryGetIndexState(repoId);
+    const persisted = await this.findShownIndexState(repoId);
     if (persisted) return persisted;
     return {
       repoId,
@@ -215,6 +299,24 @@ export class RepoIntelService implements RepoIntel {
   // -------------------------------------------------------------------------
 
   /**
+   * The saved index state as readers see it: while a build replaces the index,
+   * the one from before it. `null` means that there is none.
+   */
+  private async findShownIndexState(
+    repoId: string,
+    opts?: { shouldThrow?: boolean },
+  ): Promise<IndexState | null> {
+    const kept = runningIndexBuilds.findState(repoId);
+    if (kept !== undefined) return kept;
+
+    const saved = await this.repo.tryGetIndexState(repoId, opts);
+    // A build may have marked the index between the two looks.
+    const keptSince = runningIndexBuilds.findState(repoId);
+
+    return keptSince !== undefined ? keptSince : saved;
+  }
+
+  /**
    * The blast radius of the changed files, read from the saved index. Nothing is
    * parsed and the clone isn't read: without a usable index the map is empty and
    * `reason` says why. A database error is thrown, so it doesn't read as "not
@@ -226,7 +328,7 @@ export class RepoIntelService implements RepoIntel {
    * (NULL decl_file) reference is not asserted as a caller.
    */
   async getBlastRadius(repoId: string, changedFiles: string[]): Promise<BlastResult> {
-    const state = await this.repo.tryGetIndexState(repoId, { shouldThrow: true });
+    const state = await this.findShownIndexState(repoId, { shouldThrow: true });
     const empty: BlastResult = {
       changedSymbols: [],
       callers: [],
@@ -370,7 +472,7 @@ export class RepoIntelService implements RepoIntel {
     if (!this.container.config.repoIntelEnabled) {
       return { ...degraded, reason: 'flag_off' };
     }
-    const state = await this.repo.tryGetIndexState(repoId);
+    const state = await this.findShownIndexState(repoId);
     if (!state || !state.lastIndexedSha) return degraded;
     const budget = tokenBudget ?? DEFAULT_REPO_MAP_TOKEN_BUDGET;
     const hit = await this.repo.getRepoMapCache(repoId, state.lastIndexedSha, budget);

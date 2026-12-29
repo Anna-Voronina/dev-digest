@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NextIntlClientProvider } from "next-intl";
-import type { BlastRadiusResponse } from "@devdigest/shared";
+import type { BlastRadiusResponse, RepoResync, ResyncFailureReason } from "@devdigest/shared";
 import { getBlastRadiusQueryOptions } from "@/domains/blast/queries";
 import { LOCALE, loadMessages } from "@/i18n/load-messages";
 import { createBlast, createCaller, createHistory, createImpact } from "@/test/blast";
@@ -26,8 +26,16 @@ function respondJson(body: unknown, status = 200): Response {
 }
 
 /** Serves the card's requests; `answerMap` may answer later. */
-function stubApi(answerMap: () => Response | Promise<Response>, answerResync = () => respondJson({ status: "queued" })) {
-  const state = { updatedAt: "2026-01-01T00:00:00Z" };
+function stubApi(
+  answerMap: () => Response | Promise<Response>,
+  answerResync = () => {
+    return respondJson({ status: "accepted", jobId: "job-1" });
+  },
+) {
+  const state: { updatedAt: string; resync: RepoResync } = {
+    updatedAt: "2026-01-01T00:00:00Z",
+    resync: { id: "job-1", state: "running", reason: null },
+  };
   const fetchMock = vi.fn(async (url: string) => {
     const path = new URL(url).pathname;
 
@@ -624,7 +632,12 @@ describe("BlastRadiusCard — rebuilding the index", () => {
       button,
       finish: async (next: BlastRadiusResponse) => {
         map = next;
-        api.state.updatedAt = "2026-01-02T00:00:00Z";
+        api.state.resync = { id: "job-1", state: "done", reason: null };
+        await act(() => vi.advanceTimersByTimeAsync(2_100));
+      },
+      fail: async (reason: ResyncFailureReason, next: BlastRadiusResponse = map) => {
+        map = next;
+        api.state.resync = { id: "job-1", state: "failed", reason };
         await act(() => vi.advanceTimersByTimeAsync(2_100));
       },
     };
@@ -705,9 +718,9 @@ describe("BlastRadiusCard — rebuilding the index", () => {
 
     await act(() => vi.advanceTimersByTimeAsync(8_000));
 
-    expect(screen.getByRole("alert")).toHaveTextContent(
-      "The rebuild is taking longer than 3 minutes. It may still be running, so reload the page later.",
-    );
+    const alert = screen.getByRole("alert");
+    expect(within(alert).getByText("The rebuild is taking longer than 3 minutes.")).toBeInTheDocument();
+    expect(within(alert).getByText("It may still be running, so reload the page later.")).toBeInTheDocument();
     expect(rebuild.api.countRequests("/blast")).toBe(2);
     expect(screen.getByText(getCommitText())).toBeInTheDocument();
   });
@@ -753,5 +766,122 @@ describe("BlastRadiusCard — rebuilding the index", () => {
 
     expect(screen.queryByRole("note")).not.toBeInTheDocument();
     expect(document.activeElement).toBe(focused);
+  });
+
+  /** The texts of the specification, split into the alert's title and its line. */
+  const FAILURES: [ResyncFailureReason, string, string | null][] = [
+    [
+      "download_failed",
+      "The rebuild failed: the code couldn't be downloaded.",
+      "Check your connection and the GitHub token in Settings.",
+    ],
+    [
+      "not_cloned",
+      "The rebuild failed: the repository isn't cloned yet.",
+      "If you just added it, wait a moment. Otherwise, use the refresh button on the pull request list to clone it.",
+    ],
+    ["index_build_failed", "The rebuild failed: the index couldn't be built.", null],
+  ];
+
+  it.each(FAILURES)(
+    "shows the text of `%s` in one alert, between the warning and the list",
+    async (reason, title, line) => {
+      const rebuild = await startRebuild(INCOMPLETE_MAP);
+
+      await rebuild.fail(reason);
+
+      const alert = screen.getByRole("alert");
+      expect(within(alert).getByText(title)).toBeInTheDocument();
+      if (line) {
+        expect(within(alert).getByText(line)).toBeInTheDocument();
+      }
+      expect(alert.textContent).toBe(`${title}${line ?? ""}`);
+      expect(screen.getByRole("note").compareDocumentPosition(alert) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(alert.compareDocumentPosition(getRow("sum")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(screen.getByText(getCommitText())).toBeInTheDocument();
+    },
+  );
+
+  it("reloads every loaded map after a failed index build, and only then shows the alert", async () => {
+    let answerMap: () => Response | Promise<Response> = () => {
+      return respondJson(createBlast());
+    };
+    const api = stubApi(() => {
+      return answerMap();
+    });
+    const card = renderWithClient();
+    const button = await screen.findByRole("button", { name: getBlastMessage("rebuild.button") });
+    const otherKey = getBlastRadiusQueryOptions("pr-9", "head", ["a.ts"]).queryKey;
+    card.queryClient.setQueryData(otherKey, createBlast());
+    vi.useFakeTimers();
+    fireEvent.click(button);
+    await act(() => vi.advanceTimersByTimeAsync(10));
+    let release: (response: Response) => void = () => {};
+    answerMap = () => {
+      return new Promise<Response>((resolve) => {
+        return release = resolve;
+      });
+    };
+
+    api.state.resync = { id: "job-1", state: "failed", reason: "index_build_failed" };
+    await act(() => vi.advanceTimersByTimeAsync(2_100));
+
+    expect(api.countRequests("/blast")).toBe(2);
+    expect(card.queryClient.getQueryState(otherKey)?.isInvalidated).toBe(true);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+    await act(async () => release(respondJson(createBlast({ indexed_sha: "fff0000aaa" }))));
+    await act(() => vi.advanceTimersByTimeAsync(10));
+
+    expect(screen.getByRole("alert")).toHaveTextContent("The rebuild failed: the index couldn't be built.");
+    expect(screen.getByText(getCommitText("fff0000"))).toBeInTheDocument();
+  });
+
+  it.each(["download_failed", "not_cloned"] as const)("reloads no map after `%s`", async (reason) => {
+    const rebuild = await startRebuild({});
+    const key = getBlastRadiusQueryOptions("pr-1", "head", ["src/sum.ts"]).queryKey;
+
+    await rebuild.fail(reason);
+
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+    expect(rebuild.api.countRequests("/blast")).toBe(1);
+    expect(rebuild.card.queryClient.getQueryState(key)?.isInvalidated).toBe(false);
+  });
+
+  it("shows the warning, the unknown commit, the button and the alert for a damaged index", async () => {
+    const rebuild = await startRebuild({});
+
+    await rebuild.fail(
+      "index_build_failed",
+      createBlast({ degraded: true, reason: "index_failed", indexed_sha: null, downstream: [] }),
+    );
+
+    const warning = screen.getByRole("note");
+    expect(within(warning).getByText("Indexing the repository failed.")).toBeInTheDocument();
+    expect(within(warning).getByRole("button", { name: getBlastMessage("rebuild.button") })).toBeInTheDocument();
+    expect(screen.getByText("Indexed commit unknown")).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("The rebuild failed: the index couldn't be built.");
+  });
+
+  it("shows only the warning, no alert, when the rebuilt index is incomplete", async () => {
+    const rebuild = await startRebuild({});
+
+    await rebuild.finish(createBlast(INCOMPLETE_MAP));
+
+    expect(screen.getByRole("note")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("removes the alert when the user starts another rebuild", async () => {
+    const rebuild = await startRebuild({});
+    await rebuild.fail("download_failed");
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+    rebuild.api.state.resync = { id: "job-1", state: "running", reason: null };
+
+    fireEvent.click(screen.getByRole("button", { name: getBlastMessage("rebuild.button") }));
+    await act(() => vi.advanceTimersByTimeAsync(10));
+
+    expect(screen.getByText("Rebuilding…")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });

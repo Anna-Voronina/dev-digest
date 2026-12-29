@@ -1,5 +1,5 @@
-import type { BlastDegradedReason } from "@devdigest/shared";
-import type { BlastColumnKind } from "./types";
+import type { BlastDegradedReason, ResyncFailureReason } from "@devdigest/shared";
+import type { BlastColumnKind, IRebuildAlertKeys } from "./types";
 
 /**
  * With this many shown callers or fewer, every symbol starts open. It isn't the
@@ -14,6 +14,19 @@ export const BLAST_REASON_KEYS: Record<BlastDegradedReason, string> = {
   index_partial: "reason.index_partial",
   repo_too_large: "reason.repo_too_large",
   no_data: "reason.no_data",
+};
+
+/** Message keys in the `blast` namespace that say why a rebuild failed. */
+export const REBUILD_FAILURE_KEYS: Record<ResyncFailureReason, IRebuildAlertKeys> = {
+  download_failed: {
+    title: "rebuild.reason.download_failed.title",
+    text: "rebuild.reason.download_failed.text",
+  },
+  not_cloned: {
+    title: "rebuild.reason.not_cloned.title",
+    text: "rebuild.reason.not_cloned.text",
+  },
+  index_build_failed: { title: "rebuild.reason.index_build_failed.title" },
 };
 
 /**

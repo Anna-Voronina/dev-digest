@@ -1,7 +1,7 @@
 # `repo-intel` — the codebase indexer
 
 `repo-intel` reads a cloned repository **once on clone** (and incrementally on
-fetch, keyed by file content hash) and turns it into queryable facts: symbols,
+a re-sync, keyed by file content hash) and turns it into queryable facts: symbols,
 the import graph, a PageRank-based file importance score, and a compact **repo
 map** (the project skeleton). On a review it is only **read** — the index is
 already computed, so adding context to a prompt costs no analysis at request time.
@@ -65,9 +65,22 @@ and a per-agent `repo_intel` flag.
 - A failed import graph, resolution or save (the original error is in the server log), a parse error, the soft time limit, or more than 5,000 files.
 - A file over 400 KB is left out and a deleted file is cleared; neither makes the index `partial`. A renamed file counts as deleted at its old path.
 - Full and incremental runs both leave out the folders in `EXCLUDED_DIRS`, such as `vendor/` and `dist/`.
-- A repo without any JS or TS file is `full` with 0 files. It stays `partial` when every such file is too large or the clone can't be listed.
+- A repo without any JS or TS file is `full` with 0 files. It stays `partial` when every such file is too large.
+
+## Failed and running builds
+
+The rules are in [`specs/blast-radius.md`](../../../../specs/blast-radius.md).
+
+- A build saves the index as `failed`, without a commit, before it deletes the first old row (`pipeline/replace.ts`). After an error or a restart, that state stays, and the next run builds in full.
+- While a build runs, readers get the state from before it. It is kept in memory (`index-builds.ts`), so a normal rebuild never shows as failed.
+- A build that fails after its mark shows as `failed` at once, also while another build of the repository runs. The exception: if the other build saved its result in between, the database keeps that result once both have ended, also when a restart of the API interrupts the first one ([backlog item 19](../../../docs/refactoring-backlog.md)).
+- A clone folder that can't be listed saves and deletes nothing: the run returns `failed` with `clone_unreadable`. The original error is in the server log.
+- A full build that can't read the current commit saves and deletes nothing either: it returns `degraded` with `git_head_failed`.
+- The latest re-sync of each repository is only in memory (`resyncs.ts`), so a restart forgets it.
 
 ## Routes
 
-- `GET /repos/:id/index-state` — index status (drives the **Indexed** badge).
-- `POST /repos/:id/resync` — enqueue a resync: fetch the default branch, then re-index. An index that isn't `full` is rebuilt in full, also without new commits.
+Both answer 404 for an unknown repository and for one of another workspace.
+
+- `GET /repos/:id/index-state` — index status (drives the **Indexed** badge) and the latest re-sync: its ID, state and failure reason.
+- `POST /repos/:id/resync` — enqueue a resync and return its ID, or join a running one. It asks GitHub for the default branch, downloads it and re-indexes. An index that isn't `full` is rebuilt in full, also without new commits. After the download, and after a reset that stops halfway, the clone's working tree holds only the files of its commit (`git clean`). Only one re-sync at a time changes a clone's working tree. Downloads don't take turns, but when those of two re-syncs overlap in one clone, the second can fail on git's `.git/shallow.lock` as "Download failed". A git command that a signal ended counts as failed.

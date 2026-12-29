@@ -44,7 +44,7 @@ Requests with a new query key use `src/domains/<domain>/` instead of `src/lib/ho
 | Delete a run | `pr-runs`, `reviews` |
 | Delete a review | `reviews` |
 | Refresh a repo | `repos`, `pulls` |
-| Rebuild the index | `repo-intel-state`, and every loaded `blast` map (through the `onRebuilt` callback), after the index state got a later `updatedAt`. The rebuild reads that state every 2 seconds. After 3 minutes it gives up and reloads them once (`onTimedOut`), because the job may still be running |
+| Rebuild the index | `repo-intel-state`, `repos` only after a rebuild that ran and ended, with success or a failure (it can change the default branch), not when it couldn't be started or after the time limit below, and every loaded `blast` map after a success (through the `onRebuilt` callback) and after a failed index build (`onFailed`), not after a failed download. The rebuild reads that state every 2 seconds until it says how the re-sync with its ID ended. After 3 minutes it gives up, also while a request is still open, and reloads the maps once (`onTimedOut`), because the job may still be running. The rebuild doesn't wait for `repo-intel-state` and `repos` to reload, only for the maps, and after a timeout not for those either |
 | Create a skill | `skills` |
 | Update, check or delete a skill, or restore a version | `skills`, the skill's `skill-versions`, every `agent-skills`, `agents`; `skill` is set from the response. On delete, `skill` and `skill-versions` are removed, or only marked stale while a page shows them (`forgetDeletedData` in `src/lib/query-cache.ts`) |
 | Scan conventions, or change one | `conventions` (set from the response; reloaded when it fails) |

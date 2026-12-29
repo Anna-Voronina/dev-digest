@@ -18,7 +18,8 @@ import type { Db } from '../../db/client.js';
 import * as t from '../../db/schema.js';
 import { clampIndexedName } from '../../db/schema/context.js';
 import { INDEX_FILE_PATTERN, RESOLVE_TIMEOUT_MS } from './constants.js';
-import type { DegradedReason, FileRankRow, IndexState, IndexStatus } from './types.js';
+import { buildIndexState } from './helpers.js';
+import type { FileRankRow, IndexState, IndexStatus, SavedIndexValues } from './types.js';
 
 /** Chunk size for batched inserts — same value blast already uses. */
 const INSERT_CHUNK_SIZE = 500;
@@ -42,17 +43,6 @@ export interface IndexerReferenceRow {
   toSymbol: string;
   line: number;
   contentHash: string;
-}
-
-/** Bundle of values the pipeline persists into `repo_index_state`. */
-export interface IndexStateUpsert {
-  repoId: string;
-  lastIndexedSha: string;
-  indexerVersion: number;
-  status: IndexStatus;
-  filesIndexed: number;
-  filesSkipped: number;
-  stats: Record<string, unknown>;
 }
 
 /** Minimal repo shape the facade needs to call CodeIndex on a clone. */
@@ -150,6 +140,18 @@ export class RepoIntelRepository {
     return row ?? null;
   }
 
+  async checkIsInWorkspace(workspaceId: string, repoId: string): Promise<boolean> {
+    const rows = await this.db
+      .select({ id: t.repos.id })
+      .from(t.repos)
+      .where(and(eq(t.repos.workspaceId, workspaceId), eq(t.repos.id, repoId)));
+    return rows.length > 0;
+  }
+
+  async saveDefaultBranch(repoId: string, branch: string): Promise<void> {
+    await this.db.update(t.repos).set({ defaultBranch: branch }).where(eq(t.repos.id, repoId));
+  }
+
   /** All cached symbols for a repo (from blast's persistence). */
   async getCachedSymbols(repoId: string): Promise<CachedSymbolRow[]> {
     return this.db
@@ -217,33 +219,18 @@ export class RepoIntelRepository {
         .from(t.repoIndexState)
         .where(eq(t.repoIndexState.repoId, repoId));
       if (!row) return null;
-      const stats = (row.stats ?? {}) as Record<string, unknown>;
-      const durationMs = typeof stats.durationMs === 'number' ? stats.durationMs : 0;
-      const reason = typeof stats.reason === 'string' ? stats.reason : undefined;
-      // A persisted row is the "real" index state. We only mark it `degraded`
-      // when the indexer itself stamped status='degraded'|'failed' (e.g. the
-      // repo had no clone). 'partial' is still a working index — no degraded
-      // flag, but it does say why it is incomplete.
-      const isDegraded = row.status === 'degraded' || row.status === 'failed';
-      const isPartial = row.status === 'partial';
-      const savedReason = stats.degradedReason as DegradedReason | undefined;
-      return {
-        repoId,
-        status: row.status as IndexStatus,
-        filesIndexed: row.filesIndexed,
-        filesSkipped: row.filesSkipped,
-        durationMs,
-        reason,
-        lastIndexedSha: row.lastIndexedSha,
-        indexerVersion: row.indexerVersion,
-        updatedAt: row.updatedAt,
-        degraded: isDegraded ? true : undefined,
-        degradedReason: isDegraded
-          ? (savedReason ?? 'index_failed')
-          : isPartial
-            ? (savedReason ?? 'index_partial')
-            : undefined,
-      };
+      return buildIndexState(
+        {
+          repoId,
+          lastIndexedSha: row.lastIndexedSha,
+          indexerVersion: row.indexerVersion,
+          status: row.status as IndexStatus,
+          filesIndexed: row.filesIndexed,
+          filesSkipped: row.filesSkipped,
+          stats: (row.stats ?? {}) as Record<string, unknown>,
+        },
+        row.updatedAt,
+      );
     } catch (error) {
       if (opts.shouldThrow) {
         throw error;
@@ -308,7 +295,7 @@ export class RepoIntelRepository {
    * `updated_at` is set by the column default on insert and bumped explicitly
    * on conflict so consumers can see when the indexer last touched the row.
    */
-  async upsertIndexState(state: IndexStateUpsert): Promise<void> {
+  async upsertIndexState(state: SavedIndexValues): Promise<void> {
     const now = new Date();
     await this.db
       .insert(t.repoIndexState)

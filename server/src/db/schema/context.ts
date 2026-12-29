@@ -52,7 +52,7 @@ export const codeChunks = pgTable(
  * T2 extension: added `endLine`, `exported`, `signature`,
  * `contentHash`. The new columns are nullable / defaulted so existing inserts
  * (blast/service.ts `persistSymbols`) keep typechecking; the T2 indexer
- * pipeline will backfill them on the next `refreshIndex`.
+ * pipeline will backfill them on the next index build.
  *
  * `line` carries the `start_line` semantics — kept as-is so existing
  * rows survive the migration. The composite UNIQUE prevents duplicate

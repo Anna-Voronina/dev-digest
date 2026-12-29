@@ -26,6 +26,10 @@ Paths are relative to `client/src/`. `[number]/` means `app/repos/[repoId]/pulls
 - [ ] **An agent search with no match says "No agents yet"** (`AgentsListView`).
 - [ ] **The "comment" verdict has two colors**: `--warn` in `ReviewRunAccordion`, `--info` in `VerdictBanner`.
 - [ ] **A failed repo list looks like an empty one** (`app/page.tsx`). When the request fails, for example because the API can't be reached, the home page says "No repositories yet". Show an error with a retry instead.
+- [ ] **Requests wait while the browser is offline** (`lib/providers.tsx`). React Query pauses every query and mutation without a network, although the API is local. `networkMode: "always"` as a default would fix it for the whole app (25 queries, 27 mutations today). "Rebuild index" already has the setting. To decide first:
+  - Adding a repository offline would save it, but its clone fails and no page says why. Today the request waits for the network.
+  - A review would be sent at once and fail, instead of starting later by itself.
+  - Open pages would no longer reload old data when the network is back, unless `refetchOnReconnect: true` is also set.
 
 ## 2. Safety net
 

@@ -48,6 +48,8 @@ export interface WalkResult {
   /** Paths relative to `root`, separator-normalized to forward slashes. */
   files: string[];
   stats: WalkStats;
+  /** Why `root` couldn't be listed, for the log. */
+  rootError?: unknown;
 }
 
 /**
@@ -57,8 +59,9 @@ export interface WalkResult {
 export async function walkClone(root: string): Promise<WalkResult> {
   const out: string[] = [];
   const stats: WalkStats = { totalCandidates: 0, skippedTooLarge: 0, bounded: 0 };
+  const failure: Pick<WalkResult, 'rootError'> = {};
 
-  await walkDir(root, root, out, stats);
+  await walkDir(root, root, out, stats, failure);
 
   // Stable order: alphabetical relpath. Keeps "first N when bounded" reproducible
   // across runs (until T3 replaces it with rank-driven selection).
@@ -69,7 +72,7 @@ export async function walkClone(root: string): Promise<WalkResult> {
     out.length = MAX_INDEXED_FILES;
   }
 
-  return { files: out, stats };
+  return { files: out, stats, ...failure };
 }
 
 /**
@@ -112,15 +115,17 @@ async function walkDir(
   dir: string,
   out: string[],
   stats: WalkStats,
+  failure: Pick<WalkResult, 'rootError'>,
 ): Promise<void> {
   let entries: Dirent[];
   try {
     entries = (await readdir(dir, { withFileTypes: true })) as Dirent[];
-  } catch {
+  } catch (error) {
     // Unreadable directory (permissions, dangling symlink) — skip cleanly so
     // the indexer keeps making progress on the parts of the clone it CAN read.
     if (dir === root) {
       stats.isRootUnreadable = true;
+      failure.rootError = error;
     }
 
     return;
@@ -132,7 +137,7 @@ async function walkDir(
 
     if (entry.isDirectory()) {
       if (EXCLUDED_SET.has(name)) continue;
-      await walkDir(root, join(dir, name), out, stats);
+      await walkDir(root, join(dir, name), out, stats, failure);
       continue;
     }
 

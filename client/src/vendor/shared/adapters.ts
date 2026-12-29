@@ -212,6 +212,13 @@ export interface GitCommit {
 export interface GitClient {
   clone(repo: RepoRef, url: string, opts?: CloneOptions): Promise<{ path: string }>;
   fetchPullHead(repo: RepoRef, n: number): Promise<void>;
+  /**
+   * True when the clone's folder is a git repository of its own, not only a folder inside another one.
+   * False when the folder or its repository isn't there. Throws when that can't be checked.
+   */
+  hasClone(repo: RepoRef): Promise<boolean>;
+  /** The default branch that GitHub names now. Throws when it can't be reached or names none. */
+  getDefaultBranch(repo: RepoRef): Promise<string>;
   currentHead(repo: RepoRef): Promise<string>;
   diff(repo: RepoRef, base: string, head: string): Promise<UnifiedDiff>;
   blame(repo: RepoRef, path: string): Promise<BlameLine[]>;

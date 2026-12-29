@@ -52,7 +52,23 @@
     "running": "Rebuilding the index…",
     "runningShort": "Rebuilding…",
     "failed": "The rebuild couldn't be started.",
-    "timedOut": "The rebuild is taking longer than 3 minutes. It may still be running, so reload the page later."
+    "timedOut": {
+      "title": "The rebuild is taking longer than 3 minutes.",
+      "text": "It may still be running, so reload the page later."
+    },
+    "reason": {
+      "download_failed": {
+        "title": "The rebuild failed: the code couldn't be downloaded.",
+        "text": "Check your connection and the GitHub token in Settings."
+      },
+      "not_cloned": {
+        "title": "The rebuild failed: the repository isn't cloned yet.",
+        "text": "If you just added it, wait a moment. Otherwise, use the refresh button on the pull request list to clone it."
+      },
+      "index_build_failed": {
+        "title": "The rebuild failed: the index couldn't be built."
+      }
+    }
   },
   "graph": {
     "empty": "No downstream callers to graph.",

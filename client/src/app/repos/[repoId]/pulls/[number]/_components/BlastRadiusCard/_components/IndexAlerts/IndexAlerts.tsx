@@ -1,4 +1,4 @@
-/* IndexAlerts — why the map may be incomplete, and that a rebuild didn't finish.
+/* IndexAlerts — why the map may be incomplete, and why a rebuild didn't work.
    Renders nothing when there is neither. */
 "use client";
 
@@ -6,9 +6,10 @@ import type { RefObject } from "react";
 import { useTranslations } from "next-intl";
 import { Alert } from "@devdigest/ui";
 import type { BlastRadiusResponse } from "@devdigest/shared";
-import { BLAST_REASON_KEYS } from "@/domains/blast/constants";
+import { BLAST_REASON_KEYS, REBUILD_FAILURE_KEYS } from "@/domains/blast/constants";
+import type { IRebuildAlertKeys } from "@/domains/blast/types";
 import { checkCanRebuildHelp, checkIsMapIncomplete } from "@/domains/blast/utils";
-import { RebuildTimeoutError } from "@/lib/hooks/repo-intel";
+import { RebuildFailedError, RebuildTimeoutError } from "@/lib/hooks/repo-intel";
 import { useRebuildIndex } from "../../useRebuildIndex";
 import { FocusHandover } from "../FocusHandover";
 import { LoadingButton } from "../LoadingButton";
@@ -19,15 +20,28 @@ interface IIndexAlertsProps {
   focusHandoverRef: RefObject<boolean>;
 }
 
+/** The message keys for a rebuild's error. */
+function getRebuildErrorKeys(error: Error): IRebuildAlertKeys {
+  if (error instanceof RebuildTimeoutError) {
+    return { title: "rebuild.timedOut.title", text: "rebuild.timedOut.text" };
+  }
+
+  if (error instanceof RebuildFailedError) {
+    return REBUILD_FAILURE_KEYS[error.reason];
+  }
+
+  return { title: "rebuild.failed" };
+}
+
 export function IndexAlerts({ repoId, blast, focusHandoverRef }: IIndexAlertsProps) {
   const t = useTranslations("blast");
   const { rebuild, isRebuilding, rebuildError } = useRebuildIndex(repoId);
 
   const { degraded, reason, coverage } = blast;
   const isIncomplete = checkIsMapIncomplete(blast);
-  const hasFailedRebuild = Boolean(rebuildError) && !isRebuilding;
+  const failureKeys = rebuildError && !isRebuilding ? getRebuildErrorKeys(rebuildError) : null;
 
-  if (!isIncomplete && !hasFailedRebuild) {
+  if (!isIncomplete && !failureKeys) {
     return null;
   }
 
@@ -59,10 +73,10 @@ export function IndexAlerts({ repoId, blast, focusHandoverRef }: IIndexAlertsPro
         </Alert>
       )}
 
-      {hasFailedRebuild && (
-        <p role="alert" className="m-0 rounded-md bg-crit-bg px-3 py-2 text-crit">
-          {t(rebuildError instanceof RebuildTimeoutError ? "rebuild.timedOut" : "rebuild.failed")}
-        </p>
+      {failureKeys && (
+        <Alert tone="crit" title={t(failureKeys.title)}>
+          {failureKeys.text && <p className="m-0">{t(failureKeys.text)}</p>}
+        </Alert>
       )}
     </div>
   );

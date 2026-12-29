@@ -242,10 +242,18 @@ export interface GitClient {
   clone(repo: RepoRef, url: string, opts?: CloneOptions): Promise<{ path: string }>;
   fetchPullHead(repo: RepoRef, n: number): Promise<void>;
   /**
-   * Resync an already-cloned repo to the tip of `branch`: fetch from origin and
-   * advance the local working tree to `origin/<branch>`. Unlike `clone`'s bare
-   * `fetch` (which only moves remote-tracking refs), this moves local HEAD so a
-   * subsequent index reflects the latest code. Returns the new HEAD sha.
+   * True when the clone's folder is a git repository of its own, not only a folder inside another one.
+   * False when the folder or its repository isn't there. Throws when that can't be checked.
+   */
+  hasClone(repo: RepoRef): Promise<boolean>;
+  /** The default branch that GitHub names now. Throws when it can't be reached or names none. */
+  getDefaultBranch(repo: RepoRef): Promise<string>;
+  /**
+   * Resync an already-cloned repo to the tip of `branch`: fetch that branch and
+   * advance the local working tree to the commit that was fetched. Unlike
+   * `clone`'s plain fetch (which only moves remote-tracking refs), this moves
+   * local HEAD so a subsequent index reflects the latest code. Returns the new
+   * HEAD sha.
    */
   sync(repo: RepoRef, branch: string): Promise<{ head: string }>;
   currentHead(repo: RepoRef): Promise<string>;

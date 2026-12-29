@@ -47,10 +47,42 @@ These change behavior.
 - **Problem:** `LocalSecretsProvider` treats an unreadable file as empty. After a typo in the file, saving one key deletes the others.
 - **Fix:** treat only a missing file as empty, and throw a `ConfigError` for anything else. Write to a temp file, rename it, then update the cache.
 
-### 8. Re-sync tells the truth (M)
+### 8. Refresh moves the index forward (S)
 
-- **Problem:** the default branch is always stored as `main`, so re-sync never works for other repos. `resyncRepo` returns the failure, but the job handler drops it and the job counts as done. `POST /repos/:id/refresh` only fetches, so the index doesn't move forward either.
-- **Fix:** save the real branch after cloning, let the job fail when the sync fails, and make refresh advance the clone.
+- **Problem:** `POST /repos/:id/refresh` only fetches, so the clone stays at its old commit and the index doesn't move forward.
+- **Fix:** make refresh advance the clone, as re-sync does.
+
+### 21. A rebuild while a deleted clone is cloned again (S)
+
+- **Problem:** pressing "Rebuild index" while the refresh button clones a deleted clone again can disturb that clone: `.git` already exists, and `clonePath` is still saved.
+- **Fix:** clone into a temporary folder and rename it.
+
+### 22. A removed repository keeps its clone (S)
+
+- **Problem:** removing a repository keeps its clone folder. After it is added again, the "first" clone is only a fetch with the old branch. If the default branch was renamed in between, the fetch fails and the repository stays "Not cloned", or the index is built from the old branch.
+- **Fix:** delete the clone folder when the repository is removed, or update the branch of an existing clone as re-sync does.
+
+### 23. A leftover git lock file (S)
+
+- **Problem:** a leftover `.git/index.lock`, for example after git was stopped, makes every re-sync fail as "Download failed" until the file is deleted by hand. A reset that is killed leaves this lock too, so the old commit can't be put back (AC-28 in `specs/blast-radius.md`), and the clone keeps old and new files until the lock is deleted.
+- **Fix:** remove a lock file that no running git command of ours holds.
+
+### 24. The base branch name in `git diff` (S)
+
+- **Problem:** the PR's base branch name goes into `git diff` without a check for a leading `-` (`modules/reviews/diff-loader.ts`, `diff` in the git adapter). Not confirmed as an attack.
+- **Fix:** put `--end-of-options` before the range, or refuse such a name.
+
+### 25. Git commands have no time limit (M)
+
+- **Problem, local commands:** a local git command that never ends blocks later re-syncs of that clone until the API restarts (`runInTurn` in the git adapter).
+- **Problem, downloads:** a re-sync whose download hangs can keep `.git/shallow.lock`. Every later re-sync of that clone then fails as "Download failed", also the new one that may start after 3 minutes (AC-18 in `specs/blast-radius.md`).
+- **Fix:** a time limit for git commands that ends the process.
+- **Decide first:** how long a download may take, because the first clone of a very large repository can be slow.
+
+### 26. A first clone that stopped halfway (S)
+
+- **Problem:** if git stops while it writes the files of the first clone, for example on a full disk, the folder keeps a complete `.git` with only some of the files. The refresh button then only fetches, and the index of the half-written files is saved as `full`.
+- **Fix:** put the files of `HEAD` back in that case, in the same turn as `sync`.
 
 ### 20. Right callers in the Blast Radius map (M)
 
@@ -129,7 +161,7 @@ These don't change behavior, except where marked. From 59 known violations down 
 
 ### 19. Safe re-indexing (L)
 
-- The old index is deleted before the new one is ready, so a crash leaves it empty while its state still says `full`.
+- The old index is deleted before the new one is ready, so a crash leaves an empty map.
 - Two runs for the same repo at once can also save a wrong `full`: the one that saves last wins, even if the other replaced its data.
 - When a repo has no JS or TS files any more, `clearIndex` in `pipeline/full.ts` deletes the old index in five steps. Do it in one repository method with one transaction, which needs no new design.
 - Parse and build the graph first, then replace everything in one transaction, with a lock per repo.
@@ -151,10 +183,10 @@ Do these when you touch the file:
 - `parseUnifiedDiff` in `adapters/git/diff-parser.ts` counts `\ No newline at end of file` as a line. Later line numbers in that hunk are one too high, so a finding can point to a line that doesn't exist. Skip that marker, as `parsePatch` in the client does.
 - For an older merged PR, the Blast Radius card can say "No prior PRs found" although there are some: `adapters/github/octokit.ts` reads only each file's newest 10 commits, and `buildPriorPulls` in `blast/helpers.ts` drops the PRs merged after this one. Read the history up to the PR's merge, or say that older PRs weren't checked. The limit is described in `specs/blast-radius.md`.
 - `reviews/findings.ts` answers 500 instead of 404 if the finding was deleted in the meantime.
-- `GET /repos/:id/index-state` and `POST /repos/:id/resync` don't check that the repo belongs to the workspace. Load it for that workspace first, and answer 404.
 - `repo-intel/pipeline/resolve.ts` reads a Postgres error code to recognize a timeout. Catch the error in `resolveReferences` in the repository instead, and throw an `ExternalServiceError` with our own text.
 - `DepCruiseGraph.buildEdges` finds no imports, and reports no error, when the clone's path goes through a symlink. The index is then `full` without callers. Resolve the root with `realpath` first.
-- `walkClone` in `repo-intel/pipeline/walk.ts` notices only a clone folder that can't be listed. An unreadable subfolder is skipped, and the index can still be `full`.
+- `walkClone` in `repo-intel/pipeline/walk.ts` notices only a clone folder that can't be listed. A subfolder that can't be listed is skipped without a trace (`walkDir`): its files are missing, but the index is saved as `full`. Count such folders, log them, and save `partial`.
+- `filesIndexed` and `filesSkipped` grow with every incremental build, because `repo-intel/pipeline/incremental.ts` adds the reparsed files to the old totals. No page shows them. Count them from the `walk` result.
 - `extractEndpoints` and `extractCrons` in `adapters/codeindex/extract.ts` skip only lines that start as a comment. A route or cron job in a comment after code, or in a `/* */` block without leading stars, still counts.
 - `listNotIndexedFiles` in `repo-intel/service.ts` also lists changed files in `EXCLUDED_DIRS`, such as `vendor/`, and files over `MAX_FILE_SIZE`. They are never indexed, so the Blast Radius card offers a rebuild that can't help.
 - `AgentsService.listModels` returns an empty list for any error and logs nothing.
