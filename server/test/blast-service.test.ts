@@ -79,7 +79,7 @@ describe('BlastService.getPriorPulls', () => {
     const github = new MockGitHubClient();
     const { service } = createService({ getGitHub: async () => github });
 
-    const answer = await service.getPriorPulls('ws-1', 'pr-1');
+    const answer = await service.getPriorPulls('ws-1', 'pr-1', { error: vi.fn() });
 
     expect(github.historyRequests).toEqual([{ n: 12, paths: ['src/b.ts', 'src/a.ts'] }]);
     expect(answer).toEqual({ history: [], files_checked: 2, files_total: 3 });
@@ -92,26 +92,38 @@ describe('BlastService.getPriorPulls', () => {
       },
     });
 
-    const failure = await service.getPriorPulls('ws-1', 'pr-1').catch((error: unknown) => error);
+    const logger = { error: vi.fn() };
+
+    const failure = await service.getPriorPulls('ws-1', 'pr-1', logger).catch((error: unknown) => error);
 
     expect(failure).toBeInstanceOf(AppError);
     expect(failure).toMatchObject({ code: 'github_unavailable', statusCode: 400 });
+    expect(logger.error).not.toHaveBeenCalled();
+
+    // The same logger is used when the request itself fails.
+    const github = new MockGitHubClient({ pullsTouchingFilesError: new ExternalServiceError('GitHub returned an error') });
+    const connected = createService({ getGitHub: async () => github });
+    await expect(connected.service.getPriorPulls('ws-1', 'pr-1', logger)).rejects.toBeInstanceOf(ExternalServiceError);
+    expect(logger.error).toHaveBeenCalledTimes(1);
   });
 
-  it('passes on the error of a failed GitHub request', async () => {
-    const github = new MockGitHubClient({
-      pullsTouchingFilesError: new ExternalServiceError('GitHub returned an error'),
-    });
+  it('logs a failed GitHub request once, with the PR, and passes its error on', async () => {
+    const error = new ExternalServiceError('GitHub returned an error');
+    const github = new MockGitHubClient({ pullsTouchingFilesError: error });
     const { service } = createService({ getGitHub: async () => github });
+    const logger = { error: vi.fn() };
 
-    await expect(service.getPriorPulls('ws-1', 'pr-1')).rejects.toBeInstanceOf(ExternalServiceError);
+    await expect(service.getPriorPulls('ws-1', 'pr-1', logger)).rejects.toBe(error);
+
+    expect(logger.error).toHaveBeenCalledTimes(1);
+    expect(logger.error.mock.calls[0]![0]).toEqual({ prId: 'pr-1', reason: 'GitHub returned an error' });
   });
 
   it('answers an unknown PR with NotFoundError, without asking GitHub', async () => {
     const getGitHub = vi.fn();
     const { service } = createService({ pr: null, getGitHub });
 
-    await expect(service.getPriorPulls('ws-1', 'pr-1')).rejects.toBeInstanceOf(NotFoundError);
+    await expect(service.getPriorPulls('ws-1', 'pr-1', { error: vi.fn() })).rejects.toBeInstanceOf(NotFoundError);
     expect(getGitHub).not.toHaveBeenCalled();
   });
 });

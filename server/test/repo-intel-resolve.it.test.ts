@@ -9,6 +9,7 @@ import { startPg, dockerAvailable, type PgFixture } from './helpers/pg.js';
 import { seed } from '../src/db/seed.js';
 import * as t from '../src/db/schema.js';
 import { RepoIntelRepository } from '../src/modules/repo-intel/repository.js';
+import { INDEXER_VERSION } from '../src/modules/repo-intel/constants.js';
 
 const hasDocker = await dockerAvailable();
 const d = hasDocker ? describe : describe.skip;
@@ -227,7 +228,7 @@ d('repo-intel index queries (Testcontainers pg)', () => {
     await repository.upsertIndexState({
       repoId,
       lastIndexedSha: 'abc',
-      indexerVersion: 3,
+      indexerVersion: INDEXER_VERSION,
       status,
       filesIndexed: 1,
       filesSkipped: 0,

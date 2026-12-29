@@ -28,7 +28,7 @@ afterEach(() => {
 const MINUTE = 60_000;
 const ACCEPTED = { status: "accepted", jobId: "job-1" };
 
-type Answer = Response | Promise<Response>;
+type AnswerType = Response | Promise<Response>;
 
 function respondJson(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status });
@@ -46,11 +46,11 @@ function failNetwork(): Promise<Response> {
   return Promise.reject(new TypeError("Failed to fetch"));
 }
 
-interface SetupOptions {
+interface ISetupOptions {
   /** Answers each read of the index state, counted from the first one. */
-  readState?: (read: number) => Answer;
-  postResync?: () => Answer;
-  listRepos?: (request: number) => Answer;
+  readState?: (read: number) => AnswerType;
+  postResync?: () => AnswerType;
+  listRepos?: (request: number) => AnswerType;
   /** Also mount the queries of the index state and the repository list. */
   hasPageQueries?: boolean;
   /** Mount only the repository list, as the app does: no page reads the index state as a query. */
@@ -60,7 +60,7 @@ interface SetupOptions {
 }
 
 /** The hooks of a page that can rebuild, over a fake `fetch`. */
-function setup(options: SetupOptions = {}) {
+function setup(options: ISetupOptions = {}) {
   vi.useFakeTimers();
   const counts = { posts: 0, reads: 0, repos: 0 };
   vi.stubGlobal("fetch", async (url: string) => {
@@ -150,7 +150,7 @@ function setup(options: SetupOptions = {}) {
 
 describe("useResyncRepoIntel: the result of its own re-sync", () => {
   it("keeps waiting for another ID, none, `running` and a failed read, then ends at its own `done`", async () => {
-    const answers: (() => Answer)[] = [
+    const answers: (() => AnswerType)[] = [
       () => {
         return respondResync("done", null, "job-0");
       },
@@ -214,7 +214,7 @@ describe("useResyncRepoIntel: the result of its own re-sync", () => {
     },
   );
 
-  it.each<[string, () => Answer]>([
+  it.each<[string, () => AnswerType]>([
     ["the answer has no ID", () => {
       return respondJson({ status: "accepted", degraded: true, reason: "no_handler" });
     }],
@@ -255,7 +255,7 @@ describe("useResyncRepoIntel: the result of its own re-sync", () => {
 });
 
 describe("useResyncRepoIntel: the 3 minutes", () => {
-  it.each<[string, SetupOptions]>([
+  it.each<[string, ISetupOptions]>([
     ["the re-sync keeps running", {}],
     ["the `POST` never gets an answer", { postResync: hang }],
     ["a read never gets an answer", { readState: hang }],
@@ -367,7 +367,7 @@ describe("useResyncRepoIntel: what follows the end", () => {
     expect(rebuild.getState().isRunning).toBe(false);
   });
 
-  it.each<[string, SetupOptions, number]>([
+  it.each<[string, ISetupOptions, number]>([
     ["after `done`", { readState: () => {
       return respondResync("done");
     } }, 2],
@@ -393,7 +393,7 @@ describe("useResyncRepoIntel: what follows the end", () => {
   it("shows no toast when the API is down, although a failed reload of the list would show one", async () => {
     const toast = vi.spyOn(notify, "error").mockImplementation(() => {});
     /** The repository list answers once, and then the API can't be reached. */
-    const startWithListDown = async (postResync: () => Answer) => {
+    const startWithListDown = async (postResync: () => AnswerType) => {
       const rebuild = setup({
         hasRepoList: true,
         queryClient: createQueryClient(),
@@ -426,6 +426,42 @@ describe("useResyncRepoIntel: what follows the end", () => {
 
     expect(toast).toHaveBeenCalled();
   });
+
+  /** The repository list answers once, then the API can't be reached; the rebuild ends as `state` says. */
+  async function endRebuildWithListDown(state: "done" | "failed", reason: string | null) {
+    const rebuild = setup({
+      hasRepoList: true,
+      queryClient: createQueryClient(),
+      readState: () => respondResync(state, reason),
+      listRepos: (request) => (request === 1 ? respondJson([]) : failNetwork()),
+    });
+    await rebuild.advance(0);
+    await rebuild.start();
+    // Long enough for the poll and the query's one retry.
+    await rebuild.advance(10_000);
+
+    return rebuild;
+  }
+
+  it.each(["download_failed", "not_cloned", "index_build_failed"])(
+    "adds no toast when the list can't be reloaded after `%s`, and one after a success",
+    async (reason) => {
+      const toast = vi.spyOn(notify, "error").mockImplementation(() => {});
+
+      const failed = await endRebuildWithListDown("failed", reason);
+
+      // The first request, the reload and its retry.
+      expect(failed.counts.repos).toBe(3);
+      expect(failed.getState().lastError).toBeInstanceOf(RebuildFailedError);
+      expect(toast).not.toHaveBeenCalled();
+      cleanup();
+
+      const succeeded = await endRebuildWithListDown("done", null);
+
+      expect(succeeded.counts.repos).toBe(3);
+      expect(toast).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it("keeps the error for 5 minutes after the page is left, and drops it on a new start", async () => {
     const rebuild = setup({ readState: () => {

@@ -1,7 +1,12 @@
 import type { BlastRadiusResponse, GitHubClient, PrHistoryResponse } from '@devdigest/shared';
 import { AppError, NotFoundError } from '../../platform/errors.js';
-import { buildBlastRadius, buildPriorPulls, selectHistoryPaths } from './helpers.js';
-import type { BlastIndexReader, BlastLogger, BlastPrStore } from './ports.js';
+import {
+  buildBlastRadius,
+  buildPriorPulls,
+  describeHistoryFailure,
+  selectHistoryPaths,
+} from './helpers.js';
+import type { BlastErrorLogger, BlastIndexReader, BlastLogger, BlastPrStore } from './ports.js';
 import type { BlastPr } from './types.js';
 
 export interface BlastServiceDeps {
@@ -47,11 +52,23 @@ export class BlastService {
   }
 
   /** Merged PRs that changed the same files as this one, read from GitHub. */
-  async getPriorPulls(workspaceId: string, prId: string): Promise<PrHistoryResponse> {
+  async getPriorPulls(
+    workspaceId: string,
+    prId: string,
+    logger: BlastErrorLogger,
+  ): Promise<PrHistoryResponse> {
     const pr = await this.loadPr(workspaceId, prId);
     const paths = selectHistoryPaths(pr.files);
     const github = await this.connectGitHub();
-    const found = await github.findPullsTouchingFiles(pr.repo, pr.number, paths);
+    let found;
+
+    try {
+      found = await github.findPullsTouchingFiles(pr.repo, pr.number, paths);
+    } catch (error) {
+      // The client gets only our own text, and nothing else logs an `AppError`.
+      logger.error({ prId, ...describeHistoryFailure(error) }, 'blast radius: prior PRs failed');
+      throw error;
+    }
 
     return {
       history: buildPriorPulls(found, pr.number),

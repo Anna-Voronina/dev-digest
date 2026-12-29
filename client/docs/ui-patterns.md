@@ -41,7 +41,7 @@ A failed action shows a toast unless the page shows the error itself. For that r
 | The page's main item didn't load | `ErrorState` with `fullScreen` and `onRetry` | `app/repos/[repoId]/pulls/[number]/page.tsx` |
 | A list or a tab didn't load, and it was all there was to show | `ErrorState` with `onRetry` | `app/skills/[id]/_components/SkillEditor/_components/VersionsTab` |
 | A card, or one part of a page or card, didn't load, and other content stays around it | One line with `role="alert"` and a small secondary button | `pr/BlastRadiusCard`, `blast/PriorPulls` |
-| An action failed, and the page shows the error itself | A red box (`bg-crit-bg`, `text-crit`) with `role="alert"`, above the content it belongs to | `pr/IntentCard` |
+| An action failed, and the page shows the error itself | `Alert` with `variant="error"`, above the content it belongs to. `pr/IntentCard` still has an older red box of its own | `blast/IndexAlerts` |
 | A form field or an input is invalid or refused | Small red text with `role="alert"` under it | `app/_components/SkillFormFields`, `app/skills/_components/ImportSkillDrawer/_components/ImportUrlForm` |
 
 An editor tab saved with a Save button confirms with a success toast (`useToast` in `lib/toast.tsx`). Copy `app/skills/[id]/_components/SkillEditor/_components/ConfigTab`.
@@ -49,8 +49,8 @@ An editor tab saved with a Save button confirms with a success toast (`useToast`
 ## Warnings and notes
 
 - **Something the reader must not miss:** `Alert`, with the button that helps in `action` and a longer list in `details`.
-  - `tone="warn"` is a note beside the content. Copy `blast/IndexAlerts` (incomplete index).
-  - `tone="crit"` is announced at once. Copy `app/skills/_components/InjectionPanel` (detected prompt injection; a skill that wasn't checked gets `warn`).
+  - `variant="warning"` is a note beside the content. Copy `blast/IndexAlerts` (incomplete index).
+  - `variant="error"` is announced at once. Copy `app/skills/_components/InjectionPanel` (detected prompt injection; a skill that wasn't checked gets `warning`).
 - **A skill's injection check next to its name:** `app/_components/InjectionBadge`. A passed check shows only with `shouldShowClean`.
 - **A quiet note:** one line of small muted text, as in `pr/DiffTab` (no review yet).
 - **A note about a block or a section:** a short text with an `Info` icon, as in `blast/CollapsibleBlock` (`note`) and `app/settings/[section]/_components/SettingsView/_components/SettingsModels`.

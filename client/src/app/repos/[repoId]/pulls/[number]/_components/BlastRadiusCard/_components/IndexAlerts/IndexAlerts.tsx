@@ -7,15 +7,14 @@ import { useTranslations } from "next-intl";
 import { Alert } from "@devdigest/ui";
 import type { BlastRadiusResponse } from "@devdigest/shared";
 import { BLAST_REASON_KEYS, REBUILD_FAILURE_KEYS } from "@/domains/blast/constants";
-import type { IRebuildAlertKeys } from "@/domains/blast/types";
+import type { IRebuildAlertKeys, IRebuildIndex } from "@/domains/blast/types";
 import { checkCanRebuildHelp, checkIsMapIncomplete } from "@/domains/blast/utils";
 import { RebuildFailedError, RebuildTimeoutError } from "@/lib/hooks/repo-intel";
-import { useRebuildIndex } from "../../useRebuildIndex";
 import { FocusHandover } from "../FocusHandover";
 import { LoadingButton } from "../LoadingButton";
 
 interface IIndexAlertsProps {
-  repoId: string;
+  rebuildIndex: IRebuildIndex;
   blast: BlastRadiusResponse;
   focusHandoverRef: RefObject<boolean>;
 }
@@ -33,9 +32,9 @@ function getRebuildErrorKeys(error: Error): IRebuildAlertKeys {
   return { title: "rebuild.failed" };
 }
 
-export function IndexAlerts({ repoId, blast, focusHandoverRef }: IIndexAlertsProps) {
+export function IndexAlerts({ rebuildIndex, blast, focusHandoverRef }: IIndexAlertsProps) {
   const t = useTranslations("blast");
-  const { rebuild, isRebuilding, rebuildError } = useRebuildIndex(repoId);
+  const { rebuild, isRebuilding, rebuildError } = rebuildIndex;
 
   const { degraded, reason, coverage } = blast;
   const isIncomplete = checkIsMapIncomplete(blast);
@@ -49,7 +48,7 @@ export function IndexAlerts({ repoId, blast, focusHandoverRef }: IIndexAlertsPro
     <div className="flex flex-col gap-2 text-[13px]">
       {isIncomplete && (
         <Alert
-          tone="warn"
+          variant="warning"
           title={degraded ? t("incompleteIndex") : t("mayBeIncomplete")}
           action={
             checkCanRebuildHelp(blast) && (
@@ -74,7 +73,7 @@ export function IndexAlerts({ repoId, blast, focusHandoverRef }: IIndexAlertsPro
       )}
 
       {failureKeys && (
-        <Alert tone="crit" title={t(failureKeys.title)}>
+        <Alert variant="error" title={t(failureKeys.title)}>
           {failureKeys.text && <p className="m-0">{t(failureKeys.text)}</p>}
         </Alert>
       )}

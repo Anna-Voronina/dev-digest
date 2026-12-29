@@ -2,14 +2,16 @@
  * `GET /pulls/:id/blast` and `/history` against a real Postgres: a small saved
  * index gives callers, endpoints of one and two steps and the right order.
  */
-import { describe, it, expect, beforeAll, afterAll, onTestFinished } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, onTestFinished, vi } from 'vitest';
 import type { BlastRadiusResponse, PrHistoryResponse } from '@devdigest/shared';
 import { startPg, dockerAvailable, type PgFixture } from './helpers/pg.js';
 import { buildTestApp, type TestAppOptions } from './helpers/app.js';
 import { seed } from '../src/db/seed.js';
+import { OctokitGitHubClient } from '../src/adapters/github/octokit.js';
 import { MockGitHubClient } from '../src/adapters/mocks.js';
 import * as t from '../src/db/schema.js';
 import { RepoIntelRepository } from '../src/modules/repo-intel/repository.js';
+import { INDEXER_VERSION } from '../src/modules/repo-intel/constants.js';
 
 const hasDocker = await dockerAvailable();
 const d = hasDocker ? describe : describe.skip;
@@ -111,7 +113,7 @@ d('blast routes (Testcontainers pg)', () => {
     await repository.upsertIndexState({
       repoId,
       lastIndexedSha: 'abc123',
-      indexerVersion: 3,
+      indexerVersion: INDEXER_VERSION,
       status: 'full',
       filesIndexed: RANKS.length,
       filesSkipped: 0,
@@ -234,6 +236,44 @@ d('blast routes (Testcontainers pg)', () => {
 
     expect(response.statusCode).toBe(400);
     expect(response.json().error.code).toBe('github_unavailable');
+  });
+
+  it('GET /pulls/:id/history answers 502 with our own text, and the request log says why', async () => {
+    const lines: string[] = [];
+    // The logger writes to stdout as it is when the app is built.
+    const stdout = vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
+      lines.push(String(chunk));
+
+      return true;
+    });
+    vi.stubGlobal('fetch', async () => {
+      throw new TypeError('fetch failed', {
+        cause: Object.assign(new Error('connect to GITHUB-HOST failed'), { code: 'ECONNREFUSED' }),
+      });
+    });
+    onTestFinished(() => {
+      stdout.mockRestore();
+      vi.unstubAllGlobals();
+    });
+    const app = await createApp({
+      env: { LOG_LEVEL: 'error' },
+      overrides: { github: new OctokitGitHubClient('made-up-token') },
+    });
+
+    const response = await app.inject({ method: 'GET', url: `/pulls/${prId}/history` });
+
+    expect(response.statusCode).toBe(502);
+    expect(response.json()).toEqual({
+      error: { code: 'external_service_error', message: "GitHub didn't answer the request" },
+    });
+    const logged = lines.filter((line) => line.includes('blast radius: prior PRs failed'));
+    expect(logged).toHaveLength(1);
+    expect(JSON.parse(logged[0]!)).toMatchObject({
+      reqId: expect.any(String),
+      prId,
+      cause: { code: 'ECONNREFUSED' },
+    });
+    expect(lines.join('')).not.toContain('made-up-token');
   });
 
   it('GET /pulls/:id/history takes at most 30 requests a minute', async () => {

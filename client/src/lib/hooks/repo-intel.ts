@@ -9,9 +9,16 @@
 "use client";
 
 import type { RepoIndexState, ResyncAccepted, ResyncFailureReason } from "@devdigest/shared";
-import { useIsMutating, useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  useIsMutating,
+  useMutation,
+  useMutationState,
+  useQuery,
+  useQueryClient,
+  type InvalidateOptions,
+} from "@tanstack/react-query";
 import { api } from "../api";
-import { SHOWS_OWN_ERROR_META } from "../mutation-errors";
+import { SHOWS_OWN_ERROR_META, SILENT_RELOAD_OPTIONS } from "../mutation-errors";
 import { REPOS_QUERY_KEY } from "./core";
 
 /** How often a running rebuild reads the index state, and when it gives up. */
@@ -147,7 +154,8 @@ export function useRepoIntelStatus(repoId: string | null | undefined, poll = fal
  * stays pending until the re-sync ends and the callback has run. It never waits for the
  * reloads of the index state and the repository list, so a slow one holds nothing back.
  * A wait that is given up doesn't wait for the callback either, because the API may not
- * be answering.
+ * be answering. The rebuild and its error are kept while the component that called `mutate`
+ * is mounted, and for 5 minutes after that.
  */
 export function useResyncRepoIntel(
   repoId: string | null | undefined,
@@ -161,8 +169,8 @@ export function useResyncRepoIntel(
 
   // Only after a rebuild that ran and ended: it saves the default branch, also when it then
   // fails. Otherwise the API may be down, and a failed reload of the list shows a toast.
-  const reloadRepos = () => {
-    void queryClient.invalidateQueries({ queryKey: REPOS_QUERY_KEY });
+  const reloadRepos = (options?: InvalidateOptions) => {
+    void queryClient.invalidateQueries({ queryKey: REPOS_QUERY_KEY }, options);
   };
 
   return useMutation({
@@ -184,7 +192,8 @@ export function useResyncRepoIntel(
       reloadIndexState();
 
       if (error instanceof RebuildFailedError) {
-        reloadRepos();
+        // The page says that the rebuild failed, so a failed reload adds no toast.
+        reloadRepos(SILENT_RELOAD_OPTIONS);
       }
 
       if (error instanceof RebuildTimeoutError) {
@@ -204,7 +213,8 @@ export function useIsResyncingRepoIntel(repoId: string | null | undefined): bool
 
 /**
  * The error of this repo's latest rebuild, or null when it succeeded or is running.
- * Read from the mutation cache, so it survives leaving the page and coming back.
+ * Read from the mutation cache, so it survives leaving the page and coming back, within the
+ * 5 minutes of `useResyncRepoIntel`.
  */
 export function useLastResyncError(repoId: string | null | undefined): Error | null {
   const resyncs = useMutationState({

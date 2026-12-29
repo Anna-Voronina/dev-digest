@@ -201,3 +201,77 @@ export function buildPriorPulls(found: PullsTouchingFiles, currentNumber: number
       };
     });
 }
+
+/** The longest message of an original error that is logged, and the most entries of its lists. */
+const LOG_MESSAGE_MAX_CHARS = 500;
+const LOG_ENTRIES_MAX = 5;
+/** The longest code of a network error that is logged, and how deep it is looked for. */
+const LOG_CODE_MAX_CHARS = 40;
+const LOG_CAUSE_DEPTH_MAX = 5;
+
+interface LoggableCause {
+  name?: unknown;
+  message?: unknown;
+  status?: unknown;
+  /** Absent when there was no answer. */
+  response?: unknown;
+  /** GraphQL errors. */
+  errors?: { type?: unknown; message?: unknown }[];
+  /** A failed schema check. */
+  issues?: { path?: unknown; code?: unknown; message?: unknown }[];
+}
+
+function cutLogMessage(message: unknown): string | undefined {
+  return typeof message === 'string' ? message.slice(0, LOG_MESSAGE_MAX_CHARS) : undefined;
+}
+
+/**
+ * The first short `code` among an error and its nested causes, such as `ECONNREFUSED`.
+ * Nothing else is read from them: their messages can quote the token.
+ */
+function findErrorCode(error: unknown): string | undefined {
+  let current = error;
+
+  for (let depth = 0; current && depth < LOG_CAUSE_DEPTH_MAX; depth += 1) {
+    const { code, cause } = current as { code?: unknown; cause?: unknown };
+
+    if (typeof code === 'string' && code.length <= LOG_CODE_MAX_CHARS) {
+      return code;
+    }
+
+    current = cause;
+  }
+
+  return undefined;
+}
+
+/**
+ * Why the prior PRs couldn't be loaded, for the log. Only chosen fields: an error of the
+ * GitHub client also carries the request and the response, with their headers.
+ */
+export function describeHistoryFailure(error: unknown): object {
+  const { message, cause } = (error ?? {}) as { message?: unknown; cause?: unknown };
+
+  if (!cause) {
+    return { reason: message };
+  }
+
+  const { name, message: causeMessage, status, response, errors, issues } = cause as LoggableCause;
+  // A schema error has its issues under `errors` too.
+  const graphqlErrors = (issues ? undefined : errors)?.slice(0, LOG_ENTRIES_MAX).map((entry) => {
+    return { type: entry.type, message: cutLogMessage(entry.message) };
+  });
+  const schemaIssues = issues?.slice(0, LOG_ENTRIES_MAX).map((issue) => {
+    return { path: issue.path, code: issue.code, message: cutLogMessage(issue.message) };
+  });
+  // A schema error's message repeats all of its issues.
+  const shownMessage = issues ? undefined : cutLogMessage(causeMessage);
+  // Without an answer the status is Octokit's own, and would read like an error of GitHub.
+  const shownStatus = response ? status : undefined;
+  const code = response ? undefined : findErrorCode(cause);
+
+  return {
+    reason: message,
+    cause: { name, message: shownMessage, status: shownStatus, code, graphqlErrors, schemaIssues },
+  };
+}

@@ -410,7 +410,7 @@ async function safePersist(
   repository: RepoIntelRepository,
   repoId: string,
   sha: string,
-  status: 'full' | 'partial' | 'degraded',
+  status: 'degraded',
   filesIndexed: number,
   filesSkipped: number,
   stats: Record<string, unknown>,

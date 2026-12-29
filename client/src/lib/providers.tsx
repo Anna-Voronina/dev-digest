@@ -12,7 +12,11 @@ import { ThemeProvider } from "./theme";
 import { RepoProvider } from "./repo-context";
 import { ToastProvider, notify } from "./toast";
 import { ApiError } from "./api";
-import { shouldToastMutationError, shouldToastQueryError } from "./mutation-errors";
+import {
+  shouldToastFetchError,
+  shouldToastMutationError,
+  shouldToastQueryError,
+} from "./mutation-errors";
 
 function errorMessage(e: unknown): string {
   if (e instanceof Error) return e.message;
@@ -36,7 +40,10 @@ export function createQueryClient(): QueryClient {
       onError: (err, query) => {
         const status = err instanceof ApiError ? err.status : 500;
 
-        if (shouldToastQueryError(query.meta) && (status === 0 || status >= 500)) {
+        const isShownByPage =
+          !shouldToastQueryError(query.meta) || !shouldToastFetchError(query.state.fetchMeta);
+
+        if (!isShownByPage && (status === 0 || status >= 500)) {
           notify.error(errorMessage(err));
         }
       },

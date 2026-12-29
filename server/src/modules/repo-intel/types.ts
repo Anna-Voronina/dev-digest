@@ -59,8 +59,9 @@ export interface IndexState extends IndexResult {
   lastIndexedSha: string;
   indexerVersion: number;
   updatedAt: Date;
-  /** True when the layer is running on the ripgrep fallback. */
+  /** True when there is no usable index: none was saved, or its status is `degraded` or `failed`. */
   degraded?: boolean;
+  /** Why there is no usable index, or why a `partial` one is incomplete. */
   degradedReason?: DegradedReason;
 }
 

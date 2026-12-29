@@ -7,9 +7,9 @@ afterEach(() => {
 });
 
 describe("Alert", () => {
-  it("is a note for `warn`, with its title and text only", () => {
+  it("is a note for `warning`, with its title and text only", () => {
     render(
-      <Alert tone="warn" title="Incomplete index">
+      <Alert variant="warning" title="Incomplete index">
         The import graph failed.
       </Alert>,
     );
@@ -19,8 +19,8 @@ describe("Alert", () => {
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 
-  it("is an alert for `crit`, with the action and the details that it was given", () => {
-    render(<Alert tone="crit" title="Injection detected" action={<button>Recheck</button>} details={<p>Line 3</p>} />);
+  it("is an alert for `error`, with the action and the details that it was given", () => {
+    render(<Alert variant="error" title="Injection detected" action={<button>Recheck</button>} details={<p>Line 3</p>} />);
 
     expect(screen.getByRole("alert")).toContainElement(screen.getByRole("button", { name: "Recheck" }));
     expect(screen.getByRole("alert")).toContainElement(screen.getByText("Line 3"));

@@ -11,6 +11,14 @@ export interface IRebuildAlertKeys {
   text?: string;
 }
 
+/** The rebuild of a repo's index, as the card and its owner see it. */
+export interface IRebuildIndex {
+  rebuild: () => void;
+  isRebuilding: boolean;
+  /** Why the latest rebuild didn't work; null when it succeeded or is running. */
+  rebuildError: Error | null;
+}
+
 /* The blast radius graph. Every id is unique across all kinds of box. */
 
 export interface IBlastSymbolBox {

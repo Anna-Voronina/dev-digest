@@ -44,13 +44,29 @@ Requests with a new query key use `src/domains/<domain>/` instead of `src/lib/ho
 | Delete a run | `pr-runs`, `reviews` |
 | Delete a review | `reviews` |
 | Refresh a repo | `repos`, `pulls` |
-| Rebuild the index | `repo-intel-state`, `repos` only after a rebuild that ran and ended, with success or a failure (it can change the default branch), not when it couldn't be started or after the time limit below, and every loaded `blast` map after a success (through the `onRebuilt` callback) and after a failed index build (`onFailed`), not after a failed download. The rebuild reads that state every 2 seconds until it says how the re-sync with its ID ended. After 3 minutes it gives up, also while a request is still open, and reloads the maps once (`onTimedOut`), because the job may still be running. The rebuild doesn't wait for `repo-intel-state` and `repos` to reload, only for the maps, and after a timeout not for those either |
+| Rebuild the index | `repo-intel-state`, and depending on how it ends `repos` and every loaded `blast` map: see [Rebuild the index](#rebuild-the-index) |
 | Create a skill | `skills` |
 | Update, check or delete a skill, or restore a version | `skills`, the skill's `skill-versions`, every `agent-skills`, `agents`; `skill` is set from the response. On delete, `skill` and `skill-versions` are removed, or only marked stale while a page shows them (`forgetDeletedData` in `src/lib/query-cache.ts`) |
 | Scan conventions, or change one | `conventions` (set from the response; reloaded when it fails) |
 | Save an agent's skills | `agent-skills` (set from the response), `agents`, `skills` |
 
 None of the review actions refresh `pulls`. After a review, the PR list can show old values until its next reload.
+
+### Rebuild the index
+
+The rebuild reads `repo-intel-state` every 2 seconds until it says how the re-sync with its ID ended. After 3 minutes it gives up, also while a request is still open. The PR page owns the rebuild, so its error stays on every tab; after the user leaves the page, it is kept for 5 minutes.
+
+| How it ends | `repos` (it can change the default branch) | `blast` maps | Toast if one of these two reloads fails |
+|---|---|---|---|
+| Success | reloaded | reloaded (`onRebuilt`) | yes |
+| Failed index build | reloaded | reloaded (`onFailed`), because the index can be damaged | yes for the maps, no for `repos` |
+| Failed download, or not cloned | reloaded | not reloaded | no |
+| It couldn't be started | not reloaded | not reloaded | - |
+| Time limit, so the job may still be running | not reloaded | reloaded once (`onTimedOut`) | no |
+
+"No toast" holds for a query that is on screen. One that isn't, such as the map while the user is on another tab, is loaded when the user returns, with its normal toast.
+
+The rebuild doesn't wait for `repo-intel-state` and `repos` to reload, only for the maps, and after the time limit not for those either.
 
 ## Live log
 
@@ -62,7 +78,7 @@ None of the review actions refresh `pulls`. After a review, the PR list can show
 ## Errors
 
 - A failed action shows a toast, unless its page shows the error itself: such a mutation sets `meta.showsOwnError` (`src/lib/mutation-errors.ts`). Today the conventions scan, the intent card and the index rebuild do.
-- A failed load shows a toast only if the API can't be reached or returns a 5xx error. Other errors, such as 404, are left to the component. A query whose component shows every error itself sets `meta.showsOwnError` too and never shows a toast. Today only the prior PRs do.
+- A failed load shows a toast only if the API can't be reached or returns a 5xx error. Other errors, such as 404, are left to the component. A query whose component shows every error itself sets `meta.showsOwnError` too and never shows a toast. Today only the prior PRs do. A single reload can be silent too: pass `SILENT_RELOAD_OPTIONS` to it, as the reload of `repos` after a failed rebuild and the reload of the maps after the time limit do.
 - Errors inside a review run arrive through the live log and also show a toast.
 
 ## State in the URL

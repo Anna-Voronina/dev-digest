@@ -94,6 +94,20 @@ These change behavior.
 - **Tests:** neither problem was reproduced yet, so start with a test that fails.
 - **Spec first:** `specs/blast-radius.md` describes both rules as they are now. If one changes, `spec-creator` updates the spec before the code.
 
+### 28. A token in the errors of other GitHub requests (S)
+
+- **Problem, log:** other GitHub requests log the raw Octokit error (`modules/pulls/routes.ts`, lines 80, 113, 236 and 308).
+- **Problem, answers:** line 342 of the same file puts the error's message into the answer, and the whole error into its `details`. A failed key check returns its message too (`modules/settings/routes.ts`, line 103), and hides only a typed key, exactly as typed: not a stored key, and not one typed with a `Bearer ` or `token ` prefix.
+- **Why it matters:** the message of a refused header value quotes it, so a token with a line break inside can reach the log or the page. Only the request for the prior PRs hides it (`toHistoryError` in `adapters/github/octokit.ts`).
+- **Possible fix:** hide the token in one place for every method of `OctokitGitHubClient`, in the message, the stack and the cause.
+
+### 29. The used up GraphQL limit in the request for prior PRs (S)
+
+- **Problem:** when GitHub's GraphQL request limit is used up and resets later than about 10 seconds, the card still says "GitHub didn't answer the request", and the log names a timeout.
+- **Cause:** Octokit's throttling plugin holds the request until the reset and retries it once, also with `request: { retries: 0 }`. Our `HISTORY_TIMEOUT` ends the wait first (`findPullsTouchingFiles` in `adapters/github/octokit.ts`).
+- **Also:** the held retry is probably still sent after the reset, although nobody waits for it.
+- **Possible fix, not tried:** stop the plugin from retrying this one request.
+
 ## Phase 2: structure, cheapest first
 
 These don't change behavior, except where marked. From 59 known violations down to about 24, all in `repo-intel`.
@@ -166,6 +180,13 @@ These don't change behavior, except where marked. From 59 known violations down 
 - When a repo has no JS or TS files any more, `clearIndex` in `pipeline/full.ts` deletes the old index in five steps. Do it in one repository method with one transaction, which needs no new design.
 - Parse and build the graph first, then replace everything in one transaction, with a lock per repo.
 - The time limits barely work either: the total budget is checked only while files are being queued, and the per-file limit can't interrupt parsing.
+- While a build replaces the index, readers get the state from before it, but the rows are already new. A Blast Radius map that loads then can show the new line numbers with the old commit, so its links open the wrong lines.
+- A slow, older re-sync that ends after a newer one resets the clone to its older commit and indexes that (AC-18 in `specs/blast-radius.md`). Possible fix: number the re-syncs of a clone, and skip the reset when a later one has finished.
+
+### 27. The right count after a build that reached its time budget (S)
+
+- **Problem:** when a full build reaches its time budget, `repo-intel/pipeline/full.ts` replaces only symbols and references. The file ranks, edges and facts of the older index stay, and `listNotIndexedFiles` in `repo-intel/service.ts` goes by the ranks. So the Blast Radius card can count the wrong number of files that aren't in the index. On a first index without ranks, every changed code file counts as missing.
+- **Fix:** clear the old rows, and save ranks for the files that were parsed.
 
 ## Not planned
 
