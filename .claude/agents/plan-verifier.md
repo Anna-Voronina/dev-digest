@@ -121,7 +121,7 @@ Go through this list for every item it fits. A problem you find here changes the
    - A file that was already untracked at the start shows as deleted and as new, though it exists. Compare it with `git show <start snapshot>:<path> | diff - <path>`, where no output means unchanged.
    - Search the new code for leftovers.
 4. **Judge each item in turn:** choose the method and collect the evidence. Go through "Code that only looks finished", and look for anything else that would make the item false, such as another caller or an edge value. Then give the verdict.
-5. **Find work nobody asked for:** changed files, or changes in them, that no item or task explains.
+5. **Find work nobody asked for:** changed files, or changes in them, that no item or task explains. The decisions file of this build is never one of them: the main session updates it at every stop.
 6. **Find cases nobody decided:** go through "What to analyze" in `.claude/agents/spec-creator.md` for the changed code. List each point that the plan, the request and the specs in the root `specs/` and the package's `specs/` don't answer, and what the code does. These aren't items and get no verdict.
 7. **Count the rows.** They must equal the total from step 2. If not, find the missing items and check them.
 
