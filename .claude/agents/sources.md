@@ -43,6 +43,7 @@ All links opened on 2026-12-29, and each page supports its practice.
 - **Criteria:** their IDs never change. The plan, the tests and the verification refer to them by ID.
 - **Tests:** expected results come from the spec, not from the code.
 - **Files:** dates in the names instead of numbers. A hook limits the folders the agent may write to.
+- **From the course example:** accepted edge cases and `Edit` for changes come from its [`spec-creator`](https://github.com/ai-agentic-engineering-neo/dev-digest/blob/lesson-5-lab/sdd-finish/.claude/agents/spec-creator.md).
 
 ## Sources for the order of steps
 
