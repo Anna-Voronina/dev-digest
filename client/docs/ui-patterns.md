@@ -8,14 +8,16 @@ Paths are relative to `client/src/`. `pr/` means `app/repos/[repoId]/pulls/[numb
 
 Older screens handle these in different ways, and stay as they are. New code follows one:
 
+- **Reuse, don't duplicate:** "copy" means the pattern, not the file. When a second card needs a component from `blast/`, move it to the nearest common `_components/` folder and make its texts and names general.
 - **A button while it works:** disabled, with a label that says what is happening, such as "Saving…". The exception is a button that must keep keyboard focus, see "Loading and progress".
-- **A reload fails, but older data is there:** keep showing the data. Show the error in its place only when there is none.
+- **A reload fails, but older data is there:** keep showing the data. Show the error in its place only when there is none, so check for missing data, not only `isError`.
+- **A card doesn't load:** one line with a retry button, as in `pr/BlastRadiusCard`, not the large `ErrorState` that `pr/IntentCard` still has.
 - **Confirming a delete:** a dialog like `app/skills/_components/DeleteSkillModal`, not `window.confirm`.
 - **A warning the reader must not miss:** `Alert`, not a box of its own.
 
 ## Loading and progress
 
-- **Content that hasn't loaded yet:** `Skeleton` blocks in the place of the content. Copy a list from `app/skills/_components/SkillsListView`, a card from `pr/IntentCard`.
+- **Content that hasn't loaded yet:** `Skeleton` blocks in the place of the content. Copy a list from `app/repos/[repoId]/conventions/_components/ConventionsView`, a card from `pr/IntentCard`.
 - **An action the user started**, such as save or generate: no skeleton, and the content stays on screen.
 - **Submit buttons of dialogs and editors** (save, create, delete, import): disabled, and the label says what is happening, such as "Saving…". Copy `app/skills/_components/DeleteSkillModal`.
 - **A retry or rebuild button that must keep keyboard focus:** `blast/LoadingButton`. It spins and uses `aria-disabled`, because the kit's `loading` disables the button. `app/repos/[repoId]/conventions/_components/ConventionCard` uses `aria-disabled` for the same reason.
@@ -25,7 +27,7 @@ Older screens handle these in different ways, and stay as they are. New code fol
 
 | Situation | Use | Copy from |
 |---|---|---|
-| A whole page, tab or list has no data | `EmptyState`, with `cta` if the user can add something | `app/skills/_components/SkillsListView` |
+| A whole page, tab or list has no data | `EmptyState`, with `cta` if the user can add something | `app/repos/[repoId]/conventions/_components/ConventionsView` |
 | A `Card` that keeps its title has no content | `CardEmptyState`, with a small button as `action` if the user can create the content | `pr/IntentCard`, `pr/OverviewTab` |
 | One part of a card, or one tab of a list inside a page | One line of secondary text | `blast/PriorPulls`, `app/repos/[repoId]/conventions/_components/ConventionTabsList` |
 | The repository in the URL is unknown | `RepoNotFound` | `components/repo-not-found` |
@@ -38,7 +40,8 @@ A failed action shows a toast unless the page shows the error itself. For that r
 |---|---|---|
 | The page's main item didn't load | `ErrorState` with `fullScreen` and `onRetry` | `app/repos/[repoId]/pulls/[number]/page.tsx` |
 | A list or a tab didn't load, and it was all there was to show | `ErrorState` with `onRetry` | `app/skills/[id]/_components/SkillEditor/_components/VersionsTab` |
-| One part didn't load, and other content stays around it | One line with `role="alert"` and a small secondary button | `pr/DiffTab`, `blast/PriorPulls` |
+| A card, or one part of a page or card, didn't load, and other content stays around it | One line with `role="alert"` and a small secondary button | `pr/BlastRadiusCard`, `blast/PriorPulls` |
+| An action failed, and the page shows the error itself | A red box (`bg-crit-bg`, `text-crit`) with `role="alert"`, above the content it belongs to | `pr/IntentCard` |
 | A form field or an input is invalid or refused | Small red text with `role="alert"` under it | `app/_components/SkillFormFields`, `app/skills/_components/ImportSkillDrawer/_components/ImportUrlForm` |
 
 An editor tab saved with a Save button confirms with a success toast (`useToast` in `lib/toast.tsx`). Copy `app/skills/[id]/_components/SkillEditor/_components/ConfigTab`.
@@ -65,11 +68,12 @@ An editor tab saved with a Save button confirms with a success toast (`useToast`
 - **Footer of a create, delete or diff dialog:** buttons on the right, `ghost` for cancel or close, then the main action.
 - **Asks for confirmation first:** deleting an agent, a skill, a run or a review run, and removing a repository.
 - **No confirmation:** restoring a skill version, which saves it as a new version so nothing is lost.
+- **While its action runs, a dialog can't be closed:** pass no `onClose`, and disable cancel. Copy `DeleteSkillModal`.
 - **What closes them:**
   - `Modal`: the close button and a click outside. Escape only with `closeOnEscape`, which the graph dialog sets.
   - `Drawer`: the close button and a click outside.
-  - `Dropdown`: choosing an item or a click outside.
-  - Findings popover: a click outside, Escape, scrolling or resizing.
+  - `Dropdown`: choosing an item, a click outside, or a second click on its button.
+  - Findings popover: a click outside, a second click on the counts, Escape, scrolling or resizing.
 
 ## Buttons and links
 
@@ -99,7 +103,7 @@ An editor tab saved with a Save button confirms with a success toast (`useToast`
 
 ## Lists and cards
 
-- **A card on the PR Overview tab:** `Card` with a `SectionLabel` title, and its badge or buttons in `right`. Copy `pr/IntentCard`.
+- **A card on the PR Overview tab:** `Card` with a `SectionLabel` title, and its badge or buttons in `right`. Copy `pr/IntentCard`, except for how it shows a failed load.
 - **A list cut with "N more" and "Show fewer":** `blast/ExpandableList`, as in `blast/PriorPulls/_components/PriorPullRow`.
 - **A block that starts closed:** `blast/CollapsibleBlock`, with an icon, title, count and optional note.
 - **A row that opens:** the header is a `button` with `aria-expanded`. Copy `blast/BlastSymbolRow` or `pr/DiffTab/_components/DiffGroup`.
