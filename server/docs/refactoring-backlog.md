@@ -76,6 +76,7 @@ These change behavior.
 
 - **Problem, local commands:** a local git command that never ends blocks later re-syncs of that clone until the API restarts (`runInTurn` in the git adapter).
 - **Problem, downloads:** a re-sync whose download hangs can keep `.git/shallow.lock`. Every later re-sync of that clone then fails as "Download failed", also the new one that may start after 3 minutes (AC-18 in `specs/blast-radius.md`).
+- **Also:** the refresh button's plain `git fetch` (`clone`) doesn't wait for a re-sync that works in the same clone. No test covers this.
 - **Fix:** a time limit for git commands that ends the process.
 - **Decide first:** how long a download may take, because the first clone of a very large repository can be slow.
 

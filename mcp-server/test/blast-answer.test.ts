@@ -48,6 +48,21 @@ describe('buildBlastAnswer', () => {
     expect(answer.notes).toEqual([expect.stringContaining(text)]);
   });
 
+  it('gives an empty answer without a commit for a failed index, and says why', () => {
+    const answer = answerFor({ ...NO_SYMBOLS, degraded: true, reason: 'index_failed', indexed_sha: null });
+
+    expect(answer).toMatchObject({
+      indexed_commit: null,
+      totals: NO_SYMBOLS.totals,
+      symbols: [],
+      symbols_without_callers: [],
+    });
+    expect(answer.notes).toEqual([
+      expect.stringContaining('last indexing of this repository failed, so there is no map'),
+      'No indexed symbols were found in the changed files, but the map is incomplete, so some may be missing.',
+    ]);
+  });
+
   it.each([
     [{ ...COMPLETE, files_not_indexed: 1 }, "1 changed code file isn't in the index."],
     [{ ...COMPLETE, files_not_indexed: 3 }, "3 changed code files aren't in the index."],

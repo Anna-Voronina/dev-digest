@@ -268,7 +268,7 @@ describe('RepoIntelService.resyncRepo: failures', () => {
       1,
     ],
     [
-      'the build throws',
+      'the saved index state cannot be read, before a build starts',
       (run) => {
         run.repo.tryGetIndexState = async () => {
           throw ORIGINAL;
@@ -295,6 +295,28 @@ describe('RepoIntelService.resyncRepo: failures', () => {
       ]);
     },
   );
+
+  it('is `index_build_failed`, leaving the downloaded code, when a started build throws on an insert', async () => {
+    const run = await setup({ state: stateAt('sha-1', 'partial') });
+    run.repo.insertSymbols = async () => {
+      throw ORIGINAL;
+    };
+
+    const error = await catchError(run.service.resyncRepo('r1'));
+
+    expect(error.reason).toBe('index_build_failed');
+    expectOwnError(error);
+    // The build saved its mark, and no result after it.
+    expect(run.savedStates.map((saved) => {
+      return saved.status;
+    })).toEqual(['failed']);
+    // The downloaded code stays: nothing moves the clone again.
+    expect(run.git.syncs).toHaveLength(1);
+    expect(run.git.cloned).toEqual([]);
+    expect(run.logger.error.mock.calls).toEqual([
+      [{ err: ORIGINAL, repoId: 'r1', reason: 'index_build_failed' }, expect.any(String)],
+    ]);
+  });
 
   const BUILDS: [string, IndexState['status']][] = [
     ['a full build', 'partial'],

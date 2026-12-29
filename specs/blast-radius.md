@@ -1,6 +1,6 @@
 # Blast Radius
 
-- **Status:** approved
+- **Status:** implemented
 
 Only rules added or changed since 2026-12-29 have an ID, such as AC-1.
 
@@ -227,7 +227,7 @@ Open technical points are in the [backend refactoring backlog](../server/docs/re
 - Server: `server/src/modules/blast/`, the index reads in `server/src/modules/repo-intel/`, endpoints and cron jobs in `server/src/adapters/codeindex/extract.ts`, the request for the prior PRs in `server/src/adapters/github/`
 - Client: `client/src/domains/blast/` and `BlastRadiusCard` in `client/src/app/repos/[repoId]/pulls/[number]/_components/`
 - MCP: `mcp-server/src/tools/get-blast-radius.ts`, `mcp-server/src/blast-answer.ts`
-- `server/test/blast-helpers.test.ts`, `server/test/blast-service.test.ts`, `server/test/blast.it.test.ts`, `server/test/repo-intel-blast.test.ts`, `server/test/repo-intel-resolve.it.test.ts`, `server/test/extract.test.ts`, `BlastRadiusCard.test.tsx`, `BlastGraphModal.test.tsx`, `utils.test.ts` and `queries.test.ts` in `client/src/domains/blast/`, `mcp-server/test/blast-answer.test.ts`, `mcp-server/test/get-blast-radius.test.ts`
+- `server/test/blast-helpers.test.ts`, `server/test/blast-service.test.ts`, `server/test/blast.it.test.ts`, `server/test/repo-intel-blast.test.ts`, `server/test/repo-intel-resolve.it.test.ts`, `server/test/repo-intel-facade-degraded.test.ts`, `server/test/extract.test.ts`, `BlastRadiusCard.test.tsx`, `BlastGraphModal.test.tsx`, `utils.test.ts` and `queries.test.ts` in `client/src/domains/blast/`, `mcp-server/test/blast-answer.test.ts`, `mcp-server/test/get-blast-radius.test.ts`
 - Prior PRs: `server/test/github-pulls-touching-files.test.ts`, `server/test/blast-history-log.test.ts`, `PriorPulls.test.tsx`
 - Re-sync: `client/src/lib/hooks/repo-intel.ts` with `repo-intel.test.tsx`, `page.test.tsx` of the PR page, `server/test/repo-intel-resync.test.ts`, `server/test/repo-intel-resync.it.test.ts`, `server/test/repo-intel-resync-tracker.test.ts`
 - Index builds: `server/test/indexer-pipeline.test.ts`, `server/test/repo-intel-index-builds.test.ts`

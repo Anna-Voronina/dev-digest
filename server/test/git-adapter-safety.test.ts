@@ -357,17 +357,49 @@ describe('SimpleGitClient: git never works on a parent folder', () => {
 
   it('works in a real clone inside an outer repository, and leaves the outer files alone', async () => {
     const { outer, cloneRoot } = await createOuter();
-    const { client, source, path } = await createClone(undefined, { cloneRoot });
+    // The outer repository is on `main`, so a `trunk` can only come from the source.
+    const { client, source, path } = await createClone(undefined, { cloneRoot, branch: 'trunk' });
+    const first = run(source, 'rev-parse', 'HEAD');
     const next = await commitFiles(source, { 'added.txt': 'new\n' });
+    run(source, 'update-ref', 'refs/pull/7/head', next);
     const before = await describeOuter(outer);
 
     await expect(client.hasClone(REF)).resolves.toBe(true);
-    await expect(client.sync(REF, 'main')).resolves.toEqual({ head: next });
+    await expect(client.getDefaultBranch(REF)).resolves.toBe('trunk');
+    await client.fetchPullHead(REF, 7);
+    expect(run(path, 'rev-parse', 'refs/heads/pr-7')).toBe(next);
+    await expect(client.sync(REF, 'trunk')).resolves.toEqual({ head: next });
 
     await expect(client.currentHead(REF)).resolves.toBe(next);
     await expect(client.log(REF)).resolves.toEqual(expect.arrayContaining([expect.objectContaining({ sha: next })]));
     expect(await listTree(path)).toEqual(['README.md', 'added.txt']);
+    const diff = await client.diff(REF, first, next);
+    expect(diff.files.map((file) => file.path)).toEqual(['added.txt']);
+    await expect(client.diffNameOnly(REF, first, next)).resolves.toEqual(['added.txt']);
+    await expect(client.blame(REF, 'README.md')).resolves.toEqual([expect.objectContaining({ line: 1, sha: first })]);
     expect(await describeOuter(outer)).toEqual(before);
+  });
+
+  const METHODS_AND_CLONE: typeof METHODS = [
+    ...METHODS,
+    ['clone', (client) => {
+      return client.clone(REF, `file://${join(sandbox, 'sources', REF.name)}`);
+    }],
+  ];
+
+  it.each(METHODS_AND_CLONE)('`%s` rejects for a clone whose complete `.git` is damaged', async (_name, call) => {
+    const { outer, cloneRoot } = await createOuter();
+    const { client, path } = await createClone(undefined, { cloneRoot });
+    await writeFile(join(path, '.git', 'HEAD'), 'broken\n');
+    await writeFile(join(path, 'leftover.txt'), 'kept\n');
+    const before = await describeOuter(outer);
+
+    await expect(client.hasClone(REF)).resolves.toBe(false);
+    await expect(call(client)).rejects.toThrow(/No git clone/);
+
+    expect(await describeOuter(outer)).toEqual(before);
+    expect(await listTree(path)).toEqual(['README.md', 'leftover.txt']);
+    await expect(readFile(join(path, '.git', 'HEAD'), 'utf8')).resolves.toBe('broken\n');
   });
 
   it('clones again when the folder has files but no `.git`', async () => {
