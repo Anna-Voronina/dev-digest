@@ -1,8 +1,11 @@
 /**
  * What the log and the client get when GitHub fails the prior PRs: the real
- * OctokitGitHubClient over a faked `fetch`, behind BlastService. All tokens are made up.
+ * OctokitGitHubClient over a faked `fetch`, behind BlastService, and the error builder
+ * of the adapter. All tokens are made up.
  */
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, it, expect, vi, afterEach, onTestFinished } from 'vitest';
+import Fastify from 'fastify';
+import { createHistoryError } from '../src/adapters/github/history-error.js';
 import { OctokitGitHubClient } from '../src/adapters/github/octokit.js';
 import { BlastService } from '../src/modules/blast/service.js';
 import type { BlastPr } from '../src/modules/blast/types.js';
@@ -41,7 +44,6 @@ function failWithoutAnswer(code: string): FetchStub {
 
 /** Loads the prior PRs, which must fail, and returns the error and every log call. */
 async function failPriorPulls(respond: FetchStub, token = 'made-up-token') {
-  // Octokit takes the global `fetch` when the client is built, so stub it first.
   vi.stubGlobal('fetch', respond);
   const github = new OctokitGitHubClient(token);
   const service = new BlastService({
@@ -74,6 +76,176 @@ async function failPriorPulls(respond: FetchStub, token = 'made-up-token') {
 
   return { failure: failure as ExternalServiceError, details, logged: JSON.stringify(logger.error.mock.calls) };
 }
+
+/** The line that Fastify's own logger, with its own serializers, writes for `{ err }`. */
+async function logAsFastify(error: unknown): Promise<string> {
+  const lines: string[] = [];
+  const app = Fastify({ logger: { stream: { write: (line: string) => lines.push(line) } } });
+  onTestFinished(() => app.close());
+
+  app.log.error({ err: error }, 'the whole error');
+
+  return lines.join('');
+}
+
+/**
+ * The path of every property under a value, hidden and symbol ones too, with `*` for an
+ * index. Fails for an object that isn't a plain object or an array, such as an `Error`.
+ */
+function listPropertyPaths(value: unknown, prefix = ''): string[] {
+  if (typeof value !== 'object' || value === null) {
+    expect(typeof value).not.toBe('function');
+
+    return [];
+  }
+
+  const isList = Array.isArray(value);
+  expect(Object.getPrototypeOf(value)).toBe(isList ? Array.prototype : Object.prototype);
+
+  const keys = Reflect.ownKeys(value).filter((key) => !(isList && key === 'length'));
+
+  return keys.flatMap((key) => {
+    const path = `${prefix}${isList ? '*' : String(key)}`;
+    // Read through the descriptor, so that a getter isn't run and shows up as a failure.
+    const descriptor = Object.getOwnPropertyDescriptor(value, key)!;
+    expect(descriptor.get).toBeUndefined();
+
+    return [path, ...listPropertyPaths(descriptor.value, `${path}.`)];
+  });
+}
+
+const SUMMARY_PATHS = [
+  'name',
+  'message',
+  'status',
+  'code',
+  'graphqlErrors',
+  'graphqlErrors.*',
+  'graphqlErrors.*.type',
+  'graphqlErrors.*.message',
+  'schemaIssues',
+  'schemaIssues.*',
+  'schemaIssues.*.path',
+  'schemaIssues.*.path.*',
+  'schemaIssues.*.code',
+  'schemaIssues.*.message',
+];
+
+/** An answer whose one commit history is under `alias` and has the wrong form. */
+function answerWithWrongShape(alias: string): Response {
+  return answerWith({
+    data: { repository: { id: 'repo-id', pullRequest: null, defaultBranchRef: { target: { [alias]: 'wrong' } } } },
+  });
+}
+
+describe('the error that leaves the adapter', () => {
+  it.each<[string, FetchStub]>([
+    ['no answer', failWithoutAnswer('ECONNREFUSED')],
+    ['an HTTP error', async () => answerWith({ message: 'Bad credentials' }, 401, { 'x-github-request-id': 'req-1' })],
+    ['GraphQL errors', async () => answerWith({ data: null, errors: [{ type: 'NOT_FOUND', message: 'gone' }] })],
+    ['an answer of the wrong form', async () => answerWithWrongShape('f0')],
+  ])('carries only a plain summary of the original, after %s', async (_name, respond) => {
+    const { failure } = await failPriorPulls(respond);
+
+    expect(Object.keys(failure.cause as object).sort()).toEqual([
+      'code',
+      'graphqlErrors',
+      'message',
+      'name',
+      'schemaIssues',
+      'status',
+    ]);
+    // No raw error, stack, request, response or header, however deep or hidden.
+    expect(SUMMARY_PATHS).toEqual(expect.arrayContaining(listPropertyPaths(failure.cause)));
+    // Nothing besides the summary is attached to the error itself.
+    expect(['message', 'stack', 'name', 'code', 'statusCode', 'details', 'cause']).toEqual(
+      expect.arrayContaining(Reflect.ownKeys(failure)),
+    );
+    expect(failure.details).toBeUndefined();
+  });
+
+  it.each(['first-half\nsecond-half', 'Bearer first-half\nsecond-half'])(
+    'can be logged whole without showing the token %j',
+    async (token) => {
+      // `Headers` refuses the value, and its error quotes it in the message and the stack.
+      const { failure } = await failPriorPulls(async (_url, init) => {
+        new Headers(init!.headers);
+        throw new Error('The header was accepted');
+      }, token);
+
+      const line = await logAsFastify(failure);
+
+      expect(line).toContain("GitHub didn't answer the request");
+      expect(line).toContain('invalid header value');
+      expect(line).not.toContain('first-half');
+      expect(line).not.toContain('second-half');
+    },
+  );
+
+  const TOKEN = 'made-up-SECRET-0123456789';
+  /** The token lies across the cut at 500 characters, both before and after it is replaced. */
+  const ACROSS_THE_CUT = `${'x'.repeat(495)}${TOKEN}`;
+  const CUT_AFTER_REPLACING = `${'x'.repeat(495)}[REDA`;
+
+  it('replaces the token in the message of an HTTP error before the cut', async () => {
+    const { details, logged } = await failPriorPulls(async () => answerWith({ message: ACROSS_THE_CUT }, 401), TOKEN);
+
+    expect(details.cause.message).toBe(CUT_AFTER_REPLACING);
+    expect(logged).not.toContain('made-');
+  });
+
+  it('replaces the token in GraphQL error types and messages', async () => {
+    const errors = [
+      { type: `TYPE ${TOKEN}`, message: `${TOKEN} and again ${TOKEN}` },
+      { type: 'NOT_FOUND', message: ACROSS_THE_CUT },
+    ];
+
+    const { details, logged } = await failPriorPulls(async () => answerWith({ data: null, errors }), TOKEN);
+
+    expect(details.cause.graphqlErrors).toEqual([
+      { type: 'TYPE [REDACTED]', message: '[REDACTED] and again [REDACTED]' },
+      { type: 'NOT_FOUND', message: CUT_AFTER_REPLACING },
+    ]);
+    expect(details.cause.message).toContain('[REDACTED] and again [REDACTED]');
+    expect(logged).not.toContain('made-');
+  });
+
+  it('replaces the token in a schema issue of an answer of the wrong form', async () => {
+    // The names under `target` come from the answer, so an issue's path repeats them.
+    const { details, logged } = await failPriorPulls(async () => answerWithWrongShape(TOKEN), TOKEN);
+
+    expect(details.cause.schemaIssues).toMatchObject([
+      { path: ['repository', 'defaultBranchRef', 'target', '[REDACTED]'] },
+    ]);
+    expect(logged).not.toContain('made-');
+  });
+
+  it('replaces the token in every text of a schema check, and in the name and code', () => {
+    const issue = { path: ['repository', TOKEN, 0], code: `code ${TOKEN}`, message: ACROSS_THE_CUT };
+
+    const failure = createHistoryError('our text', { name: `Error ${TOKEN}`, code: TOKEN, issues: [issue] }, TOKEN);
+
+    expect(failure.message).toBe('our text');
+    expect(failure.cause).toEqual({
+      name: 'Error [REDACTED]',
+      code: '[REDACTED]',
+      schemaIssues: [
+        { path: ['repository', '[REDACTED]', 0], code: 'code [REDACTED]', message: CUT_AFTER_REPLACING },
+      ],
+    });
+  });
+
+  it('cuts the message of each schema issue to 500 characters', () => {
+    const issues = [1, 2].map(() => {
+      return { path: ['repository'], code: 'custom', message: 'x'.repeat(900) };
+    });
+
+    const failure = createHistoryError('GitHub returned an unknown answer', { name: 'ZodError', issues });
+
+    const summary = failure.cause as { schemaIssues: { message: string }[] };
+    expect(summary.schemaIssues.map((entry) => entry.message)).toEqual(['x'.repeat(500), 'x'.repeat(500)]);
+  });
+});
 
 describe('the log of failed prior PRs', () => {
   it('has the PR, our own text and the network code, and no status, when GitHub gives no answer', async () => {

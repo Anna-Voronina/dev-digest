@@ -96,9 +96,9 @@ These change behavior.
 
 ### 28. A token in the errors of other GitHub requests (S)
 
-- **Problem, log:** other GitHub requests log the raw Octokit error (`modules/pulls/routes.ts`, lines 80, 113, 236 and 308).
-- **Problem, answers:** line 342 of the same file puts the error's message into the answer, and the whole error into its `details`. A failed key check returns its message too (`modules/settings/routes.ts`, line 103), and hides only a typed key, exactly as typed: not a stored key, and not one typed with a `Bearer ` or `token ` prefix.
-- **Why it matters:** the message of a refused header value quotes it, so a token with a line break inside can reach the log or the page. Only the request for the prior PRs hides it (`toHistoryError` in `adapters/github/octokit.ts`).
+- **Problem, log:** other GitHub requests log the raw Octokit error (`modules/pulls/routes.ts`, lines 80, 113, 236 and 308). `modules/polling/routes.ts` (lines 28-29) has no `catch`, so a failed `listPullRequests` reaches the global handler, which logs the raw error too (`app.ts`, line 195).
+- **Problem, answers:** line 342 of `modules/pulls/routes.ts` puts the error's message into the answer, and line 343 sends its name and message again in `details` (`String(err)`). A failed key check returns its message too (`modules/settings/routes.ts`, line 103), and hides only a typed key, exactly as typed: not a stored key, and not one typed with a `Bearer ` or `token ` prefix.
+- **Why it matters:** the message of a refused header value quotes it, so a token with a line break inside can reach the log or the page. Only the request for the prior PRs is safe: the adapter gives out just a summary of the error, without the token (`adapters/github/history-error.ts`).
 - **Possible fix:** hide the token in one place for every method of `OctokitGitHubClient`, in the message, the stack and the cause.
 
 ### 29. The used up GraphQL limit in the request for prior PRs (S)

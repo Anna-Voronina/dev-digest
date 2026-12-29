@@ -184,7 +184,9 @@ function listHighlighted(text: string): string[] {
 describe("the names a box is connected to", () => {
   it("gives a symbol its callers, and an endpoint or cron job the files it is reached through", () => {
     const names = buildConnectedNames(GRAPH);
-    const getNames = (text: string) => names.get(findId(GRAPH, text));
+    function getNames(text: string) {
+      return names.get(findId(GRAPH, text));
+    }
 
     expect(getNames("sum")).toEqual([
       "list (src/routes.ts:4)",

@@ -5,7 +5,6 @@ import {
   buildBlastRadius,
   buildPriorPulls,
   selectHistoryPaths,
-  describeHistoryFailure,
 } from '../src/modules/blast/helpers.js';
 import type { IndexBlast } from '../src/modules/blast/types.js';
 
@@ -177,16 +176,5 @@ describe('buildPriorPulls', () => {
     const history = buildPriorPulls({ currentMergedAt: '2026-01-05T10:00:00Z', pulls: [...pulls, sameMoment] }, 5);
 
     expect(history.map((item) => item.pr_number)).toEqual([4, 3, 2, 1]);
-  });
-});
-
-describe('describeHistoryFailure', () => {
-  it('cuts the message of each schema issue to 500 characters', () => {
-    const issues = [{ path: ['repository'], code: 'custom', message: 'x'.repeat(900) }];
-    const failure = new Error('GitHub returned an unknown answer', { cause: { name: 'ZodError', issues } });
-
-    const described = describeHistoryFailure(failure) as { cause: { schemaIssues: { message: string }[] } };
-
-    expect(described.cause.schemaIssues[0]!.message).toHaveLength(500);
   });
 });

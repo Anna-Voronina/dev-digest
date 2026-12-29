@@ -15,8 +15,8 @@ import type {
   PullTouchingFiles,
   PullsTouchingFiles,
 } from '@devdigest/shared';
-import { ExternalServiceError } from '../../platform/errors.js';
 import { withRetry, withTimeout } from '../../platform/resilience.js';
+import { createHistoryError, toHistoryError } from './history-error.js';
 
 const TIMEOUT = 30_000;
 /** A page view waits for the prior PRs, so this request gets less time than the others. */
@@ -146,49 +146,6 @@ function collectMergedPulls(
   });
 
   return [...pullsByNumber.values()];
-}
-
-/** An error with our own text for the client, and the original as `cause` for the log. */
-function createHistoryError(message: string, cause: unknown): ExternalServiceError {
-  const failure = new ExternalServiceError(message);
-  failure.cause = cause;
-
-  return failure;
-}
-
-/**
- * The saved token without the prefix that Octokit removes before it adds its own, and
- * without spaces around it: the part of the token that a header value quotes.
- */
-function stripTokenPrefix(token: string): string {
-  return token
-    .trimStart()
-    .replace(/^(token|bearer) +/i, '')
-    .trim();
-}
-
-/** Our own text and at most the status: Octokit's messages quote GitHub. */
-function toHistoryError(error: unknown, token: string): ExternalServiceError {
-  const { status, response } = error as { status?: unknown; response?: unknown };
-  const secret = stripTokenPrefix(token);
-
-  // The message of a refused header value quotes it, so a broken token would reach the log.
-  // The header is trimmed before it is checked, so the token is looked for trimmed too.
-  if (error instanceof Error && secret) {
-    error.message = error.message.replaceAll(secret, '[REDACTED]');
-  }
-
-  // Without a response GitHub never answered, although Octokit then sets status 500.
-  if (!response) {
-    return createHistoryError("GitHub didn't answer the request", error);
-  }
-
-  // An answer with GraphQL errors, such as a used up request limit, has no `status`.
-  if (typeof status !== 'number') {
-    return createHistoryError('GitHub returned an error', error);
-  }
-
-  return createHistoryError(`GitHub couldn't answer the request (status ${status})`, error);
 }
 
 function mapStatus(state: string, merged: boolean | undefined): PrStatus {
@@ -606,7 +563,7 @@ export class OctokitGitHubClient implements GitHubClient {
     const data = TouchingFilesData.safeParse(answer);
 
     if (!data.success) {
-      throw createHistoryError('GitHub returned an unknown answer', data.error);
+      throw createHistoryError('GitHub returned an unknown answer', data.error, this.token);
     }
 
     const { repository } = data.data;

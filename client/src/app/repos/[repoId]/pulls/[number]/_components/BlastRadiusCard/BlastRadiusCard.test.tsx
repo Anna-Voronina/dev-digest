@@ -32,7 +32,7 @@ function respondJson(body: unknown, status = 200): Response {
 /** Serves the card's requests; `answerMap` may answer later. */
 function stubApi(
   answerMap: () => Response | Promise<Response>,
-  answerResync = () => {
+  answerResync: () => Response | Promise<Response> = () => {
     return respondJson({ status: "accepted", jobId: "job-1" });
   },
 ) {
@@ -932,7 +932,7 @@ describe("BlastRadiusCard — toasts around a rebuild", () => {
   async function loadWithToasts(answerResync?: () => Response | Promise<Response>) {
     const toast = vi.spyOn(notify, "error").mockImplementation(() => {});
     let answerMap: () => Response | Promise<Response> = () => respondJson(createBlast());
-    const api = stubApi(() => answerMap(), answerResync as () => Response);
+    const api = stubApi(() => answerMap(), answerResync);
     const card = renderWithClient(createQueryClient());
     const button = await screen.findByRole("button", { name: getBlastMessage("rebuild.button") });
     vi.useFakeTimers();

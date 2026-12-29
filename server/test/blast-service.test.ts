@@ -119,6 +119,36 @@ describe('BlastService.getPriorPulls', () => {
     expect(logger.error.mock.calls[0]![0]).toEqual({ prId: 'pr-1', reason: 'GitHub returned an error' });
   });
 
+  it("logs the cause of the GitHub client's error as it is", async () => {
+    const summary = { name: 'HttpError', status: 401 };
+    const error = new ExternalServiceError('GitHub returned an error');
+    error.cause = summary;
+    const github = new MockGitHubClient({ pullsTouchingFilesError: error });
+    const { service } = createService({ getGitHub: async () => github });
+    const logger = { error: vi.fn() };
+
+    await expect(service.getPriorPulls('ws-1', 'pr-1', logger)).rejects.toBe(error);
+
+    expect(logger.error.mock.calls[0]![0]).toEqual({ prId: 'pr-1', reason: 'GitHub returned an error', cause: summary });
+    expect(logger.error.mock.calls[0]![0].cause).toBe(summary);
+  });
+
+  it.each<[string, Error]>([
+    ['a plain error', new Error('it broke')],
+    ['another error of the app', new AppError('some_error', 'it broke', 500)],
+  ])('logs no cause of %s', async (_name, error) => {
+    error.cause = { authorization: 'made-up-token' };
+    const github = new MockGitHubClient({ pullsTouchingFilesError: error });
+    const { service } = createService({ getGitHub: async () => github });
+    const logger = { error: vi.fn() };
+
+    await expect(service.getPriorPulls('ws-1', 'pr-1', logger)).rejects.toBe(error);
+
+    expect(logger.error).toHaveBeenCalledTimes(1);
+    expect(logger.error.mock.calls[0]![0]).toEqual({ prId: 'pr-1', reason: 'it broke' });
+    expect(JSON.stringify(logger.error.mock.calls)).not.toContain('made-up-token');
+  });
+
   it('answers an unknown PR with NotFoundError, without asking GitHub', async () => {
     const getGitHub = vi.fn();
     const { service } = createService({ pr: null, getGitHub });

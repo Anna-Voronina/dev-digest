@@ -9,7 +9,6 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-/** Octokit takes the global `fetch` when the client is built, so stub it first. */
 function createClient(status: number, body: unknown) {
   const fetchStub = vi.fn<(url: string) => Promise<Response>>(async () => {
     return new Response(JSON.stringify(body), {

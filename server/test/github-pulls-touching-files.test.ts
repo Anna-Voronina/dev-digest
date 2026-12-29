@@ -16,7 +16,6 @@ afterEach(() => {
 
 type FetchStub = (url: string, init?: RequestInit) => Promise<Response>;
 
-/** Octokit takes the global `fetch` when the client is built, so stub it first. */
 function createClient(respond: FetchStub) {
   const fetchStub = vi.fn<FetchStub>(respond);
   vi.stubGlobal('fetch', fetchStub);

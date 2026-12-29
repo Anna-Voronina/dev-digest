@@ -1,11 +1,6 @@
 import type { BlastRadiusResponse, GitHubClient, PrHistoryResponse } from '@devdigest/shared';
-import { AppError, NotFoundError } from '../../platform/errors.js';
-import {
-  buildBlastRadius,
-  buildPriorPulls,
-  describeHistoryFailure,
-  selectHistoryPaths,
-} from './helpers.js';
+import { AppError, ExternalServiceError, NotFoundError } from '../../platform/errors.js';
+import { buildBlastRadius, buildPriorPulls, selectHistoryPaths } from './helpers.js';
 import type { BlastErrorLogger, BlastIndexReader, BlastLogger, BlastPrStore } from './ports.js';
 import type { BlastPr } from './types.js';
 
@@ -66,7 +61,10 @@ export class BlastService {
       found = await github.findPullsTouchingFiles(pr.repo, pr.number, paths);
     } catch (error) {
       // The client gets only our own text, and nothing else logs an `AppError`.
-      logger.error({ prId, ...describeHistoryFailure(error) }, 'blast radius: prior PRs failed');
+      const reason = error instanceof Error ? error.message : undefined;
+      // The GitHub client's own error has a summary made for the log. Any other cause can hold anything.
+      const cause = error instanceof ExternalServiceError ? error.cause : undefined;
+      logger.error({ prId, reason, cause }, 'blast radius: prior PRs failed');
       throw error;
     }
 

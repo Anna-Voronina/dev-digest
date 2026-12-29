@@ -9,6 +9,9 @@ export const SHOWS_OWN_ERROR_META = { showsOwnError: true } as const;
 /**
  * For a reload whose failure gets no toast because the page already shows why. It marks that
  * one fetch and not the query, so a later failed load shows its toast as usual.
+ * React Query's types don't list `meta` for a reload, but `refetchQueries` passes it on to the
+ * fetch, which keeps it as `fetchMeta`. `cancelRefetch` is the default value, there only so that
+ * the object fits the type.
  */
 export const SILENT_RELOAD_OPTIONS = { cancelRefetch: true, meta: SHOWS_OWN_ERROR_META } as const;
 
