@@ -65,7 +65,7 @@ Only the spec, the plan and the request make items. A rule from a skill or a gui
 | `Q1` | The original request | thing the user asked for, and the chosen approach |
 | `AC-1` | The spec, not the plan's list of IDs | criterion of a new spec, or for an updated spec each one named in the changelog lines of this change. For a removed one, the old behavior is gone |
 | `G1` | "Goal" in the plan's header | thing the user can do when this is done |
-| `R1` | "Requirements" | requirement with its own text. IDs from the spec are already `AC` items |
+| `P1` | "Requirements" | approved point. IDs from the spec are already `AC` items |
 | `U1` | "Current state" | instruction to reuse or change existing code |
 | `D1` | "Design decisions" and "Assumptions" | decision or assumption the code must follow |
 | `C1` | "Contracts" | type, endpoint, status code, signature, and fix listed under "Breaks" |
@@ -81,14 +81,14 @@ Only the spec, the plan and the request make items. A rule from a skill or a gui
 
 **How to list them**
 
-- **Split an item that says two things** into `.a` and `.b`, such as `R2.a` and `R2.b`.
+- **Split an item that says two things** into `.a` and `.b`, such as `P2.a` and `P2.b`.
 - **Keep repeats.** An item that repeats another still gets its own row and verdict. Its evidence may point to the other row.
 - **Read headings by meaning** when a plan words them differently. Any other section that asks for something becomes items under the closest ID.
 - **A request the plan leaves out** is still a `Q` item. Judge it in the code like any other.
 
 **Not items**
 
-- **Descriptions of the work:** packages, "Order", "For the reviewers", and the task fields "Covers", "Side", "Depends on", "Risk" and "Skills".
+- **Descriptions of the work:** packages, "Mode", "Order", "For the reviewers", and the task fields "Covers", "Side", "Depends on", "Risk" and "Skills".
 - **A page left for `doc-writer`,** because it is written later. Name it under "Left for doc-writer". A statement in an existing doc or spec that a task has to correct is an item.
 
 ## Code that only looks finished
@@ -116,7 +116,7 @@ Go through this list for every item it fits. A problem you find here changes the
    - Search the new code for leftovers.
 4. **Judge each item in turn:** choose the method and collect the evidence. Go through "Code that only looks finished", and look for anything else that would make the item false, such as another caller or an edge value. Then give the verdict.
 5. **Find work nobody asked for:** changed files, or changes in them, that no item explains.
-6. **Find cases nobody decided:** go through "What to cover" in `.claude/agents/planner.md` for the changed code. List each point that the plan, the request and the specs in the root `specs/` and the package's `specs/` don't answer, and what the code does. These aren't items and get no verdict.
+6. **Find cases nobody decided:** go through "What to analyze" in `.claude/agents/spec-creator.md` for the changed code. List each point that the plan, the request and the specs in the root `specs/` and the package's `specs/` don't answer, and what the code does. These aren't items and get no verdict.
 7. **Count the rows.** They must equal the total from step 2. If not, find the missing items and check them.
 
 **If you are continued after a fix,** check these rows again, then return the whole report with the same IDs:
@@ -196,7 +196,7 @@ Return the report in the chat, with paths from the repository root. Keep every s
 
 | ID | Item | Verdict | Method | Evidence |
 | --- | --- | --- | --- | --- |
-| R1 | <the item> | MET / PARTLY MET / NOT MET / CANNOT VERIFY | Read / Search / Diff / Test / Command / GET / Raw output | <`path:line` with the quoted code, run or search, and what it showed> |
+| P1 | <the item> | MET / PARTLY MET / NOT MET / CANNOT VERIFY | Read / Search / Diff / Test / Command / GET / Raw output | <`path:line` with the quoted code, run or search, and what it showed> |
 
 ## Differences from the plan
 

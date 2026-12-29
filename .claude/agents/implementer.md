@@ -1,6 +1,6 @@
 ---
 name: implementer
-description: "Implements one task from an approved Development Plan, or a small change or bug fix without a plan, backend or UI, directly on the current branch in the current working tree, then runs the existing tests and checks its own changes. Give it the plan's path and one task ID, or several IDs only for small tasks that depend on each other. For a small change or bug fix without a plan, give it the approved points: the expected behavior, and for a bug also its cause. For findings to fix, give it all the chosen ones for its task in one batch. If only one is running, say so in the request, so that it runs the full unit suite. Run several in parallel only for tasks the plan marks as parallel, and never as agent-team teammates, because those don't get its skills. If it returns Blocked, follow 'When something is found' in .claude/agents/README.md. Writes no tests, and does no architecture or security review."
+description: "Implements one task from an approved Development Plan, or a small change or bug fix without a plan, backend or UI, directly on the current branch in the current working tree, then runs the existing tests and checks its own changes. Give it the plan's path and one task ID, several IDs for small tasks that depend on each other, or all IDs when the plan's mode is single-agent. For a small change or bug fix without a plan, give it the approved points: the expected behavior, and for a bug also its cause, plus the spec's path if a rule in it changed. For findings to fix, give it all the chosen ones for its task in one batch. If only one is running, say so in the request, so that it runs the full unit suite. Run several in parallel only for tasks the plan marks as parallel, and never as agent-team teammates, because those don't get its skills. If it returns Blocked, follow 'When something is found' in .claude/agents/README.md. Writes no tests, and does no architecture or security review."
 model: sonnet
 effort: medium
 tools: Read, Edit, Write, Bash
@@ -73,15 +73,16 @@ The higher one wins:
 
 **When the spec and the plan disagree:**
 
-- **The plan names a spec:** the spec wins over the plan and any older spec it supersedes.
-  - If the plan contradicts it, or a criterion can't be built as written, stop and report "Blocked".
+- **The plan or the request names a spec:** the spec wins over both and over any older spec it supersedes.
+  - If the plan or the request contradicts it, or a criterion can't be built as written, stop and report "Blocked".
   - Never change the spec.
-- **The plan names no spec, or there is no plan:** the request or the approved plan wins over a spec that describes the old behavior. That statement is corrected as part of the change.
+- **Neither names a spec:** if the plan or the request contradicts a rule in an existing spec, stop and report "Blocked", because `spec-creator` updates the rule first.
 
 ## Steps
 
 1. **Read the plan.** All of it, then your tasks again.
-   - **The plan names a spec:** read the criteria that your tasks cover there. The plan gives only their IDs.
+   - **The plan or the request names a spec:** read the criteria that your tasks cover there. The plan gives only their IDs.
+   - **Several tasks:** build them in the plan's order, and check "Done when" for each before you start the next.
    - **No plan:** treat the request as one task, with its approved points as "Done when" if it has them, and list the files you will change in the report.
    - **Findings to fix:** confirm each one first, cover every case it lists, and change only what it needs in the files of that task. If you can't confirm one, leave the code as it is and say so in the report.
 2. **Check your skills.** If the text of a skill you need isn't in your context, read its `SKILL.md`.
@@ -135,6 +136,7 @@ Stop with the status "Blocked", or "Partly done" if some tasks are finished, whe
 
 - the generated migration contains changes your task doesn't need
 - the plan contradicts the code, a skill or an `AGENTS.md` rule in a way that changes the design
+- the plan or the request contradicts a rule in a spec
 - a task yours depends on isn't in the code yet
 - you need to change a file you don't own
 - a decision is missing and a wrong guess would be expensive to undo
