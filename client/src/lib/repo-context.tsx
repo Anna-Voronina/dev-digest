@@ -1,5 +1,6 @@
 /* repo-context.tsx — tracks the active repo for the shell + :repoId routing.
-   Priority: repoId in the URL path > localStorage > first repo from the API. */
+   Priority: repoId in the URL path > localStorage > first repo from the API.
+   A stored id of a removed repository is ignored once the list has loaded. */
 "use client";
 
 import React from "react";
@@ -45,7 +46,9 @@ export function RepoProvider({ children }: { children: React.ReactNode }) {
 
   const list = repos ?? [];
   const fromPath = repoIdFromPath(pathname);
-  const repoId = fromPath ?? stored ?? list[0]?.id ?? null;
+  // A removed repository stays in localStorage. Checked against `repos`, which a failed reload keeps.
+  const isStoredRemoved = repos !== undefined && !repos.some((r) => r.id === stored);
+  const repoId = fromPath ?? (isStoredRemoved ? null : stored) ?? list[0]?.id ?? null;
   const activeRepo = list.find((r) => r.id === repoId) ?? null;
 
   return (

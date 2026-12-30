@@ -184,7 +184,8 @@ const DOCUMENT_COMPONENTS: Components = {
   ),
   hr: () => <hr style={{ margin: "16px 0", border: "none", borderTop: "1px solid var(--border)" }} />,
   table: ({ children }) => (
-    <div style={{ overflowX: "auto", margin: "10px 0" }}>
+    // A wide table scrolls in this box, so its words aren't broken to make it fit.
+    <div style={{ overflowX: "auto", overflowWrap: "normal", margin: "10px 0" }}>
       <table style={{ borderCollapse: "collapse", fontSize: 12.5 }}>{children}</table>
     </div>
   ),
@@ -192,16 +193,76 @@ const DOCUMENT_COMPONENTS: Components = {
   td: ({ children }) => <td style={TABLE_CELL_STYLE}>{children}</td>,
 };
 
+/** An HTML comment, also one that is never closed. The group keeps it when splitting. */
+const HTML_COMMENT = /(<!--[\s\S]*?(?:-->|$))/;
+
+/** The nodes that hold blocks, so HTML directly inside them stands alone. */
+const BLOCK_PARENT_TYPES = new Set(["root", "blockquote", "listItem", "footnoteDefinition"]);
+
+const COMMENT_STYLE = "font-size:11.5px;color:var(--text-secondary);white-space:pre-wrap";
+
+/** The part of a Markdown syntax node that the comment plugin reads and writes. */
+interface IMarkdownNode {
+  type: string;
+  value?: string;
+  children?: IMarkdownNode[];
+  data?: { hName: string; hProperties: object; hChildren: object[] };
+}
+
+/** The text of a piece of HTML, with each comment in a box of its own. All of it stays text. */
+function buildCommentedText(html: string): object[] {
+  // Splitting by a group puts the comments at the odd positions.
+  return html.split(HTML_COMMENT).flatMap<object>((value, index) => {
+    if (!value) {
+      return [];
+    }
+
+    const text = { type: "text", value };
+
+    return index % 2 === 0
+      ? [text]
+      : [{ type: "element", tagName: "span", properties: { className: ["mono"], style: COMMENT_STYLE }, children: [text] }];
+  });
+}
+
+function markComments(parent: IMarkdownNode): void {
+  for (const node of parent.children ?? []) {
+    if (node.type !== "html" || !node.value?.includes("<!--")) {
+      markComments(node);
+      continue;
+    }
+
+    const isBlock = BLOCK_PARENT_TYPES.has(parent.type);
+
+    // A type of its own, so the node becomes this element and not raw HTML.
+    node.type = "htmlWithComment";
+    node.data = {
+      hName: isBlock ? "div" : "span",
+      hProperties: isBlock ? { style: "margin:8px 0" } : {},
+      hChildren: buildCommentedText(node.value),
+    };
+  }
+}
+
+/** Shows HTML comments as comments. They are never hidden: a review model reads them too. */
+function remarkShowComments() {
+  return markComments;
+}
+
 /**
  * Markdown renderer (replaces prototype mdLite). Inline + GFM.
  *
  * `variant="inline"` (default) styles only inline text, for short fragments
  * such as a finding's rationale. `variant="document"` also styles headings,
  * lists, code blocks, quotes and tables, for a whole document such as a skill.
+ * It also shows HTML comments in small gray monospace text, and wraps long words.
  *
  * `showLinkAddresses` writes each link's full address after its text, so it is
  * visible before a click. Use it for text a model wrote: a manipulated answer
  * could carry private text in an address.
+ *
+ * `resolveLink` turns each safe link's address into the one that is opened, for example
+ * to send a repository document's relative links to its host.
  *
  * Renders UNTRUSTED text — LLM rationale (which can be steered by prompt
  * injection in a PR diff), PR comments, repository docs. S4
@@ -214,17 +275,24 @@ export function Markdown({
   children,
   variant = "inline",
   showLinkAddresses = false,
+  resolveLink,
 }: {
   children?: string | null;
   variant?: MarkdownVariant;
   showLinkAddresses?: boolean;
+  resolveLink?: (href: string) => string;
 }) {
   if (!children) return null;
-  const documentComponents = variant === "document" ? DOCUMENT_COMPONENTS : {};
+  const isDocument = variant === "document";
+  const documentComponents = isDocument ? DOCUMENT_COMPONENTS : {};
   return (
-    <div className="dd-md" style={{ fontSize: "inherit", lineHeight: 1.55 }}>
+    <div
+      className="dd-md"
+      // A long word in a document, such as a path in code, wraps instead of widening the page.
+      style={{ fontSize: "inherit", lineHeight: 1.55, ...(isDocument ? { overflowWrap: "anywhere" } : {}) }}
+    >
       <ReactMarkdown
-        remarkPlugins={[remarkGfm]}
+        remarkPlugins={isDocument ? [remarkGfm, remarkShowComments] : [remarkGfm]}
         urlTransform={safeUrlTransform}
         components={{
           img: ({ alt, src }) => {
@@ -246,7 +314,9 @@ export function Markdown({
               {children}
             </code>
           ),
-          a: ({ children, href }) => {
+          a: ({ children, href: safeHref }) => {
+            // `safeUrlTransform` leaves an empty address for a link that isn't safe.
+            const href = safeHref && resolveLink ? resolveLink(safeHref) : safeHref;
             const link = (
               <a
                 href={href || undefined}
@@ -262,7 +332,7 @@ export function Markdown({
               </a>
             );
 
-            // `href` is what `urlTransform` left, so it is the address the link opens.
+            // `href` is the address the link opens.
             if (!showLinkAddresses || !href || checkIsAddressShown(children, href)) {
               return link;
             }

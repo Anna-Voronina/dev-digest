@@ -17,7 +17,6 @@ Paths are relative to `client/src/`. `[number]/` means `app/repos/[repoId]/pulls
 - [ ] **Finding shortcuts fire too often** (`[number]/FindingsPanel`). Every open review run listens on `window`, so one `a` or `d` acts on a finding in each of them. `Cmd+A` also accepts a finding, and so does `g` then `a` (go to Agents). Ignore keys with modifiers and during a `g` sequence, and let only one panel react.
 - [ ] **Saving an agent can undo its on/off switch** (`ConfigTab`). The switch in the left list doesn't update the open form, so saving sends the old value.
 - [ ] **Deleting the open agent leaves an error page** (`AgentCard`, `app/agents/[id]/page.tsx`). Go back to `/agents`.
-- [ ] **A deleted repo can stay selected** (`lib/repo-context.tsx`). The id in `localStorage` is never checked against the repo list.
 - [ ] **Retry on the PR page can request `/pulls/null`** (`pulls/[number]/page.tsx`). If the PR list failed to load, retry the list.
 - [ ] **The trace drawer never streams a live run** (`pulls/[number]/page.tsx`). The page doesn't pass `running` to `RunTraceDrawer`.
 - [ ] **A failed comment shows two toasts** (`[number]/DiffTab`). The global mutation handler already shows one.
@@ -130,5 +129,5 @@ Then the rest:
 
 ## Not planned
 
-- Unused scaffolding stays until a milestone uses it or you decide to remove it: the context and repo-intel hooks, `MermaidDiagram`, the charts, `FeaturePlaceholder`.
+- Unused scaffolding stays until a milestone uses it or you decide to remove it: `MermaidDiagram`, the charts, `FeaturePlaceholder`.
 - No server-side data loading, state library or Next.js 16 upgrade.

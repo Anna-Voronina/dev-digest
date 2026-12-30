@@ -149,7 +149,7 @@ These don't change behavior, except where marked. From 59 known violations down 
 
 1. Split `run-executor.ts` (437 lines): run loop, prompt context, trace. Move the formatting rules to `helpers.ts` with tests, and keep the prompt text identical.
 2. Replace `Container` with ports, starting with `findings.ts` and `diff-loader.ts`.
-3. **Changes behavior:** move the live log to the service, as in the skill's `examples.md`. Check the workspace for events, trace and cancel. End the stream for unknown and finished runs, and free the event buffers.
+3. **Changes behavior:** move the live log to the service, as in the skill's `examples.md`. Check the workspace for events and cancel. End the stream for unknown and finished runs, and free the event buffers.
 
 ## Phase 3: reliability and speed
 

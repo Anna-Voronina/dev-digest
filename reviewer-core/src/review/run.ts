@@ -12,7 +12,7 @@ import {
   ScopedReview as ScopedReviewSchema,
 } from '@devdigest/shared';
 import { estimateTokens } from '../estimate-tokens.js';
-import { assemblePrompt, type PromptParts } from '../prompt.js';
+import { assemblePrompt, type PromptDocument, type PromptParts } from '../prompt.js';
 import { groundFindings, groundingSummary, type GroundingResult } from '../grounding.js';
 import { reduceReviews, scoreFromFindings, sliceDiff } from './reduce.js';
 import { filterByScope, shouldLabelScope, type ReviewIntent } from './scope.js';
@@ -29,8 +29,9 @@ import { filterByScope, shouldLabelScope, type ReviewIntent } from './scope.js';
  * memory retrieval, intent generation, or persistence) — those stay in the
  * caller (server persists + streams SSE; runner posts + writes an artifact).
  *
- * Skill bodies / memory / specs are RESOLVED strings here: the caller turns
- * AgentManifest skill slugs into bodies (DB in the studio, fs in the runner).
+ * Skill bodies / memory / specs are RESOLVED here: the caller turns
+ * AgentManifest skill slugs into bodies (DB in the studio, fs in the runner)
+ * and reads the text of each project document.
  */
 
 /** Default map-reduce threshold (matches the server's FILE_MAP_THRESHOLD_LINES). */
@@ -63,8 +64,9 @@ export interface ReviewInput {
   skills?: string[];
   /** Curated memory items. */
   memory?: string[];
-  /** Project-context spec chunks (untrusted; delimiter-wrapped downstream). */
-  specs?: string[];
+  /** Project documents with path and whole text (untrusted; delimiter-wrapped
+      downstream). Empty/undefined → section omitted. */
+  specs?: PromptDocument[];
   /**
    * Optional callers-of-changed-symbols digest (T1.3). Untrusted; rendered
    * before the diff section. Empty/undefined → section omitted.

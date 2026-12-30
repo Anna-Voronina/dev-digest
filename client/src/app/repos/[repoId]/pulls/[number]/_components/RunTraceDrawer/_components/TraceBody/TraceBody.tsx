@@ -15,6 +15,7 @@ import { TraceSection } from "../TraceSection";
 import { ToolCallRow } from "../ToolCallRow";
 import { PromptBlock } from "../PromptBlock";
 import { FindingsSection } from "../FindingsSection";
+import { TraceDocuments } from "../TraceDocuments";
 import { Row, Stat } from "../atoms";
 
 export function TraceBody({ trace, findings }: { trace: RunTrace; findings: FindingRecord[] }) {
@@ -22,6 +23,8 @@ export function TraceBody({ trace, findings }: { trace: RunTrace; findings: Find
   const stats = trace.stats;
   // One block per skill when the run recorded them; older traces only have the combined text.
   const skillBlocks = trace.prompt_assembly.skill_blocks ?? [];
+  // One block per sent document; without them, the combined text stands in.
+  const documentBlocks = trace.prompt_assembly.document_blocks ?? [];
   return (
     <>
       <TraceSection icon="Settings" title={t("trace.configuration")}>
@@ -39,19 +42,7 @@ export function TraceBody({ trace, findings }: { trace: RunTrace; findings: Find
           <Row label={t("trace.config.memoryPulled")}>
             <span>{t("trace.config.items", { count: trace.memory_pulled.length })}</span>
           </Row>
-          <Row label={t("trace.config.specsRead")}>
-            <div style={s.specsWrap}>
-              {trace.specs_read.length === 0 ? (
-                <span style={s.specsNone}>{t("trace.config.none")}</span>
-              ) : (
-                trace.specs_read.map((sp, index) => (
-                  <span key={index} className="mono" style={s.spec}>
-                    {sp}
-                  </span>
-                ))
-              )}
-            </div>
-          </Row>
+          <TraceDocuments sent={trace.documents_sent ?? []} skipped={trace.documents_skipped ?? []} />
         </div>
       </TraceSection>
 
@@ -98,9 +89,18 @@ export function TraceBody({ trace, findings }: { trace: RunTrace; findings: Find
         {trace.prompt_assembly.repo_map != null && (
           <PromptBlock label={t("trace.prompt.repoMap")} text={trace.prompt_assembly.repo_map} color={PROMPT_COLORS.repoMap} />
         )}
-        {trace.prompt_assembly.specs != null && (
-          <PromptBlock label={t("trace.prompt.specs")} text={trace.prompt_assembly.specs} color={PROMPT_COLORS.specs} />
-        )}
+        {documentBlocks.length > 0
+          ? documentBlocks.map((documentBlock) => {
+              const label = t("trace.prompt.documentBlock", {
+                path: documentBlock.path,
+                tokens: documentBlock.tokens.toLocaleString("en-US"),
+              });
+
+              return <PromptBlock key={documentBlock.path} label={label} text={documentBlock.text} color={PROMPT_COLORS.specs} />;
+            })
+          : trace.prompt_assembly.specs != null && (
+              <PromptBlock label={t("trace.prompt.specs")} text={trace.prompt_assembly.specs} color={PROMPT_COLORS.specs} />
+            )}
         {trace.prompt_assembly.callers != null && (
           <PromptBlock label={t("trace.prompt.callers")} text={trace.prompt_assembly.callers} color={PROMPT_COLORS.callers} />
         )}

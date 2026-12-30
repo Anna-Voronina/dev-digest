@@ -162,6 +162,11 @@ export function Gallery() {
 
       <Group title="Alerts">
         <div style={s.w420}>
+          <Alert variant="info">
+            <p>Order matters — earlier items appear earlier in the prompt.</p>
+          </Alert>
+        </div>
+        <div style={s.w420}>
           <Alert variant="warning" title="The map may be incomplete">
             <p>3 changed code files aren&apos;t in the index.</p>
           </Alert>

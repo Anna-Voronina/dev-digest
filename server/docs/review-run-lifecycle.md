@@ -11,7 +11,7 @@ What happens between clicking "Run review" and seeing the result. For what goes 
 5. The PR intent is prepared once and shared by all agents (`container.prIntent`, module `src/modules/intent/`). Reviews of the same PR that start at the same time wait for one preparation. See "Intent step".
 6. The PR diff is loaded once and shared by all agents. It comes from the local clone, or from the saved `pr_files` if the clone can't provide it.
 7. Agents run one after another, so three agents take about three times as long as one. If one fails, the others still run. If loading the diff fails, all of them fail.
-8. For each agent, `runOneAgent` gets the model, adds repo context and calls `reviewPullRequest` in `reviewer-core`, with the intent if there is one. The engine checks the cited lines and then, at high or medium confidence, hides minor findings outside the intent's scope.
+8. For each agent, `runOneAgent` gets the model, adds repo context, reads the attached project documents from the local clone and calls `reviewPullRequest` in `reviewer-core`, with the intent if there is one. The engine checks the cited lines and then, at high or medium confidence, hides minor findings outside the intent's scope.
 9. It then saves, in this order: the review, its findings, the PR's `last_reviewed_sha`, the finished run, and the trace. This isn't one transaction.
 
 ## Intent step
@@ -29,11 +29,17 @@ Its log lines go to every run of the request. They show the sources, the model c
 |---|---|---|---|---|---|
 | `running` | from creation to the end | no | no | no | no |
 | `done` | the agent finished | yes | yes | yes, if known | no |
-| `failed` | an error, such as a missing key or a model timeout | no | yes, the log so far | no | yes |
+| `failed` | an error, such as a missing key or a model timeout | no | yes, the log so far and the documents | no | yes |
 | `failed` after a restart | the API stopped during the run | no | no | no | no |
 | `cancelled` | the user cancelled it | no | no | no | no |
 
 `cancelled` can still change afterwards, see "Known problem" below.
+
+## Documents in a trace
+
+- A finished run's trace lists the documents that were sent (`specs_read`, `documents_sent`) and skipped (`documents_skipped`), and holds each sent text in `prompt_assembly.document_blocks`.
+- A failed run's trace has the same lists, without the texts. They are empty when the run failed before its documents were read, for example on the diff or the model key.
+- `GET /runs/:id/trace` answers 404 for a run of another workspace.
 
 ## Reading a result by run id
 

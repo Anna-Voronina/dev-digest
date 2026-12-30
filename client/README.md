@@ -30,21 +30,26 @@ flowchart TD
 
   CONV["/repos/:repoId/conventions<br/>extracted conventions · create skill"] --> SKILL
 
-  AGENTS["/agents"] --> AGENT["/agents/:id<br/>editor (config · skills)"]
-  SKILLS["/skills<br/>skill cards · create · import"] --> SKILL["/skills/:id<br/>editor (config · preview · versions)"]
+  CTX["/repos/:repoId/context<br/>project documents · preview · attach"]
+
+  AGENTS["/agents"] --> AGENT["/agents/:id<br/>editor (config · skills · context)"]
+  SKILLS["/skills<br/>skill cards · create · import"] --> SKILL["/skills/:id<br/>editor (config · preview · context · versions)"]
   SETTINGS["/settings/:section<br/>API keys · models"]
 
   PULLS -->|"GET /repos/:id/pulls · /repos/:id/index-state"| API
   PR -->|"GET /pulls/:id · /reviews · /pulls/:id/comments<br/>POST /pulls/:id/review · /findings/:id/(accept|dismiss)<br/>GET · POST /pulls/:id/intent<br/>GET /pulls/:id/smart-diff<br/>GET /pulls/:id/blast · /pulls/:id/history<br/>GET /repos/:id/index-state · POST /repos/:id/resync"| API
-  AGENTS -->|"/agents · /agents/:id · /agents/:id/skills"| API
-  SKILLS -->|"/skills · /skills/:id · /skills/:id/versions · /skills/:id/injection-check · /skills/import/*"| API
+  AGENTS -->|"/agents · /agents/:id · /agents/:id/skills<br/>Context tab: GET /repos/:id/documents · /documents/text · /attachments<br/>PUT /repos/:id/agents/:agentId/attachments<br/>POST /repos/:id/resync · GET /repos/:id/index-state"| API
+  SKILLS -->|"/skills · /skills/:id · /skills/:id/versions · /skills/:id/injection-check · /skills/import/*<br/>Context tab: GET /repos/:id/documents · /documents/text · /attachments<br/>PUT /repos/:id/skills/:skillId/attachments<br/>POST /repos/:id/resync · GET /repos/:id/index-state"| API
   CONV -->|"/repos/:id/conventions · /repos/:id/conventions/extract<br/>/conventions/:id · POST /skills"| API
   SETTINGS -->|"/settings · /providers"| API
+  CTX -->|"GET /repos/:id/documents · /documents/text · /attachments<br/>POST /repos/:id/attachments/changes<br/>POST /repos/:id/resync · GET /repos/:id/index-state"| API
 ```
 
 Cross-cutting chrome lives in `src/components/app-shell` (nav, breadcrumbs,
 `g`-then-key shortcuts). Pages are thin; feature logic sits in colocated
 `_components/<Name>/` folders, each with its own `*.test.tsx`.
+
+The "Context" tab of the agent and skill editors is one component, `src/app/_components/ContextTab`. It attaches the documents of the active repository to the agent or the skill, loads nothing until the tab is first opened, and then stays mounted, so unsaved changes survive a visit to another tab.
 
 This is the existing layout. New code follows the `frontend-architecture` skill
 (`.claude/skills/frontend-architecture/SKILL.md`), which puts logic and new data

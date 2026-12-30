@@ -3,6 +3,9 @@ import { z } from 'zod';
 import { homedir } from 'node:os';
 import { join, isAbsolute, resolve } from 'node:path';
 
+/** Project documents: the folders `specs`, `docs` and `insights`, and `INSIGHTS.md` anywhere. */
+const DEFAULT_DOCUMENT_PATTERN = '**/{specs,docs,insights}/**/*.md **/INSIGHTS.md';
+
 /**
  * Central, zod-validated environment config. Loaded once at startup.
  *
@@ -36,6 +39,8 @@ const EnvSchema = z.object({
   API_ALLOWED_HOSTS: z.string().optional(),
   WEB_PORT: z.coerce.number().int().default(3000),
   DEVDIGEST_CLONE_DIR: z.string().optional(),
+  // One or more globs, separated by a space, for the documents of a clone.
+  PROJECT_DOCS_PATTERN: z.string().optional(),
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   // `.env` (and .env.example) ship `LOG_LEVEL=` empty; an empty string is not a
   // valid enum member, so coerce '' → undefined to fall through to the default.
@@ -60,6 +65,8 @@ export type AppConfig = {
   webPort: number;
   /** Absolute path where repos are cloned (~/.devdigest/workspace by default). */
   cloneDir: string;
+  /** Globs, separated by a space, that pick the Markdown documents of a clone. */
+  documentPattern: string;
   /** Absolute path to the writable secrets store (BYO keys from the UI). */
   secretsPath: string;
   nodeEnv: 'development' | 'test' | 'production';
@@ -98,6 +105,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     allowedOrigins: [`http://localhost:${parsed.WEB_PORT}`, `http://127.0.0.1:${parsed.WEB_PORT}`],
     webPort: parsed.WEB_PORT,
     cloneDir,
+    documentPattern: parsed.PROJECT_DOCS_PATTERN?.trim() || DEFAULT_DOCUMENT_PATTERN,
     secretsPath: join(homedir(), '.devdigest', 'secrets.json'),
     nodeEnv: parsed.NODE_ENV,
     logLevel: parsed.LOG_LEVEL ?? (parsed.NODE_ENV === 'test' ? 'silent' : 'info'),

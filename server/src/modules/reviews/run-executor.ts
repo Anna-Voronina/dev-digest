@@ -7,7 +7,8 @@ import type { AgentRow } from '../../db/rows.js';
 import type { ReviewRepository, FindingRow, PullRow, ReviewRow } from './repository.js';
 import { REVIEW_STRATEGY } from './constants.js';
 import { estimateTokens, formatSkillBlock, taskLine } from './helpers.js';
-import type { ActiveSkillReader, PrIntentReader } from './ports.js';
+import type { ActiveSkillReader, PrIntentReader, RunDocumentReader } from './ports.js';
+import type { RunDocuments } from './types.js';
 import { loadDiff } from './diff-loader.js';
 
 /** Thrown by a run when the user cancels it mid-flight (between map files). */
@@ -16,6 +17,42 @@ export class RunCancelledError extends Error {
     super('Run cancelled');
     this.name = 'RunCancelledError';
   }
+}
+
+/** What would break a log line or reorder it on screen. */
+const LINE_BREAKING_CHARACTERS = /[\p{Cc}\p{Zl}\p{Zp}\p{Bidi_Control}]/gu;
+
+/** How a skipped document's reason reads in the log. */
+const SKIP_REASONS: Record<RunDocuments['skipped'][number]['reason'], string> = {
+  missing: 'missing',
+  too_large: 'too large',
+  empty: 'empty',
+};
+
+/**
+ * A document's path as part of one log line. The repository chooses the name and git allows
+ * line breaks in it, so those and other control characters are written as `\u{…}`.
+ */
+function escapePathForLog(path: string): string {
+  return path.replace(LINE_BREAKING_CHARACTERS, (character) => {
+    return `\\u{${character.codePointAt(0)!.toString(16)}}`;
+  });
+}
+
+/** The document lists of a run's trace. */
+function toTraceDocuments({
+  sent,
+  skipped,
+}: RunDocuments): Pick<RunTrace, 'specs_read' | 'documents_sent' | 'documents_skipped'> {
+  return {
+    specs_read: sent.map((document) => {
+      return document.path;
+    }),
+    documents_sent: sent.map(({ path, tokens, fromAgent, skillNames }) => {
+      return { path, tokens, from_agent: fromAgent, skills: skillNames };
+    }),
+    documents_skipped: skipped,
+  };
 }
 
 /** Minimal structured logger (pino-compatible: (obj, msg)) for runtime logs. */
@@ -48,6 +85,7 @@ export class ReviewRunExecutor {
     private agents: Container['agentsRepo'],
     private skills: ActiveSkillReader,
     private intents: PrIntentReader,
+    private documents: RunDocumentReader,
   ) {}
 
   /**
@@ -173,6 +211,9 @@ export class ReviewRunExecutor {
 
     runLog.info(`Starting review with agent "${agent.name}" (${agent.provider}/${agent.model})`);
 
+    // Outside the `try`, so the trace of a failed run can still list them.
+    let documents: RunDocuments = { sent: [], skipped: [] };
+
     try {
       // Resolve the agent's LLM provider. (container.llm throws if the provider
       // key is missing — caught below and persisted as a failed run.)
@@ -208,6 +249,9 @@ export class ReviewRunExecutor {
       // None → `skills` is left out, so the prompt matches a skill-less agent's.
       const skillBlocks = await this.buildSkillBlocks(workspaceId, agent.id, runLog);
 
+      // Project documents, whatever the repo-intel toggle says.
+      documents = await this.loadDocuments(workspaceId, agent.id, repo, runLog);
+
       // ---- Engine: assemble → single-pass → grounding -----------------------
       // The pure review pipeline lives in @devdigest/reviewer-core (shared with
       // the CI runner). The service owns only I/O: repo-intel context resolution
@@ -231,6 +275,15 @@ export class ReviewRunExecutor {
           ? {
               skills: skillBlocks.map((block) => {
                 return block.text;
+              }),
+            }
+          : {}),
+        // Project documents — untrusted; assemblePrompt wraps each one and adds
+        // our instruction. Omitted when none is sent.
+        ...(documents.sent.length > 0
+          ? {
+              specs: documents.sent.map(({ path, text }) => {
+                return { path, text };
               }),
             }
           : {}),
@@ -319,7 +372,7 @@ export class ReviewRunExecutor {
         })),
         raw_output: outcome.raw,
         memory_pulled: [],
-        specs_read: [],
+        ...toTraceDocuments(documents),
         // Persisted log = the run's FULL event buffer (incl. shared pre-work:
         // diff load + intent), not just events recorded inside this method.
         log: runLog.logFor(runId),
@@ -349,7 +402,10 @@ export class ReviewRunExecutor {
         })
         .catch(() => undefined);
       await this.repo
-        .saveRunTrace(runId, this.traceFromBuffer(runId, pull, agent, '0/0 passed', Date.now() - start))
+        .saveRunTrace(
+          runId,
+          this.traceFromBuffer(runId, pull, agent, '0/0 passed', Date.now() - start, documents),
+        )
         .catch(() => undefined);
       this.container.runBus.complete(runId);
       throw err;
@@ -379,6 +435,30 @@ export class ReviewRunExecutor {
 
       return { name: skill.name, version: skill.version, text };
     });
+  }
+
+  /**
+   * Load the documents attached to the agent and its active skills, logging one
+   * line per sent or skipped document and nothing when none is attached. The
+   * log gets paths and token counts, never a text.
+   */
+  private async loadDocuments(
+    workspaceId: string,
+    agentId: string,
+    repo: { id: string; clonePath: string | null },
+    runLog: RunLogger,
+  ): Promise<RunDocuments> {
+    const documents = await this.documents.loadRunDocuments(workspaceId, agentId, repo);
+
+    for (const { path, tokens } of documents.sent) {
+      runLog.info(`Loaded document ${escapePathForLog(path)} (~${tokens} tokens)`);
+    }
+
+    for (const { path, reason } of documents.skipped) {
+      runLog.info(`Skipped document ${escapePathForLog(path)}: ${SKIP_REASONS[reason]}`);
+    }
+
+    return documents;
   }
 
   /**
@@ -471,7 +551,8 @@ export class ReviewRunExecutor {
   /**
    * A minimal RunTrace whose `log` is the run's full SSE buffer — persisted on
    * failure/cancel (and pre-work failures) so the events (and WHY it failed)
-   * survive a reload, not just the in-memory stream.
+   * survive a reload, not just the in-memory stream. It lists the documents the
+   * run was given, without their texts.
    */
   private traceFromBuffer(
     runId: string,
@@ -479,6 +560,7 @@ export class ReviewRunExecutor {
     agent: AgentRow,
     grounding: string,
     durationMs = 0,
+    documents: RunDocuments = { sent: [], skipped: [] },
   ): RunTrace {
     return {
       config: {
@@ -501,7 +583,7 @@ export class ReviewRunExecutor {
       tool_calls: [],
       raw_output: '',
       memory_pulled: [],
-      specs_read: [],
+      ...toTraceDocuments(documents),
       log: this.container.runBus.buffer(runId).map((busEvent) => ({ t: busEvent.t, kind: busEvent.kind, msg: busEvent.msg })),
     };
   }

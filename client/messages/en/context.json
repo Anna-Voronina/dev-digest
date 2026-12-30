@@ -1,24 +1,127 @@
 {
-  "title": "Project Context",
-  "chunks": "{count} chunks",
-  "reindex": "Re-index",
-  "indexing": "Indexing…",
-  "resync": "Resync",
-  "resyncing": "Resyncing…",
-  "indexStatus": "Index status: {status}",
-  "loadError": "Couldn’t load specs",
-  "kb": "{kb}kb",
-  "empty": {
-    "title": "No spec files yet",
-    "body": "Drop your PRDs, tech specs, and acceptance criteria under .devdigest/specs/. Every agent and the PR brief read them as grounding context."
+  "page": {
+    "title": "Project Context",
+    "searchPatterns": "Search patterns",
+    "searchPatternsSetting": "Set in PROJECT_DOCS_PATTERN in server/.env.",
+    "commit": "Local copy at commit {sha}",
+    "unknownCommit": "Commit unknown",
+    "searchPlaceholder": "Search documents…",
+    "indexed": "Indexed: {count, plural, one {# file} other {# files}} · ≈ {tokens} tokens total",
+    "attachTo": "Attach to…"
   },
-  "mode": {
-    "preview": "preview",
-    "edit": "edit"
+  "document": {
+    "usedBy": "{count, plural, one {Used by # agent} other {Used by # agents}}",
+    "tokens": "{tokens} tokens",
+    "editOnGitHub": "Edit on GitHub",
+    "loading": "Loading the document…",
+    "view": {
+      "label": "Document view",
+      "preview": "Preview",
+      "raw": "Raw"
+    },
+    "tooLarge": "Too large to preview",
+    "isEmpty": "This document is empty.",
+    "loadError": "Could not load this document.",
+    "type": {
+      "specs": "specs",
+      "docs": "docs",
+      "insights": "insights",
+      "other": "other"
+    },
+    "problem": {
+      "missing": "missing",
+      "too_large": "too large",
+      "empty": "empty"
+    }
   },
-  "editor": {
-    "loadError": "Couldn’t load spec",
+  "list": {
+    "loading": "Loading documents…",
+    "loadError": "Could not load the documents.",
+    "noMatches": "No documents match.",
+    "noMatchesTitle": "No documents match “{text}”",
+    "noFilterMatches": "The filter looks at file names and folders, not at the text of documents.",
+    "noSearchMatches": "The search looks at file names and folders, not at the text of documents.",
+    "clearFilter": "Clear filter",
+    "clearSearch": "Clear search",
+    "empty": {
+      "title": "No documents found",
+      "body": "Nothing matches the search pattern:"
+    },
+    "notCloned": {
+      "title": "This repository isn't cloned yet",
+      "body": "Its documents show here once the clone is finished."
+    },
+    "noRepo": {
+      "title": "Add a repository first",
+      "body": "Documents come from a repository.",
+      "cta": "Add repository"
+    }
+  },
+  "resync": {
+    "button": "Re-sync",
+    "running": "Re-syncing…",
+    "failed": "The re-sync failed. Try again.",
+    "timedOut": "The re-sync didn't finish within 3 minutes. It may still be running."
+  },
+  "inherits": "Any agent using this skill inherits these documents.",
+  "softCap": "over 4K soft cap",
+  "tab": {
+    "title": "Project context",
+    "repository": "Attached for {repo}",
+    "attachedOfTotal": "{attached} of {total} attached",
+    "filterPlaceholder": "Filter documents…",
+    "orderHint": "Order matters — earlier documents appear earlier in the prompt. Drag to reorder.",
+    "orderHintFiltered": "Order matters — earlier documents appear earlier in the prompt. Clear the filter to reorder.",
+    "total": "≈ {tokens} tokens",
+    "sendNote": {
+      "map-reduce": "Sent once per changed file",
+      "auto": "On large PRs, sent once per changed file"
+    },
+    "alsoFromSkills": "also from {count, plural, one {skill} other {skills}} {names}, sent once",
+    "sentThroughSkills": "already sent through {count, plural, one {skill} other {skills}} {names}",
+    "attach": "Attach",
+    "isAttached": "Attached",
+    "attachPath": "Attach {path}",
+    "previewPath": "Preview {path}",
+    "save": "Save documents",
+    "saving": "Saving…",
+    "discard": "Discard",
+    "unsavedChanges": "Unsaved changes",
+    "savedToast": "Documents saved",
+    "saveError": "Could not save the documents: {message}",
+    "drag": {
+      "handle": "Reorder {path}",
+      "paused": "Clear the filter to reorder",
+      "role": "sortable",
+      "instructions": "Press Space to pick up the document, the up and down arrow keys to move it, Space again to drop it, or Escape to cancel.",
+      "start": "Picked up {path}, position {position} of {total}.",
+      "over": "{path} is now at position {position} of {total}.",
+      "end": "Dropped {path} at position {position} of {total}.",
+      "cancel": "Reordering cancelled. {path} is back in its place."
+    }
+  },
+  "dialog": {
+    "title": "Attach the document",
+    "agents": "Agents",
+    "skills": "Skills",
+    "noAgents": "No agents yet.",
+    "noSkills": "No skills yet.",
+    "tokenChange": "≈ {before} → {after} tokens",
+    "fromSkills": "gets it from {count, plural, one {skill} other {skills}} {names}",
+    "skippedSkills": "{count, plural, one {skill {names} has it, but reviews skip it} other {skills {names} have it, but reviews skip it}}",
+    "skippedReason": {
+      "too_large": "This file is too large, so a review doesn't send it.",
+      "empty": "This file is empty, so a review doesn't send it."
+    },
+    "cannotAttach": {
+      "too_large": "This file is too large to attach. You can still detach it.",
+      "empty": "This file is empty and can't be attached. You can still detach it."
+    },
+    "loadError": "Could not load the agents and skills.",
+    "saveError": "Nothing was changed: {message}",
+    "cancel": "Cancel",
     "save": "Save",
-    "saving": "Saving…"
+    "saving": "Saving…",
+    "savedToast": "Attachments saved"
   }
 }

@@ -1,5 +1,5 @@
 import type { ReviewIntent } from '@devdigest/reviewer-core';
-import type { ActiveSkill } from './types.js';
+import type { ActiveSkill, RunDocuments } from './types.js';
 
 /** Reads the skills a review run puts into an agent's prompt. */
 export interface ActiveSkillReader {
@@ -22,4 +22,14 @@ export interface PrIntentReader {
     prId: string,
     logger: PrIntentLogger,
   ): Promise<ReviewIntent | null>;
+}
+
+/** Reads the project documents a review run puts into an agent's prompt. */
+export interface RunDocumentReader {
+  /** Those of the agent and its active skills, for the PR's repository. */
+  loadRunDocuments(
+    workspaceId: string,
+    agentId: string,
+    repo: { id: string; clonePath: string | null },
+  ): Promise<RunDocuments>;
 }

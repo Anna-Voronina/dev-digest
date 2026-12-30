@@ -16,16 +16,7 @@ export const RESYNC_JOIN_MS = 3 * 60_000;
 export const SUPPORTED_EXT = ['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs'] as const;
 
 /** [T1] Directories never walked. `.gitignore` is layered on top in T2 walk. */
-export const EXCLUDED_DIRS = [
-  'node_modules',
-  'dist',
-  'build',
-  'coverage',
-  '.next',
-  'out',
-  'vendor',
-  '.git',
-] as const;
+export { EXCLUDED_DIRS } from '../../platform/clone-folders.js';
 
 /** An index file, which usually only re-exports other files (a Postgres regex). */
 export const INDEX_FILE_PATTERN = `(^|/)index\\.(${SUPPORTED_EXT.map((extension) => {

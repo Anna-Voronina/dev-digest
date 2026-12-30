@@ -8,6 +8,7 @@ import type {
   LLMProvider,
   RemoteFileFetcher,
   IssueTracker,
+  LocalDocumentReader,
 } from '@devdigest/shared';
 import type { AppConfig } from './config.js';
 import type { Db } from '../db/client.js';
@@ -34,6 +35,10 @@ import { PullRepository } from '../modules/pulls/repository.js';
 import { IntentRepository } from '../modules/intent/repository.js';
 import { IntentService } from '../modules/intent/service.js';
 import { readContainedFile } from './contained-read.js';
+import { FileSystemDocumentReader } from '../adapters/local-documents/index.js';
+import { MAX_DOCUMENT_BYTES } from '../modules/project-context/constants.js';
+import { ProjectContextRepository } from '../modules/project-context/repository.js';
+import { RunDocumentsService } from '../modules/project-context/run-documents.js';
 import type { RepoIntel } from '../modules/repo-intel/types.js';
 import { RepoIntelService } from '../modules/repo-intel/service.js';
 import { type DepGraph, DepCruiseGraph } from '../adapters/depgraph/index.js';
@@ -60,6 +65,8 @@ export interface ContainerOverrides {
   repoIntel?: RepoIntel;
   /** Reads one file of a clone, or null when it can't be read safely. */
   readCloneFile?: (clonePath: string, path: string) => Promise<string | null>;
+  /** Finds and reads the Markdown documents of a clone. */
+  documentReader?: LocalDocumentReader;
   /** Downloads a file from a public link a user typed in. */
   remoteFiles?: RemoteFileFetcher;
   /** repo-intel T3 adapters — only the indexer pipeline reads these. */
@@ -95,6 +102,8 @@ export class Container {
   private _tokenizer?: Tokenizer;
   private _priceBook?: PriceBook;
   private _remoteFiles?: RemoteFileFetcher;
+  private _documentReader?: LocalDocumentReader;
+  private _runDocuments?: RunDocumentsService;
 
   constructor(config: AppConfig, db: Db, private overrides: ContainerOverrides = {}) {
     this.config = config;
@@ -164,6 +173,30 @@ export class Container {
    */
   get readCloneFile(): (clonePath: string, path: string) => Promise<string | null> {
     return this.overrides.readCloneFile ?? readContainedFile;
+  }
+
+  /** The Markdown documents of a clone that match `PROJECT_DOCS_PATTERN`. */
+  get documentReader(): LocalDocumentReader {
+    if (this.overrides.documentReader) {
+      return this.overrides.documentReader;
+    }
+
+    this._documentReader ??= new FileSystemDocumentReader({
+      pattern: this.config.documentPattern,
+      maxBytes: MAX_DOCUMENT_BYTES,
+    });
+
+    return this._documentReader;
+  }
+
+  /** The attached documents of an agent, as a review run reads them. */
+  get runDocuments(): RunDocumentsService {
+    this._runDocuments ??= new RunDocumentsService({
+      store: new ProjectContextRepository(this.db),
+      documentReader: this.documentReader,
+    });
+
+    return this._runDocuments;
   }
 
   /** Downloads a file from a user's link; refuses private addresses (see `PublicFileFetcher`). */

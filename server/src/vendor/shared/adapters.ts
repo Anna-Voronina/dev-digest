@@ -344,3 +344,27 @@ export interface RemoteFile {
 export interface RemoteFileFetcher {
   fetchFile(url: string, limits: { maxBytes: number; timeoutMs: number }): Promise<RemoteFile>;
 }
+
+// ---------- Documents of a local copy ----------
+export interface LocalDocument {
+  /** Relative to the root, with forward slashes. */
+  path: string;
+  sizeBytes: number;
+  /** Length of the text; null for a file over the limit, which isn't read. */
+  characters: number | null;
+  /** True when the text has only spaces and line breaks, or nothing. */
+  isBlank: boolean;
+}
+
+export interface LocalDocumentText extends LocalDocument {
+  /** Null for a file over the limit. */
+  text: string | null;
+}
+
+/** Finds and reads the Markdown documents of a cloned repository. */
+export interface LocalDocumentReader {
+  /** Null when the root folder doesn't exist. */
+  listDocuments(root: string): Promise<LocalDocument[] | null>;
+  /** Null when the path isn't one of the documents or can't be read. Never rejects. */
+  readDocument(root: string, path: string): Promise<LocalDocumentText | null>;
+}

@@ -63,8 +63,9 @@ export const s = {
     overflow: "hidden",
   } satisfies CSSProperties,
   promptHead: { display: "flex", alignItems: "center", gap: 10, padding: "8px 12px", cursor: "pointer" } satisfies CSSProperties,
-  promptDot: (color: string): CSSProperties => ({ width: 7, height: 7, borderRadius: 2, background: color }),
-  promptLabel: { fontSize: 13, fontWeight: 600 } satisfies CSSProperties,
+  promptDot: (color: string): CSSProperties => ({ width: 7, height: 7, borderRadius: 2, background: color, flexShrink: 0 }),
+  // The label takes the free space and wraps, also inside a long part of a path.
+  promptLabel: { fontSize: 13, fontWeight: 600, flex: 1, minWidth: 0, overflowWrap: "anywhere" } satisfies CSSProperties,
   promptToggle: { marginLeft: "auto", fontSize: 12, color: "var(--text-muted)" } satisfies CSSProperties,
   promptPre: {
     margin: 0,
@@ -94,9 +95,6 @@ export const s = {
   configList: { display: "flex", flexDirection: "column", gap: 10, fontSize: 13 } satisfies CSSProperties,
   configModel: { color: "var(--accent-text)" } satisfies CSSProperties,
   configProvider: { color: "var(--text-secondary)" } satisfies CSSProperties,
-  specsWrap: { display: "flex", gap: 6, flexWrap: "wrap" } satisfies CSSProperties,
-  specsNone: { color: "var(--text-muted)" } satisfies CSSProperties,
-  spec: { fontSize: 12, color: "var(--text-secondary)" } satisfies CSSProperties,
   statsRow: { display: "flex", gap: 10 } satisfies CSSProperties,
   rawPre: {
     margin: 0,

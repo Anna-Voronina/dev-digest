@@ -49,6 +49,7 @@ An editor tab saved with a Save button confirms with a success toast (`useToast`
 ## Warnings and notes
 
 - **Something the reader must not miss:** `Alert`, with the button that helps in `action` and a longer list in `details`.
+  - `variant="info"` explains how a list or a form works, in a sentence or two that the reader needs before using it. Leave out `title` for the compact form. Text that only adds detail stays a quiet note. Copy `app/_components/ContextTab` (the order hint).
   - `variant="warning"` is a note beside the content. Copy `blast/IndexAlerts` (incomplete index).
   - `variant="error"` is announced at once. Copy `app/skills/_components/InjectionPanel` (detected prompt injection; a skill that wasn't checked gets `warning`).
 - **A skill's injection check next to its name:** `app/_components/InjectionBadge`. A passed check shows only with `shouldShowClean`.

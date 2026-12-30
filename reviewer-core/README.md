@@ -38,18 +38,22 @@ label on each finding, uses `ScopedReview` as the answer format and filters the
 findings. Without an intent, the messages and the answer format don't change.
 Rules: [`specs/review-output.md`](./specs/review-output.md).
 
-The engine also accepts optional prompt slots the **later milestones** start
-feeding it — `skills` (M2), `memory` (M7), `specs` (M5), `callers` — plus a
-`reduce()`/map-reduce path and a `toReview()` CI payload helper used from M6.
-In the starter the server passes only the diff, system prompt, and repo map; the
-extra slots are omitted, so `assemblePrompt` simply leaves those sections out.
+## Optional prompt slots
+
+A slot that is left out or empty leaves its section out of the prompt.
+
+- `skills` (M2), `callers` and `repoMap`: the server passes them when it has content.
+- `specs` (M5): the project documents, as `PromptDocument` (`path`, `text`), in prompt order. Each one is an untrusted block under `## Project context` whose first line is `Document: <path>`, and our instruction to check the changes against them follows the blocks. `assembly.document_blocks` returns the text of each block as sent, with the token estimate of the document's text. Rules: [project context](../specs/2026-12-29-project-context.md).
+- `memory` (M7): for a later milestone.
+
+The engine also has a map-reduce path (`reduce()`) and a `toReview()` CI payload helper used from M6.
 
 ## Public API
 
 Exported from `src/index.ts`: `assemblePrompt` / `wrapUntrusted` (prompt),
 `groundFindings` / `groundingSummary` (grounding), `toJsonSchema` / `extractJson`
 / `parseWithRepair` (structured output), `filterByScope` (scope filter),
-`estimateTokens`, plus the `run` entrypoint and `reduce`. Contracts (`Review`, `Finding`, `Verdict`, …) come from
+`estimateTokens` / `estimateTokensFromLength`, plus the `run` entrypoint and `reduce`. Contracts (`Review`, `Finding`, `Verdict`, …) come from
 `@devdigest/shared`.
 
 ## Testing

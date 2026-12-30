@@ -1,6 +1,6 @@
 /* SkillEditor — /skills/:id. Left: the skill list (search, cards) and "Add
    skill". Right: the skill header, the injection warning (above the tabs, so every
-   tab shows it) and the Config / Preview / Versions tabs, kept in ?tab=.
+   tab shows it) and the Config / Preview / Context / Versions tabs, kept in ?tab=.
    Mirrors the agent editor. */
 "use client";
 
@@ -8,6 +8,7 @@ import { useRef, useState, type ChangeEvent } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { Badge, Button, ErrorState, Icon, Skeleton, Tabs, type IconName } from "@devdigest/ui";
+import { ContextTab } from "@/app/_components/ContextTab";
 import { InjectionBadge } from "@/app/_components/InjectionBadge";
 import { SkillTypeBadge } from "@/app/_components/SkillTypeBadge";
 import { AppShell } from "@/components/app-shell";
@@ -28,6 +29,7 @@ import { VersionsTab } from "./_components/VersionsTab";
 const TAB_ICONS: Record<SkillEditorTabType, IconName> = {
   config: "Settings",
   preview: "Eye",
+  context: "FileText",
   versions: "History",
 };
 
@@ -219,9 +221,12 @@ export function SkillEditor({ skillId }: ISkillEditorProps) {
             <div className="mt-3">
               <Tabs tabs={tabs} value={tab} onChange={setTab} pad="0 24px" />
             </div>
-            <div className="min-h-0 flex-1 overflow-auto p-6">
+            {/* The Context tab fills the height and brings its own bottom padding. */}
+            <div className={`min-h-0 flex-1 overflow-auto ${tab === "context" ? "px-6 pt-6" : "p-6"}`}>
               {tab === "config" && <ConfigTab key={skill.id} skill={skill} />}
               {tab === "preview" && <PreviewTab skill={skill} />}
+              {/* Stays mounted after its first visit, so unsaved documents survive another tab. */}
+              <ContextTab key={`context-${skill.id}`} isActive={tab === "context"} owner={{ kind: "skill", id: skill.id }} />
               {tab === "versions" && <VersionsTab key={skill.id} skill={skill} />}
             </div>
           </div>
