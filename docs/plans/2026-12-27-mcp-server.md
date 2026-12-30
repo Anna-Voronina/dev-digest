@@ -42,6 +42,10 @@
 - **D17:** the MCP Inspector starts with `npm run inspect`, with a config in the package, so the server has its name there and nobody types paths. The Inspector's version is exact.
 - **D18:** the errors for a cancelled run, a deleted run and a deleted review say what to do next. `get_conventions` says when every convention was rejected.
 
+**Added by the user after the mentor's review:**
+
+- **D19:** `get_findings` with `repo` and `pr` returns the findings inside each review, so one call shows everything the agents found on a PR. `min_severity` works there too. `include_details` and `offset` stay for `run_id` only, and are an error with `repo` and `pr`.
+
 ## Checked while preparing this plan
 
 - **SDK:** `@modelcontextprotocol/server` 2.6.0 is the current version. Its types have `registerTool` with `annotations` and `_meta`, `serveStdio`, and an in-memory transport for tests.
@@ -133,10 +137,12 @@
 **`get_findings`**
 
 - **R19:** with `run_id`, returns the same result as `run_agent_on_pr` for a finished run. `min_severity` leaves out less severe findings. A wrong run id never shows another review.
-- **R34:** with `repo` and `pr`, lists the reviews that are running and each agent's latest finished review: run id, agent, status, date, verdict, score and counts, without findings. Running reviews come first, then the finished ones, newest first. A note says to call it again with a `run_id`, but only if a `running` or `done` review with a run id is listed.
-  - The status is the run's own. A review whose run is `failed` or `cancelled` is listed with that status and its date, without verdict, score and counts. A review without a run is `done`.
+- **R34:** with `repo` and `pr`, lists the reviews that are running and each agent's latest finished review: run id, agent, status, date, verdict, score, counts and findings (D19). Running reviews come first, then the finished ones, newest first. A note says to call it again with a `run_id` for explanations and fixes, but only if a `running` or `done` review with a run id is listed.
+  - Each review shows its 20 most severe findings, without explanations. If there are more, `more_findings` says how many, and a note says to use the `run_id`. `min_severity` leaves out less severe findings, but doesn't change the counts.
+  - `include_details` or `offset` in this form: an error that says they work only with `run_id`.
+  - The status is the run's own. A review whose run is `failed` or `cancelled` is listed with that status and its date, without verdict, score, counts and findings. A review without a run is `done`.
   - No review yet: an empty list and a note that names the case.
-  - A review without a run id, such as the seeded one, is listed with `run_id: null` and a note that its findings are only in DevDigest.
+  - A review without a run id, such as the seeded one, is listed with `run_id: null`, its findings and a note that the explanations, and any findings left out, are only in DevDigest.
   - The API gives the PR the status `needs_review` and at least one finished review is listed: a note says that the newest commit hasn't been reviewed, so the results may be out of date.
   - Unknown repo or PR: as in R13.
 - **R35:** neither form, half of the second one, or both together: an error that names the two forms.
@@ -299,8 +305,8 @@ Descriptions are what the model reads, so use these texts, for the tools and for
 
 **`get_findings`**
 
-- *Input:* `run_id` (uuid), or `repo` and `pr`. All three are optional in the schema, and the tool checks the combination. With `run_id` also `min_severity` (optional: `CRITICAL`, `WARNING` or `SUGGESTION`), `include_details` (optional boolean, default false) and `offset` (optional integer from 0, default 0)
-- *Description:* "Get the results of DevDigest pull request reviews that were already started. With repo and pr: each agent's latest review, with its run id, verdict and counts. With run_id: the verdict and findings of that review. Set include_details to true for explanations and suggested fixes. Free: it never starts a review. Leaves out findings the user dismissed."
+- *Input:* `run_id` (uuid), or `repo` and `pr`. All three are optional in the schema, and the tool checks the combination. In both forms also `min_severity` (optional: `CRITICAL`, `WARNING` or `SUGGESTION`). Only with `run_id` also `include_details` (optional boolean, default false) and `offset` (optional integer from 0, default 0)
+- *Description:* "Get the results of DevDigest pull request reviews that were already started. With repo and pr: each agent's latest review, with its run id, verdict, counts and findings. With run_id: only that review, and include_details adds explanations and suggested fixes. Free: it never starts a review. Leaves out findings the user dismissed."
 - *Answer:* with `run_id` the run answer below, with `repo` and `pr` the review list below
 - *Annotations:* `readOnlyHint: true`, `openWorldHint: true`, because finding a PR syncs with GitHub
 
@@ -346,7 +352,10 @@ Descriptions are what the model reads, so use these texts, for the tools and for
   "reviews": [
     { "run_id": "...", "agent": "General Reviewer", "status": "running" },
     { "run_id": "...", "agent": "Security Reviewer", "status": "done", "reviewed_at": "2026-12-27T10:00:00.000Z",
-      "verdict": "request_changes", "score": 53, "counts": { "critical": 1, "warning": 1, "suggestion": 0 } }
+      "verdict": "request_changes", "score": 53, "counts": { "critical": 1, "warning": 1, "suggestion": 0 },
+      "findings": [
+        { "severity": "CRITICAL", "category": "security", "file": "src/a.ts", "lines": "12-18", "title": "..." }
+      ] }
   ],
   "note": "..."
 }
@@ -677,14 +686,14 @@ Descriptions are what the model reads, so use these texts, for the tools and for
 - **AC14:** `GET /runs/:id` answers 200 for a running and a done run, 404 for another workspace's run, and 422 for an invalid id. (R27)
 - **AC15:** Claude Code asks for approval on every `run_agent_on_pr` call. (R11)
 - **AC16:** all commands under "Final checks" pass.
-- **AC17:** `get_findings` with `repo` and `pr` lists the latest review of each agent and the running ones, without findings, and sends no start request. (R34)
+- **AC17:** `get_findings` with `repo` and `pr` lists the latest review of each agent with its findings, and the running ones, and sends no start request. (R34)
 - **AC18:** `get_findings` with an unknown `run_id` is an error, also when the PR has other reviews. (R19)
 - **AC19:** `run_agent_on_pr` with a name that one agent has starts one review with that agent. With a name that two agents have, it starts nothing. (R32, R13)
 - **AC20:** an unknown PR gives an error with up to 5 existing PR numbers. (R13)
 - **AC21:** 60 findings can all be read with `offset`, none twice. (R23)
 - **AC22:** `severity` instead of `min_severity` gives an error that names it. (R30)
 - **AC23:** for a PR with status `needs_review`, the review list has the out-of-date note if it lists a finished review. It doesn't have it for a PR with status `reviewed`, with only running reviews, or without reviews. (R34)
-- **AC24:** a review whose run is `failed` or `cancelled` is listed with that status and without verdict, score and counts, and the answer doesn't contain the run's error text. A list with only such reviews doesn't say to read their findings. (R34, R4)
+- **AC24:** a review whose run is `failed` or `cancelled` is listed with that status and without verdict, score, counts and findings, and the answer doesn't contain the run's error text. A list with only such reviews doesn't say to read their findings. (R34, R4)
 - **AC25:** the errors for a cancelled run, a deleted run and a deleted review say to ask the user before starting another review. (R36)
 - **AC26:** with only rejected conventions, `get_conventions` returns an empty list and says that every convention was rejected. (R25)
 

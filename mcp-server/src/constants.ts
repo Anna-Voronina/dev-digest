@@ -13,6 +13,8 @@ export const RUN_FAILED_READS_MAX = 3;
 
 export const FINDINGS_MAX = 50;
 export const DETAILED_FINDINGS_MAX = 20;
+/** For each review in the list of a PR, which can hold the reviews of several agents. */
+export const LISTED_FINDINGS_MAX = 20;
 /** For each long text in a run answer: a title, explanation, suggestion or summary. */
 export const FINDING_TEXT_MAX = 800;
 

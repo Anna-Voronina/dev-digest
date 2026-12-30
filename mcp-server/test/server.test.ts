@@ -20,13 +20,13 @@ const EXPECTED_TOOLS = {
   },
   get_findings: {
     description:
-      "Get the results of DevDigest pull request reviews that were already started. With repo and pr: each agent's latest review, with its run id, verdict and counts. With run_id: the verdict and findings of that review. Set include_details to true for explanations and suggested fixes. Free: it never starts a review. Leaves out findings the user dismissed.",
+      "Get the results of DevDigest pull request reviews that were already started. With repo and pr: each agent's latest review, with its run id, verdict, counts and findings. With run_id: only that review, and include_details adds explanations and suggested fixes. Free: it never starts a review. Leaves out findings the user dismissed.",
     annotations: { readOnlyHint: true, openWorldHint: true },
     fields: {
       repo: REPO,
       pr: PR,
       run_id: 'Run id of one review. Leave out repo and pr',
-      min_severity: 'Only with run_id: leave out less severe findings',
+      min_severity: 'Leave out less severe findings',
       include_details: 'Only with run_id: add explanations and suggested fixes',
       offset: 'Only with run_id: how many findings to skip',
     },
