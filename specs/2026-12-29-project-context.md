@@ -1,7 +1,7 @@
 # Spec: Project Context
 
 - **Spec ID:** 2026-12-29-project-context
-- **Status:** approved
+- **Status:** implemented
 - **Packages:** `client`, `server`, `reviewer-core`
 - **Supersedes:** None
 
@@ -234,7 +234,7 @@ sequenceDiagram
 - **A symlink can be listed on a disk that ignores upper and lower case,** such as the default on macOS. This happens if its folder's name in git differs only in case from another folder of the repository, such as `Docs` and `docs`. The document's text is then the path that the symlink points to (AC-84). This doesn't end by itself.
 - **A file that a re-sync turns into a symlink can still count as a document for a moment.** The list, the preview or a review can then read the path that it points to as the document's text (AC-84). This ends with the re-sync, but a review that has read it uses it for the whole run (AC-46).
 - **Links to GitHub can keep `main` after the first clone.** This happens if the one reload of the repository list fails, or if the first request for that list was sent before the clone was finished and is still running (AC-88). It ends with the next reload of the list, such as a successful re-sync or a reload of the browser.
-- **"Raw" shows a mark for U+FE0E or U+FE0F directly after a country flag,** although it belongs to the emoji (AC-89). This is always so, and it hides nothing.
+- **"Raw" shows a mark for U+FE0E or U+FE0F after some emoji:** country flags, the flags of England, Scotland and Wales, keycaps, and a skin tone that stands alone (AC-89). This is always so, and it hides nothing.
 
 ## Non-functional requirements
 
