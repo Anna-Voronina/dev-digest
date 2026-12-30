@@ -23,7 +23,6 @@ function buildDegradedService(opts: {
   const container = {
     config: { repoIntelEnabled: opts.flag },
     db: {} as never,
-    // codeIndex is reached by getBlastRadius; we stub minimal behaviour.
     codeIndex: {
       symbols: async () => [],
       references: async () => [],

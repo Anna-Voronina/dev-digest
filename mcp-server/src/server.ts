@@ -35,7 +35,7 @@ export function createServer({
   registerRunAgentOnPr(server, api, waitTimes);
   registerGetFindings(server, api);
   registerGetConventions(server, api);
-  registerGetBlastRadius(server);
+  registerGetBlastRadius(server, api);
 
   return server;
 }

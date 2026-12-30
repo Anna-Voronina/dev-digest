@@ -106,7 +106,7 @@ describe('buildRunAnswer', () => {
     const answer = buildRunAnswer(run, { minSeverity: 'CRITICAL', offset: 50 });
 
     expect(listTitles(answer)).toEqual(['CRITICAL-51', 'CRITICAL-52', 'CRITICAL-53', 'CRITICAL-54', 'CRITICAL-55']);
-    expect(answer.note).toContain('51-55 of 55');
+    expect(answer.note).toBe('Showing findings 51-55. Total with this min_severity: 55.');
     expect(answer.counts).toEqual({ critical: 55, warning: 0, suggestion: 5 });
   });
 
@@ -118,13 +118,22 @@ describe('buildRunAnswer', () => {
   });
 
   it.each([
-    { name: 'past the end', findings: buildFindings('WARNING', 3), offset: 3, total: '3 in total' },
-    { name: 'above 0 without findings', findings: [], offset: 1, total: '0 in total' },
+    { name: 'past the end', findings: buildFindings('WARNING', 3), offset: 3, total: 'Total: 3.' },
+    { name: 'above 0 without findings', findings: [], offset: 1, total: 'Total: 0.' },
   ])('gives no findings and the total for an offset $name', ({ findings, offset, total }) => {
     const answer = buildRunAnswer(createRun(findings), { offset });
 
     expect(answer.findings).toEqual([]);
     expect(answer.note).toContain(total);
+  });
+
+  it('names the filter in the total for an offset past the end, which `counts` can exceed', () => {
+    const run = createRun([...buildFindings('SUGGESTION', 2), ...buildFindings('CRITICAL', 1)]);
+
+    const answer = buildRunAnswer(run, { minSeverity: 'CRITICAL', offset: 1 });
+
+    expect(answer.note).toBe('No findings at offset 1. Total with this min_severity: 1.');
+    expect(answer.counts).toEqual({ critical: 1, warning: 0, suggestion: 2 });
   });
 
   it.each(['failed', 'cancelled'])('throws with the run id for a %s run', (status) => {

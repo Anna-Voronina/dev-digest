@@ -97,7 +97,8 @@ Then the rest:
 - [ ] Add Zod schemas and field errors. Start with "Edit agent", which marks the name as required but lets an empty one through. Then create agent, add repository and comments.
 - [ ] Make clickable `div`s work with the keyboard, and use links for navigation: `PRRow`, `AgentCard`, `FindingCard`, `FileCard`, `TraceSection`, `PromptBlock`, `ToolCallRow`, the delete icon in `RunHistory`, the reveal icon in `SettingsApiKeys`.
 - [ ] `ReviewRunAccordion`: take the delete button out of the clickable header. Pressing Enter on it also toggles the accordion.
-- [ ] `Modal` and `Drawer`: close on Escape, keep focus inside, and give the dialog a name.
+- [ ] `Drawer`: close on Escape, keep focus inside, and give the dialog a name.
+- [ ] `Modal`: close on Escape in the form dialogs too, without losing typed text.
 
 ## 6. Tailwind and the UI kit
 

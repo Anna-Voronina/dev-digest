@@ -13,6 +13,7 @@ import { RepoNotFound } from "@/components/repo-not-found";
 import { PrDetailHeader } from "./_components/PrDetailHeader";
 import { OverviewTab } from "./_components/OverviewTab";
 import { IntentCard } from "./_components/IntentCard";
+import { BlastRadiusCard } from "./_components/BlastRadiusCard";
 import { FindingsTab } from "./_components/FindingsTab";
 import { DiffTab } from "./_components/DiffTab";
 import RunTraceDrawer from "./_components/RunTraceDrawer";
@@ -164,6 +165,17 @@ export default function PRDetailPage() {
         {tab === "overview" && (
           <>
             <IntentCard prId={prId} />
+            {/* Keyed, so another PR starts with its own open and closed symbols. */}
+            <BlastRadiusCard
+              key={prId}
+              prId={prId}
+              repoId={repoId}
+              repoFullName={repoFullName}
+              headSha={pr.head_sha}
+              paths={pr.files.map((file) => {
+                return file.path;
+              })}
+            />
             <OverviewTab prBody={pr.body} />
           </>
         )}

@@ -17,6 +17,7 @@ import { and, asc, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
 import type { Db } from '../../db/client.js';
 import * as t from '../../db/schema.js';
 import { clampIndexedName } from '../../db/schema/context.js';
+import { INDEX_FILE_PATTERN, RESOLVE_TIMEOUT_MS } from './constants.js';
 import type { DegradedReason, FileRankRow, IndexState, IndexStatus } from './types.js';
 
 /** Chunk size for batched inserts — same value blast already uses. */
@@ -126,6 +127,8 @@ export interface FullSymbolRow {
 export interface ResolvedCallerRow {
   fromPath: string;
   toSymbol: string;
+  /** The changed file that declares `toSymbol`. */
+  declFile: string;
   line: number;
   rank: number;
 }
@@ -201,8 +204,13 @@ export class RepoIntelRepository {
    * status/files_indexed/files_skipped/stats/last_indexed_sha/indexer_version/
    * updated_at) — we project them out here so the IndexState shape stays
    * stable for callers.
+   *
+   * With `shouldThrow`, a failed read throws, so `null` only means "no row".
    */
-  async tryGetIndexState(repoId: string): Promise<IndexState | null> {
+  async tryGetIndexState(
+    repoId: string,
+    opts: { shouldThrow?: boolean } = {},
+  ): Promise<IndexState | null> {
     try {
       const [row] = await this.db
         .select()
@@ -214,8 +222,11 @@ export class RepoIntelRepository {
       const reason = typeof stats.reason === 'string' ? stats.reason : undefined;
       // A persisted row is the "real" index state. We only mark it `degraded`
       // when the indexer itself stamped status='degraded'|'failed' (e.g. the
-      // graph fell over). 'partial' is still a working index — no degraded flag.
+      // repo had no clone). 'partial' is still a working index — no degraded
+      // flag, but it does say why it is incomplete.
       const isDegraded = row.status === 'degraded' || row.status === 'failed';
+      const isPartial = row.status === 'partial';
+      const savedReason = stats.degradedReason as DegradedReason | undefined;
       return {
         repoId,
         status: row.status as IndexStatus,
@@ -228,10 +239,16 @@ export class RepoIntelRepository {
         updatedAt: row.updatedAt,
         degraded: isDegraded ? true : undefined,
         degradedReason: isDegraded
-          ? ((stats.degradedReason as DegradedReason | undefined) ?? 'index_failed')
-          : undefined,
+          ? (savedReason ?? 'index_failed')
+          : isPartial
+            ? (savedReason ?? 'index_partial')
+            : undefined,
       };
-    } catch {
+    } catch (error) {
+      if (opts.shouldThrow) {
+        throw error;
+      }
+
       // Table missing / schema drift / connection blip — degrade silently. The
       // facade always has a safe synthesised fallback.
       return null;
@@ -390,38 +407,89 @@ export class RepoIntelRepository {
    * candidate is unique. 0 or >1 candidates leave `decl_file = NULL` (which is
    * the honest "unresolved" signal, never a nearest-name guess).
    *
+   * An import of an index file also reaches the files that the index file
+   * imports, over several index files in a row (`behind_index`; its `UNION`
+   * drops repeats, so a cycle ends). Those count only when no directly imported
+   * file exports the name. Only declarations are looked up this way:
+   * `getImporters` stays with direct imports.
+   *
    * `reset: true` (incremental) first clears every decl_file so a changed
    * decl-file can't leave a stale resolution behind; full index inserts rows
    * with NULL decl_file already, so reset is unnecessary there.
    *
+   * Each distinct `(from_path, to_symbol)` pair is resolved once, so many calls
+   * of one name in a file don't multiply the work.
+   *
+   * The clearing and the resolution are one transaction, and Postgres cancels
+   * either statement after `RESOLVE_TIMEOUT_MS`. It then throws and keeps the
+   * earlier values.
+   *
    * Quoted `"references"` — it's a SQL reserved word. The query is fully
-   * parameterised on repoId (no injection surface).
+   * parameterised (no injection surface).
    */
   async resolveReferences(repoId: string, opts: { reset: boolean }): Promise<void> {
-    if (opts.reset) {
-      await this.db.execute(
-        sql`UPDATE "references" SET decl_file = NULL WHERE repo_id = ${repoId}`,
-      );
-    }
-    await this.db.execute(sql`
-      WITH cand AS (
-        SELECT r.id AS ref_id, e.to_file AS decl
-        FROM "references" r
-        JOIN file_edges e ON e.repo_id = r.repo_id AND e.from_file = r.from_path
-        JOIN symbols s ON s.repo_id = r.repo_id AND s.path = e.to_file
-                      AND s.name = r.to_symbol AND s.exported = true
-        WHERE r.repo_id = ${repoId}
-        GROUP BY r.id, e.to_file
-      ),
-      uniq AS (
-        SELECT ref_id FROM cand GROUP BY ref_id HAVING count(*) = 1
-      )
-      UPDATE "references" r
-      SET decl_file = c.decl
-      FROM cand c
-      JOIN uniq u ON u.ref_id = c.ref_id
-      WHERE r.id = c.ref_id
-    `);
+    await this.db.transaction(async (transaction) => {
+      // `SET` takes no bind parameters; the value is our own constant.
+      await transaction.execute(sql.raw(`SET LOCAL statement_timeout = ${RESOLVE_TIMEOUT_MS}`));
+
+      if (opts.reset) {
+        await transaction.execute(
+          sql`UPDATE "references" SET decl_file = NULL WHERE repo_id = ${repoId}`,
+        );
+      }
+
+      await transaction.execute(sql`
+        WITH RECURSIVE behind_index AS (
+          SELECT from_file AS index_file, to_file
+          FROM file_edges
+          WHERE repo_id = ${repoId} AND from_file ~ ${INDEX_FILE_PATTERN}
+          UNION
+          SELECT b.index_file, e.to_file
+          FROM behind_index b
+          JOIN file_edges e ON e.repo_id = ${repoId} AND e.from_file = b.to_file
+          WHERE b.to_file ~ ${INDEX_FILE_PATTERN}
+        ),
+        reach AS (
+          SELECT from_file, to_file, 0 AS distance
+          FROM file_edges
+          WHERE repo_id = ${repoId}
+          UNION ALL
+          SELECT e.from_file, b.to_file, 1 AS distance
+          FROM file_edges e
+          JOIN behind_index b ON b.index_file = e.to_file
+          WHERE e.repo_id = ${repoId}
+        ),
+        pairs AS (
+          SELECT DISTINCT from_path, to_symbol
+          FROM "references"
+          WHERE repo_id = ${repoId}
+        ),
+        cand AS (
+          SELECT p.from_path, p.to_symbol, i.to_file AS decl, min(i.distance) AS distance
+          FROM pairs p
+          JOIN reach i ON i.from_file = p.from_path
+          JOIN symbols s ON s.repo_id = ${repoId} AND s.path = i.to_file
+                        AND s.name = p.to_symbol AND s.exported = true
+          GROUP BY p.from_path, p.to_symbol, i.to_file
+        ),
+        nearest AS (
+          SELECT from_path, to_symbol, decl, distance,
+                 min(distance) OVER (PARTITION BY from_path, to_symbol) AS best
+          FROM cand
+        ),
+        uniq AS (
+          SELECT from_path, to_symbol, min(decl) AS decl
+          FROM nearest
+          WHERE distance = best
+          GROUP BY from_path, to_symbol
+          HAVING count(*) = 1
+        )
+        UPDATE "references" r
+        SET decl_file = u.decl
+        FROM uniq u
+        WHERE r.repo_id = ${repoId} AND r.from_path = u.from_path AND r.to_symbol = u.to_symbol
+      `);
+    });
   }
 
   // -------------------------------------------------------------------------
@@ -482,7 +550,10 @@ export class RepoIntelRepository {
       );
   }
 
-  /** Full symbol rows (T2 columns) for the given files. */
+  /**
+   * Full symbol rows (T2 columns) for the given files, always in the same order:
+   * path, line, name, kind.
+   */
   async getSymbolRows(repoId: string, paths: string[]): Promise<FullSymbolRow[]> {
     if (paths.length === 0) return [];
     return this.db
@@ -496,7 +567,8 @@ export class RepoIntelRepository {
         signature: t.symbols.signature,
       })
       .from(t.symbols)
-      .where(and(eq(t.symbols.repoId, repoId), inArray(t.symbols.path, paths)));
+      .where(and(eq(t.symbols.repoId, repoId), inArray(t.symbols.path, paths)))
+      .orderBy(asc(t.symbols.path), asc(t.symbols.line), asc(t.symbols.name), asc(t.symbols.kind));
   }
 
   /** Resolved cross-file callers of symbols declared in `declFiles`. */
@@ -506,10 +578,11 @@ export class RepoIntelRepository {
     names: string[],
   ): Promise<ResolvedCallerRow[]> {
     if (declFiles.length === 0 || names.length === 0) return [];
-    return this.db
+    const rows = await this.db
       .select({
         fromPath: t.references.fromPath,
         toSymbol: t.references.toSymbol,
+        declFile: t.references.declFile,
         line: t.references.line,
         rank: t.fileRank.rank,
       })
@@ -528,6 +601,21 @@ export class RepoIntelRepository {
           inArray(t.references.toSymbol, names),
         ),
       );
+
+    // The column is nullable, but `inArray(declFile, …)` never matches NULL.
+    return rows.map((row) => {
+      return { ...row, declFile: row.declFile as string };
+    });
+  }
+
+  /** Import edges whose imported file is one of `files`. */
+  async getImporters(repoId: string, files: string[]): Promise<IndexerEdgeRow[]> {
+    if (files.length === 0) return [];
+
+    return this.db
+      .select({ fromFile: t.fileEdges.fromFile, toFile: t.fileEdges.toFile })
+      .from(t.fileEdges)
+      .where(and(eq(t.fileEdges.repoId, repoId), inArray(t.fileEdges.toFile, files)));
   }
 
   /** Per-file facts (endpoints/crons) for the given files. */

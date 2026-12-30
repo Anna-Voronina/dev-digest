@@ -380,20 +380,6 @@
   {
     "type": "dependency",
     "from": "src/modules/repo-intel/service.ts",
-    "to": "src/adapters/codeindex/extract.ts",
-    "unresolvedTo": "../../adapters/codeindex/extract.js",
-    "dependencyTypes": [
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "application-no-infrastructure"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/modules/repo-intel/service.ts",
     "to": "src/platform/contained-read.ts",
     "unresolvedTo": "../../platform/contained-read.js",
     "dependencyTypes": [

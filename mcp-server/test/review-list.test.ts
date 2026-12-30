@@ -21,9 +21,19 @@ interface ListSource {
   reviews?: unknown[];
   runs?: unknown[];
   status?: string;
+  minSeverity?: string;
 }
 
-async function readList({ reviews = [], runs = [], status = 'reviewed' }: ListSource) {
+/** The default finding of `buildFinding`, as the list shows it. */
+const LISTED_FINDING = {
+  severity: 'CRITICAL',
+  category: 'security',
+  file: 'src/a.ts',
+  lines: '12-18',
+  title: 'Hardcoded secret',
+};
+
+async function readList({ reviews = [], runs = [], status = 'reviewed', minSeverity }: ListSource) {
   const api = await startFakeApi();
   serveDefaults(api);
   api.on(`GET /repos/${REPO_ID}/pulls`, { json: [{ id: PULL_ID, number: 42, status }] });
@@ -31,7 +41,11 @@ async function readList({ reviews = [], runs = [], status = 'reviewed' }: ListSo
   api.on(`GET /pulls/${PULL_ID}/reviews`, { json: reviews });
   const { call, log } = await connectClient(api.url);
 
-  const outcome = await call('get_findings', { repo: 'acme/web', pr: 42 });
+  const outcome = await call('get_findings', {
+    repo: 'acme/web',
+    pr: 42,
+    ...(minSeverity ? { min_severity: minSeverity } : {}),
+  });
 
   return { api, outcome, log };
 }
@@ -50,18 +64,18 @@ function buildPullRun(overrides: Record<string, unknown> = {}) {
 }
 
 describe('get_findings with repo and pr', () => {
-  it("lists running reviews and each agent's latest one, newest first, with counts and no findings", async () => {
+  it("lists running reviews and each agent's latest one, newest first, with counts and findings", async () => {
     const { api, outcome } = await readList({
       runs: [buildPullRun(), buildPullRun({ run_id: RUN_ID, status: 'done' })],
       reviews: [
         buildReview({ agent_name: 'Older', run_id: THIRD_RUN_ID, created_at: '2026-12-25T10:00:00.000Z' }),
         buildReview({
           findings: [
-            buildFinding(),
+            buildFinding({ severity: 'SUGGESTION', file: 'src/b.ts' }),
             buildFinding({ severity: 'WARNING' }),
+            buildFinding(),
             buildFinding({ severity: 'SUGGESTION' }),
-            buildFinding({ severity: 'SUGGESTION' }),
-            buildFinding({ dismissed_at: '2026-12-27T12:00:00.000Z' }),
+            buildFinding({ title: 'DISMISSED', dismissed_at: '2026-12-27T12:00:00.000Z' }),
           ],
         }),
         buildReview({ agent_name: 'SUPERSEDED', is_latest_round: false }),
@@ -82,6 +96,12 @@ describe('get_findings with repo and pr', () => {
           verdict: 'request_changes',
           score: 53,
           counts: { critical: 1, warning: 1, suggestion: 2 },
+          findings: [
+            LISTED_FINDING,
+            { ...LISTED_FINDING, severity: 'WARNING' },
+            { ...LISTED_FINDING, severity: 'SUGGESTION' },
+            { ...LISTED_FINDING, severity: 'SUGGESTION', file: 'src/b.ts' },
+          ],
         },
         {
           run_id: THIRD_RUN_ID,
@@ -91,13 +111,76 @@ describe('get_findings with repo and pr', () => {
           verdict: 'request_changes',
           score: 53,
           counts: { critical: 1, warning: 0, suggestion: 0 },
+          findings: [LISTED_FINDING],
         },
       ],
       note: expect.stringContaining('get_findings with a run_id'),
     });
-    expect(outcome.text).not.toContain('Hardcoded secret');
+    expect(outcome.text).not.toContain('DISMISSED');
+    expect(outcome.text).not.toContain('A key is in the source.');
     expect(outcome.text).not.toContain('SUMMARY-TEXT');
-    expect(api.listCalls()).not.toContainEqual(expect.stringMatching(/^POST /));
+    expect(api.listCalls()).not.toContainEqual(expect.stringMatching(/^(POST|GET \/runs\/)/));
+  });
+
+  it('leaves out less severe findings of every review with min_severity, without changing the counts', async () => {
+    const findings = [buildFinding({ severity: 'SUGGESTION' }), buildFinding({ severity: 'WARNING' }), buildFinding()];
+    const { outcome } = await readList({
+      reviews: [
+        buildReview({ findings }),
+        buildReview({ run_id: THIRD_RUN_ID, findings: [buildFinding({ severity: 'SUGGESTION' })] }),
+      ],
+      minSeverity: 'WARNING',
+    });
+
+    const [mixed, onlySuggestion] = outcome.answer.reviews;
+    expect(mixed.findings).toEqual([LISTED_FINDING, { ...LISTED_FINDING, severity: 'WARNING' }]);
+    expect(mixed.counts).toEqual({ critical: 1, warning: 1, suggestion: 1 });
+    expect(mixed).not.toHaveProperty('more_findings');
+    expect(onlySuggestion.findings).toEqual([]);
+    expect(onlySuggestion.counts).toEqual({ critical: 0, warning: 0, suggestion: 1 });
+  });
+
+  it('shows the 20 most severe findings of a review and says how many are left out', async () => {
+    const suggestions = Array.from({ length: 24 }, () => buildFinding({ severity: 'SUGGESTION' }));
+    const { outcome } = await readList({
+      reviews: [
+        buildReview({ findings: [...suggestions, buildFinding()] }),
+        buildReview({ run_id: THIRD_RUN_ID, findings: suggestions.slice(0, 20) }),
+      ],
+    });
+
+    const [cut, complete] = outcome.answer.reviews;
+    expect(cut.findings).toHaveLength(20);
+    expect(cut.findings[0]).toEqual(LISTED_FINDING);
+    expect(cut.more_findings).toBe(5);
+    expect(cut.counts).toEqual({ critical: 1, warning: 0, suggestion: 24 });
+    expect(complete.findings).toHaveLength(20);
+    expect(complete).not.toHaveProperty('more_findings');
+    expect(outcome.answer.note).toContain('more_findings');
+  });
+
+  it('counts in more_findings only the findings over the limit, not those that min_severity left out', async () => {
+    const criticals = Array.from({ length: 25 }, () => buildFinding());
+    const suggestions = Array.from({ length: 10 }, () => buildFinding({ severity: 'SUGGESTION' }));
+    const { outcome } = await readList({
+      reviews: [buildReview({ findings: [...suggestions, ...criticals] })],
+      minSeverity: 'WARNING',
+    });
+
+    const [review] = outcome.answer.reviews;
+    expect(review.findings).toEqual(Array.from({ length: 20 }, () => LISTED_FINDING));
+    expect(review.more_findings).toBe(5);
+    expect(review.counts).toEqual({ critical: 25, warning: 0, suggestion: 10 });
+    expect(outcome.answer.note).toContain('over the limit of 20, not counting those that min_severity left out');
+  });
+
+  it('does not send the model to a run id for the findings left out of a review without one', async () => {
+    const findings = Array.from({ length: 21 }, () => buildFinding());
+    const { outcome } = await readList({ reviews: [buildReview({ run_id: null, findings })] });
+
+    expect(outcome.answer.reviews[0].more_findings).toBe(1);
+    expect(outcome.answer.note).not.toContain('its run_id gives');
+    expect(outcome.answer.note).toContain('only in DevDigest');
   });
 
   it('lists a failed and a cancelled review with their status and date only, without the run error text', async () => {
@@ -129,7 +212,12 @@ describe('get_findings with repo and pr', () => {
       ],
     });
 
-    const results = { verdict: 'request_changes', score: 53, counts: { critical: 1, warning: 0, suggestion: 0 } };
+    const results = {
+      verdict: 'request_changes',
+      score: 53,
+      counts: { critical: 1, warning: 0, suggestion: 0 },
+      findings: [LISTED_FINDING],
+    };
     expect(outcome.answer.reviews).toEqual([
       { run_id: null, agent: 'Security Reviewer', status: 'done', reviewed_at: '2026-12-27T10:00:00.000Z', ...results },
       {
@@ -172,10 +260,11 @@ describe('get_findings with repo and pr', () => {
     expect(outcome.answer.note).toMatch(/no review yet/);
   });
 
-  it('lists a review without a run id and says that its findings are only in DevDigest', async () => {
+  it('shows the findings of a review without a run id and says that the rest is only in DevDigest', async () => {
     const { outcome } = await readList({ reviews: [buildReview({ run_id: null })] });
 
     expect(outcome.answer.reviews[0].run_id).toBeNull();
+    expect(outcome.answer.reviews[0].findings).toEqual([LISTED_FINDING]);
     expect(outcome.answer.note).toContain('run_id null');
     expect(outcome.answer.note).toContain('only in DevDigest');
   });

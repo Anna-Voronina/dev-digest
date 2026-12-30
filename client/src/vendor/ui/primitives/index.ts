@@ -1,5 +1,6 @@
 export type { Severity, Category, ButtonProps } from "./tokens";
 export { SEV, CAT } from "./tokens";
+export { Alert } from "./Alert";
 export { Button } from "./Button";
 export { IconBtn } from "./IconBtn";
 export { Badge, SeverityBadge, CategoryTag } from "./Badge";

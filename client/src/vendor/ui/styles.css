@@ -31,6 +31,7 @@
   --info: #6b7280;
   --info-bg: rgba(107, 114, 128, 0.12);
 
+  --violet: #a78bfa;
   --ok: #10b981;
   --ok-bg: rgba(16, 185, 129, 0.12);
   --pending: #f59e0b;
@@ -70,6 +71,7 @@
   --info: #6b7280;
   --info-bg: rgba(107, 114, 128, 0.1);
 
+  --violet: #7c3aed;
   --ok: #059669;
   --ok-bg: rgba(5, 150, 105, 0.08);
   --pending: #d97706;
@@ -108,6 +110,7 @@
   --color-sugg-bg: var(--sugg-bg);
   --color-info: var(--info);
   --color-info-bg: var(--info-bg);
+  --color-violet: var(--violet);
   --color-ok: var(--ok);
   --color-ok-bg: var(--ok-bg);
   --color-code-bg: var(--code-bg);

@@ -1,0 +1,1 @@
+export { IndexAlerts } from "./IndexAlerts";

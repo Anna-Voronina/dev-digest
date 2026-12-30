@@ -1,18 +1,92 @@
 {
+  "title": "Blast Radius",
   "stat": {
-    "symbols": "symbols",
-    "callers": "callers",
-    "endpoints": "endpoints",
-    "crons": "cron/jobs"
+    "symbols": "{count, plural, one {# symbol} other {# symbols}}",
+    "callers": "{count, plural, one {# caller} other {# callers}}",
+    "endpoints": "{count, plural, one {# endpoint} other {# endpoints}}",
+    "crons": "{count, plural, one {# cron job} other {# cron jobs}}"
   },
   "view": {
     "tree": "tree",
-    "graph": "graph"
+    "graph": "Graph"
   },
-  "callerCount": "{count} callers",
-  "noDownstream": "{count} changed symbol(s), no downstream callers found.",
+  "noDownstream": "{count, plural, one {# changed symbol, no downstream callers found.} other {# changed symbols, no downstream callers found.}}",
+  "noDownstreamIncomplete": "{count, plural, one {# changed symbol, no callers found in the index. Some may be missing.} other {# changed symbols, no callers found in the index. Some may be missing.}}",
+  "loading": "Loading the blast radius…",
+  "loadFailed": "Couldn't load the blast radius.",
+  "tryAgain": "Try again",
+  "noFiles": "This pull request has no saved changed files, so there is nothing to map.",
+  "noSymbols": "No indexed symbols in the changed files.",
+  "noSymbolsIncomplete": "No indexed symbols found in the changed files. Some may be missing.",
+  "incompleteIndex": "Incomplete index",
+  "mayBeIncomplete": "The map may be incomplete",
+  "reason": {
+    "flag_off": "Indexing is switched off.",
+    "index_failed": "Indexing the repository failed.",
+    "index_partial": "The index is incomplete or out of date, so callers may be missing.",
+    "repo_too_large": "The repository is too large to index in full, so only part of it is indexed.",
+    "no_data": "The repository isn't indexed yet."
+  },
+  "coverage": {
+    "notIndexed": "{count, plural, one {# changed code file isn't in the index.} other {# changed code files aren't in the index.}}",
+    "partialFiles": "The map covers {covered} of {total, plural, one {# changed file} other {# changed files}}."
+  },
+  "indexedCommit": "This map shows the code at commit {sha}",
+  "unknownCommit": "Indexed commit unknown",
+  "moreCallers": {
+    "count": "{shown} of {total} callers",
+    "note": "Endpoints of the hidden callers aren't listed."
+  },
+  "testMark": "test",
+  "uncalled": {
+    "title": "Symbols without callers",
+    "incomplete": "Some callers may be missing."
+  },
+  "list": {
+    "more": "{count, plural, one {# more} other {# more}}",
+    "fewer": "Show fewer"
+  },
+  "rebuild": {
+    "button": "Rebuild index",
+    "tooltip": "Rebuild the index from the latest code to update this map",
+    "running": "Rebuilding the index…",
+    "runningShort": "Rebuilding…",
+    "failed": "The rebuild couldn't be started.",
+    "timedOut": "The rebuild is taking longer than 3 minutes. It may still be running, so reload the page later."
+  },
   "graph": {
     "empty": "No downstream callers to graph.",
-    "ariaLabel": "Blast radius graph"
+    "ariaLabel": "Blast radius graph",
+    "title": "Blast radius graph",
+    "noneFound": "None found",
+    "legend": {
+      "symbol": "Changed symbol",
+      "caller": "Caller",
+      "endpoint": "Endpoint",
+      "cron": "Cron job",
+      "reachedThroughFile": "A line to an endpoint or a cron job means it is reached through this file."
+    },
+    "selector": {
+      "label": "Symbol",
+      "all": "All symbols"
+    },
+    "box": {
+      "symbol": "Changed symbol {name}, connected to {connected}",
+      "symbolTooltip": "{name} ({kind}) — {file}",
+      "caller": "Caller {name}",
+      "file": "Caller file {name}",
+      "endpoint": "Endpoint {name}, connected to {connected}",
+      "cron": "Cron job {name}, connected to {connected}"
+    }
+  },
+  "history": {
+    "title": "Prior PRs touching these files",
+    "loading": "Loading prior PRs…",
+    "empty": "No prior PRs found.",
+    "noToken": "Add a GitHub token in Settings to see prior PRs.",
+    "failed": "Couldn't load prior PRs.",
+    "merged": "merged {date}",
+    "sharedFiles": "Shared files",
+    "filesChecked": "Only the {checked} most changed of {total} files were checked."
   }
 }

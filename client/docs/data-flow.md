@@ -19,6 +19,8 @@ Requests with a new query key use `src/domains/<domain>/` instead of `src/lib/ho
 | `["pull", prId]` | PR details | no |
 | `["reviews", prId]` | reviews with their findings | no |
 | `["smart-diff", prId, headSha, paths]` | the PR's files grouped by role | no, but a new commit or another list of files changes the key |
+| `["blast", prId, headSha, paths]` | what the PR's changed files may affect | no, but a new commit or another list of files changes the key, and a rebuild of the index reloads it. `useBlastRadius` keeps the PR's last map on screen while a new key loads or fails |
+| `["pr-history", prId, headSha, paths]` | merged PRs that changed the same files | no; fresh for 5 minutes, and a new commit or another list of files changes the key |
 | `["pr-runs", prId]` | all runs, for the Timeline | every 4 seconds while one of them is active |
 | `["pr-active-runs", prId]` | active runs only | every 4 seconds while there are any |
 | `["run-trace", runId]` | one run's trace | no |
@@ -42,6 +44,7 @@ Requests with a new query key use `src/domains/<domain>/` instead of `src/lib/ho
 | Delete a run | `pr-runs`, `reviews` |
 | Delete a review | `reviews` |
 | Refresh a repo | `repos`, `pulls` |
+| Rebuild the index | `repo-intel-state`, and every loaded `blast` map (through the `onRebuilt` callback), after the index state got a later `updatedAt`. The rebuild reads that state every 2 seconds. After 3 minutes it gives up and reloads them once (`onTimedOut`), because the job may still be running |
 | Create a skill | `skills` |
 | Update, check or delete a skill, or restore a version | `skills`, the skill's `skill-versions`, every `agent-skills`, `agents`; `skill` is set from the response. On delete, `skill` and `skill-versions` are removed, or only marked stale while a page shows them (`forgetDeletedData` in `src/lib/query-cache.ts`) |
 | Scan conventions, or change one | `conventions` (set from the response; reloaded when it fails) |
@@ -58,8 +61,8 @@ None of the review actions refresh `pulls`. After a review, the PR list can show
 
 ## Errors
 
-- A failed action shows a toast, unless its page shows the error itself: such a mutation sets `meta.showsOwnError` (`src/lib/mutation-errors.ts`). Today the conventions scan and the intent card do.
-- A failed load shows a toast only if the API can't be reached or returns a 5xx error. Other errors, such as 404, are left to the component.
+- A failed action shows a toast, unless its page shows the error itself: such a mutation sets `meta.showsOwnError` (`src/lib/mutation-errors.ts`). Today the conventions scan, the intent card and the index rebuild do.
+- A failed load shows a toast only if the API can't be reached or returns a 5xx error. Other errors, such as 404, are left to the component. A query whose component shows every error itself sets `meta.showsOwnError` too and never shows a toast. Today only the prior PRs do.
 - Errors inside a review run arrive through the live log and also show a toast.
 
 ## State in the URL

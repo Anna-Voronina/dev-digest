@@ -60,7 +60,7 @@ These don't change behavior, except where marked. From 59 known violations down 
 
 - Remove the barrels nobody imports: `adapters/index.ts` and `modules/repo-intel/index.ts`.
 - Remove `RunBus.isComplete` and `GITHUB_TOKEN_SECRET`, which have no callers, and the unused `@fastify/autoload` package.
-- Replace the NUL byte in `adapters/depgraph/index.ts`, `repo-intel/pipeline/repo-map.ts` and `platform/model-router.ts` with the `\0` escape. It makes search tools skip these files.
+- Replace the NUL byte in `repo-intel/pipeline/repo-map.ts` and `platform/model-router.ts` with the `\0` escape. It makes search tools skip these files.
 - Move `SUPPORTED_EXT` and `MAX_SIGNATURE_CHARS` from `repo-intel/constants.ts` to `platform/`.
 - Keep `model-router.ts`, `trace-builder.ts`, `prompts.ts` and the empty milestone parts. They look like scaffolding: ask before removing any.
 
@@ -120,6 +120,8 @@ These don't change behavior, except where marked. From 59 known violations down 
 ### 19. Safe re-indexing (L)
 
 - The old index is deleted before the new one is ready, so a crash leaves it empty while its state still says `full`.
+- Two runs for the same repo at once can also save a wrong `full`: the one that saves last wins, even if the other replaced its data.
+- When a repo has no JS or TS files any more, `clearIndex` in `pipeline/full.ts` deletes the old index in five steps. Do it in one repository method with one transaction, which needs no new design.
 - Parse and build the graph first, then replace everything in one transaction, with a lock per repo.
 - The time limits barely work either: the total budget is checked only while files are being queued, and the per-file limit can't interrupt parsing.
 
@@ -136,5 +138,11 @@ Do these when you touch the file:
 - `sliceDiff` in `reviewer-core` matches `src/a.tsx` when it looks for `src/a.ts`. It only affects map-reduce reviews.
 - `reviewsForPull` in `reviews/service.ts` loads each agent separately just for its name.
 - `reviews/findings.ts` answers 500 instead of 404 if the finding was deleted in the meantime.
+- `GET /repos/:id/index-state` and `POST /repos/:id/resync` don't check that the repo belongs to the workspace. Load it for that workspace first, and answer 404.
+- `repo-intel/pipeline/resolve.ts` reads a Postgres error code to recognize a timeout. Catch the error in `resolveReferences` in the repository instead, and throw an `ExternalServiceError` with our own text.
+- `DepCruiseGraph.buildEdges` finds no imports, and reports no error, when the clone's path goes through a symlink. The index is then `full` without callers. Resolve the root with `realpath` first.
+- `walkClone` in `repo-intel/pipeline/walk.ts` notices only a clone folder that can't be listed. An unreadable subfolder is skipped, and the index can still be `full`.
+- `extractEndpoints` and `extractCrons` in `adapters/codeindex/extract.ts` skip only lines that start as a comment. A route or cron job in a comment after code, or in a `/* */` block without leading stars, still counts.
+- `listNotIndexedFiles` in `repo-intel/service.ts` also lists changed files in `EXCLUDED_DIRS`, such as `vendor/`, and files over `MAX_FILE_SIZE`. They are never indexed, so the Blast Radius card offers a rebuild that can't help.
 - `AgentsService.listModels` returns an empty list for any error and logs nothing.
 - `db/seed.ts` creates agents without a first version, so their original prompt is missing from the history.

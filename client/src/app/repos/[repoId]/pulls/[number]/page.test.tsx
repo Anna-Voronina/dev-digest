@@ -6,6 +6,7 @@ import { NextIntlClientProvider } from "next-intl";
 import { LOCALE, loadMessages } from "@/i18n/load-messages";
 import { createQueryClient } from "@/lib/providers";
 import { notify } from "@/lib/toast";
+import { createBlast, createHistory } from "@/test/blast";
 import { getMessage } from "@/test/render";
 import PRDetailPage from "./page";
 
@@ -60,6 +61,12 @@ const PR = {
   commits: [],
 };
 
+/** The answers of the Blast Radius card, which every visit of the Overview tab asks for. */
+const BLAST_ANSWERS = {
+  "/pulls/pr-1/blast": createBlast(),
+  "/pulls/pr-1/history": createHistory(),
+};
+
 afterEach(() => {
   cleanup();
   searchString = "";
@@ -74,6 +81,7 @@ function stubApi() {
   const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
     const path = new URL(url).pathname;
     const answers: Record<string, unknown> = {
+      ...BLAST_ANSWERS,
       "/repos/r1/pulls": [PR],
       "/pulls/pr-1": PR,
       "/pulls/pr-1/intent": { intent: null, is_outdated: false, is_generating: false },
@@ -115,6 +123,35 @@ function renderPage() {
   };
 }
 
+describe("PR page — the Blast Radius card", () => {
+  it("sits between the intent and the description, and a failed map leaves the page usable", async () => {
+    vi.stubGlobal("fetch", async (url: string) => {
+      const path = new URL(url).pathname;
+      const answers: Record<string, unknown> = {
+        "/repos/r1/pulls": [PR],
+        "/pulls/pr-1": PR,
+        "/pulls/pr-1/intent": { intent: null, is_outdated: false, is_generating: false },
+        "/pulls/pr-1/history": createHistory(),
+      };
+      const status = path === "/pulls/pr-1/blast" ? 500 : 200;
+
+      return new Response(JSON.stringify(answers[path] ?? []), { status });
+    });
+    vi.spyOn(notify, "error").mockImplementation(() => {});
+    renderPage();
+
+    const card = await screen.findByRole("region", { name: getMessage("blast.title") });
+    const intent = await screen.findByText(getMessage("brief.intentCard.notGeneratedTitle"));
+    const description = screen.getByText("Why");
+
+    expect(intent.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(card.compareDocumentPosition(description) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // The app's query client retries once before the map fails.
+    expect(await screen.findByText(getMessage("blast.loadFailed"), {}, { timeout: 4_000 })).toBeInTheDocument();
+    expect(description).toBeInTheDocument();
+  });
+});
+
 describe("PR page — when a run starts", () => {
   it("reloads the intent", async () => {
     const countIntentRequests = stubApi();
@@ -148,6 +185,7 @@ describe("PR page — the PR reloads after generating the intent", () => {
       }
 
       const answers: Record<string, unknown> = {
+        ...BLAST_ANSWERS,
         "/repos/r1/pulls": [PR],
         "/pulls/pr-1/intent": INTENT_STATE,
       };
@@ -222,6 +260,7 @@ describe("PR page — when the last run ends", () => {
       }
 
       const answers: Record<string, unknown> = {
+        ...BLAST_ANSWERS,
         "/repos/r1/pulls": [PR],
         "/pulls/pr-1": { ...PR, body: hasEnded ? "New description" : "Old description" },
         "/pulls/pr-1/intent": { intent: null, is_outdated: false, is_generating: false },

@@ -1,0 +1,1 @@
+export { BlastTotals } from "./BlastTotals";

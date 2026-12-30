@@ -7,7 +7,7 @@ import { findRepo } from '../lookup.js';
 import { formatLines, runTool } from '../tool-result.js';
 
 const DESCRIPTION =
-  "Get the coding conventions the user accepted for a repository in DevDigest, each with a file and lines that show it. Read it before writing or reviewing code in that repository. Lines are from the last scan. Doesn't start a scan.";
+  "Get the coding conventions the user accepted for a repository in DevDigest, each with a file and lines that show it. Read it before writing or reviewing code in that repository. Lines are from the scan that found the rule, so they may be out of date. Doesn't start a scan.";
 
 const inputSchema = z.strictObject({
   repo: z.string().min(1).describe(REPO_FIELD_DESCRIPTION),

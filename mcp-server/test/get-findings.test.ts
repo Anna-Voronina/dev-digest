@@ -203,6 +203,29 @@ describe('the two forms of get_findings', () => {
     expect(api.requests).toEqual([]);
   });
 
+  it.each([
+    { name: 'include_details', args: { include_details: true } },
+    { name: 'offset', args: { offset: 20 } },
+  ])('refuses $name with repo and pr, without a request', async ({ name, args }) => {
+    const { api, call } = await prepare();
+
+    const outcome = await call('get_findings', { repo: 'acme/web', pr: 42, ...args });
+
+    expect(outcome.isError).toBe(true);
+    expect(outcome.text).toContain(name);
+    expect(outcome.text).toContain('only with run_id');
+    expect(api.requests).toEqual([]);
+  });
+
+  it('accepts the default include_details and offset with repo and pr', async () => {
+    const { api, call } = await prepare();
+    api.on(`GET /pulls/${PULL_ID}/runs`, { json: [] });
+
+    const outcome = await call('get_findings', { repo: 'acme/web', pr: 42, include_details: false, offset: 0 });
+
+    expect(outcome.isError).toBe(false);
+  });
+
   it('names the imported repositories for an unknown one', async () => {
     const { api, call } = await prepare();
 

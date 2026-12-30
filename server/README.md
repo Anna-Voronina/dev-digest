@@ -7,7 +7,7 @@ Adapters (LLM, GitHub, git, ast-grep, …) sit behind a DI container so they can
 swapped for mocks in tests.
 
 > This is the **starter** module set. Later milestones add their own modules
-> (skills, blast, brief/context/onboarding, eval/ci/hooks,
+> (skills, brief/context/onboarding, eval/ci/hooks,
 > memory, plugins, …) — each is a self-contained `modules/<name>/` plugin plus,
 > usually, a slot it starts feeding the reviewer prompt. The DB schema already
 > contains **every** table; the unused ones simply sit empty until a milestone fills
@@ -55,7 +55,8 @@ flowchart LR
 - **Error answers:** a 4xx from the framework keeps its message and gets its own code (`bad_request`, `payload_too_large`, `unsupported_media_type`, `rate_limited`). Anything unexpected becomes a general "Internal error" (`internal_error`), and only the API log has the details. To show the user a reason, throw an `AppError`.
 - **Rate limiting:** a global 120/min limit (disabled under `NODE_ENV=test`), with
   tighter per-route caps on expensive endpoints (e.g. `POST /pulls/:id/review`,
-  `POST /repos/:id/conventions/extract`, `POST /pulls/:id/intent`);
+  `POST /repos/:id/conventions/extract`, `POST /pulls/:id/intent`,
+  `GET /pulls/:id/history`);
   SSE and `/health*` are exempt.
 - Modules are registered statically in `src/modules/index.ts` (one import + one
   `app.register` each); the engine reaps orphaned `running` runs on boot.
@@ -82,6 +83,7 @@ flowchart TB
   end
   subgraph Intel["Repo intelligence"]
     repoIntel["repo-intel<br/>/repos/:id/index-state · /resync"]
+    blast["blast<br/>/pulls/:id/blast · /pulls/:id/history"]
   end
   subgraph Platform["Platform"]
     settings["settings<br/>/settings · /providers"]

@@ -37,16 +37,69 @@ const IMPORT_LINE = /^\s*import\s|^\s*export\s+\{[^}]*\}\s+from\b|^\s*export\s+\
 
 /** Strip line/block-comment tails and string contents to reduce false matches. */
 function sanitizeLine(line: string): string {
-  // remove // comments
-  let s = line.replace(/\/\/.*$/, '');
+  // Remove // comments without a pattern: `.` stops at the `\r` of a Windows line
+  // ending, so `//.*$` failed from every `//` and took quadratic time.
+  const commentStart = line.indexOf('//');
+  const code = commentStart === -1 ? line : line.slice(0, commentStart);
+
   // crude string blanking so `foo(` inside a string literal isn't a call
-  s = s.replace(/(["'`])(?:\\.|(?!\1).)*\1/g, '""');
-  return s;
+  return blankStrings(code);
+}
+
+/**
+ * Replace each quoted text with `""`. A backslash escapes the next character.
+ * When only escaped quotes follow, the last of them ends the text. A quote with
+ * no partner stays. Written as one pass, because a pattern that does this takes
+ * quadratic time or worse on a line of escaped quotes.
+ */
+function blankStrings(line: string): string {
+  let result = '';
+  let copiedUpTo = 0;
+
+  for (let start = 0; start < line.length; start += 1) {
+    const quote = line[start]!;
+
+    if (quote !== '"' && quote !== "'" && quote !== '`') {
+      continue;
+    }
+
+    const end = findClosingQuote(line, start);
+
+    if (end !== -1) {
+      result += `${line.slice(copiedUpTo, start)}""`;
+      copiedUpTo = end + 1;
+      start = end;
+    }
+  }
+
+  return result + line.slice(copiedUpTo);
+}
+
+/** Where the text opened at `start` ends, or -1 when nothing closes it. */
+function findClosingQuote(line: string, start: number): number {
+  const quote = line[start]!;
+  let lastEscaped = -1;
+
+  for (let position = start + 1; position < line.length; position += 1) {
+    if (line[position] === quote) {
+      return position;
+    }
+
+    if (line[position] === '\\') {
+      position += 1;
+
+      if (line[position] === quote) {
+        lastEscaped = position;
+      }
+    }
+  }
+
+  return lastEscaped;
 }
 
 const SYMBOL_PATTERNS: { re: RegExp; kind: string }[] = [
   // export? (default)? async? function* name(   |  function name(
-  { re: /(?:export\s+)?(?:default\s+)?(?:async\s+)?function\s*\*?\s*([A-Za-z_$][\w$]*)\s*[(<]/, kind: 'function' },
+  { re: /(?:export\s+)?(?:default\s+)?(?:async\s+)?function(?:\s*\*)?\s*([A-Za-z_$][\w$]*)\s*[(<]/, kind: 'function' },
   // export? abstract? class Name
   { re: /(?:export\s+)?(?:default\s+)?(?:abstract\s+)?class\s+([A-Za-z_$][\w$]*)/, kind: 'class' },
   // export? const|let name = (  ... ) =>   |  = async (  |  = function
@@ -157,7 +210,7 @@ export function extractReferences(content: string, symbol: string): ExtractedRef
   const jsxRe = new RegExp(`<${escaped}[\\s/>]`); // <Sym
 
   const declRe = new RegExp(
-    `(?:function\\s*\\*?\\s*|class\\s+|interface\\s+|type\\s+|enum\\s+|(?:const|let|var)\\s+)${escaped}\\b`,
+    `(?:function(?:\\s*\\*)?\\s*|class\\s+|interface\\s+|type\\s+|enum\\s+|(?:const|let|var)\\s+)${escaped}\\b`,
   );
 
   const out: ExtractedReference[] = [];
@@ -175,22 +228,54 @@ export function extractReferences(content: string, symbol: string): ExtractedRef
 }
 
 /**
+ * A route registration such as `app.get('/path'`. It runs over a whole file that
+ * a stranger wrote, so every repeat has an upper limit.
+ */
+const ROUTE_CALL =
+  /\b(?:app|router|fastify|server)\.(get|post|put|patch|delete|options|head)(?:\s{0,200}<[^>]{0,500}>)?\s{0,200}\(\s{0,200}(['"`])((?:(?!\2)[^\r\n]){1,500})\2/gi;
+
+/** Fastify's `route({ method, url })` form, on one line, with upper limits too. */
+const ROUTE_OBJECT =
+  /method\s{0,200}:\s{0,200}['"`](GET|POST|PUT|PATCH|DELETE)['"`][\s\S]{0,500}?url\s{0,200}:\s{0,200}['"`]([^'"`]{1,500})['"`]/i;
+
+/**
+ * A call that may schedule a cron job, followed by a short quoted text. The text
+ * is only looked ahead at, so a call inside it is still found. Limited repeats,
+ * and each of the last two only after its bracket or dot.
+ */
+const CRON_CALL =
+  /\b(?:cron|schedule|CronJob)(?=\s{0,200}(?:[.(]\s{0,200})?(?:\(\s{0,200})?['"`]([^'"`\r\n]{1,100})['"`])/gi;
+
+/** Marks a quoted text as a cron expression. */
+const CRON_EXPRESSION = /\*|\d\s+\d/;
+
+/**
  * Heuristic endpoint detector: HTTP route registrations in a file.
  * Catches Fastify/Express style `app.get('/path', ...)`, `router.post(...)`,
- * `app.get<...>('/path')`, and `route({ method, url })`. Returns "METHOD /path".
+ * `app.get<...>('/path')`, also with the path on a later line, and
+ * `route({ method, url })`. Returns "METHOD /path", with any `${...}` as written.
+ * `api.get('/path')` is left out: it usually calls an endpoint instead of
+ * declaring one. Comment lines don't count.
  */
 export function extractEndpoints(content: string): string[] {
   const out = new Set<string>();
-  const lines = content.split('\n');
-  const verbRe =
-    /\b(?:app|router|fastify|server|api)\.(get|post|put|patch|delete|options|head)\s*(?:<[^>]*>)?\s*\(\s*(['"`])([^'"`]+)\2/i;
-  const routeObjRe = /method\s*:\s*['"`](GET|POST|PUT|PATCH|DELETE)['"`][\s\S]*?url\s*:\s*['"`]([^'"`]+)['"`]/i;
-  for (const raw of lines) {
-    const m = raw.match(verbRe);
-    if (m) out.add(`${m[1]!.toUpperCase()} ${m[3]}`);
-    const r = raw.match(routeObjRe);
-    if (r) out.add(`${r[1]!.toUpperCase()} ${r[2]}`);
+
+  const codeLines = content.split('\n').map((line) => {
+    return LINE_COMMENT.test(line) ? '' : line;
+  });
+
+  for (const match of codeLines.join('\n').matchAll(ROUTE_CALL)) {
+    out.add(`${match[1]!.toUpperCase()} ${match[3]}`);
   }
+
+  for (const line of codeLines) {
+    const match = line.match(ROUTE_OBJECT);
+
+    if (match) {
+      out.add(`${match[1]!.toUpperCase()} ${match[2]}`);
+    }
+  }
+
   return [...out];
 }
 
@@ -198,15 +283,24 @@ export function extractEndpoints(content: string): string[] {
  * Heuristic cron/scheduled-job detector. Catches cron expressions in
  * `schedule('* * * * *')`, `cron.schedule(...)`, `CronJob(...)`, and
  * `jobs.register('kind')` / `enqueue(ws, 'kind')` style background work.
+ * Comment lines don't count.
  */
 export function extractCrons(content: string): string[] {
   const out = new Set<string>();
   const lines = content.split('\n');
-  const cronExprRe = /\b(?:cron|schedule|CronJob)\s*[.(]?\s*\(?\s*['"`]([^'"`]*(?:\*|\d+\s+\d+)[^'"`]*)['"`]/i;
   const jobKindRe = /\b(?:register|enqueue)\s*\(\s*(?:[A-Za-z0-9_$.]+\s*,\s*)?['"`]([a-z][a-z0-9_]*)['"`]/i;
   for (const raw of lines) {
-    const m = raw.match(cronExprRe);
-    if (m) out.add(m[1]!.trim());
+    if (LINE_COMMENT.test(raw)) {
+      continue;
+    }
+
+    for (const match of raw.matchAll(CRON_CALL)) {
+      if (CRON_EXPRESSION.test(match[1]!)) {
+        out.add(match[1]!.trim());
+        break;
+      }
+    }
+
     const j = raw.match(jobKindRe);
     if (j && /poll|index|clone|digest|cron|sync|schedule|job/i.test(raw)) out.add(`job:${j[1]}`);
   }

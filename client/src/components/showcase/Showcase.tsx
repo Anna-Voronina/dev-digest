@@ -5,6 +5,7 @@
 
 import React from "react";
 import {
+  Alert,
   Button,
   IconBtn,
   Badge,
@@ -156,6 +157,28 @@ export function Gallery() {
           <Skeleton height={16} />
           <Skeleton height={16} width="70%" />
           <Skeleton height={40} />
+        </div>
+      </Group>
+
+      <Group title="Alerts">
+        <div style={s.w420}>
+          <Alert tone="warn" title="The map may be incomplete">
+            <p>3 changed code files aren&apos;t in the index.</p>
+          </Alert>
+        </div>
+        <div style={s.w420}>
+          <Alert
+            tone="crit"
+            title="Injection detected"
+            action={
+              <Button kind="secondary" size="sm">
+                Check again
+              </Button>
+            }
+            details={<p className="m-0 px-4 py-3">The details of what was found.</p>}
+          >
+            <p>Edit the text before you enable it.</p>
+          </Alert>
         </div>
       </Group>
 

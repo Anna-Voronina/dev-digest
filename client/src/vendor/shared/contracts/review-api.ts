@@ -1,6 +1,15 @@
 import { z } from 'zod';
 import { ScopedFinding, Verdict } from './findings.js';
-import { Intent, IntentConfidence, IntentSource, SmartDiff } from './brief.js';
+import {
+  BlastCaller,
+  BlastRadius,
+  DownstreamImpact,
+  Intent,
+  IntentConfidence,
+  IntentSource,
+  PrHistory,
+  SmartDiff,
+} from './brief.js';
 
 /**
  * A2 — Review-Core API surface contracts. These extend the core
@@ -83,3 +92,61 @@ export type PrIntentState = z.infer<typeof PrIntentState>;
 /** Smart-diff response for a PR (the SmartDiff). */
 export const SmartDiffResponse = SmartDiff;
 export type SmartDiffResponse = z.infer<typeof SmartDiffResponse>;
+
+/** Why the map may be incomplete. The values are those of repo-intel's `DegradedReason`. */
+export const BlastDegradedReason = z.enum([
+  'flag_off',
+  'index_failed',
+  'index_partial',
+  'repo_too_large',
+  'no_data',
+]);
+export type BlastDegradedReason = z.infer<typeof BlastDegradedReason>;
+
+/** A caller, with the endpoints and cron jobs reached through its file. */
+export const BlastCallerImpact = BlastCaller.extend({
+  is_test: z.boolean(),
+  endpoints: z.array(z.string()),
+  crons: z.array(z.string()),
+});
+export type BlastCallerImpact = z.infer<typeof BlastCallerImpact>;
+
+/** One changed symbol with callers. `callers` is limited, `caller_count` is not. */
+export const BlastSymbolImpact = DownstreamImpact.extend({
+  file: z.string(),
+  callers: z.array(BlastCallerImpact),
+  caller_count: z.number().int(),
+});
+export type BlastSymbolImpact = z.infer<typeof BlastSymbolImpact>;
+
+/** Response of `GET /pulls/:id/blast`. `downstream` has only the symbols with callers, most important first. */
+export const BlastRadiusResponse = BlastRadius.extend({
+  downstream: z.array(BlastSymbolImpact),
+  totals: z.object({
+    symbols: z.number().int(),
+    callers: z.number().int(),
+    endpoints: z.number().int(),
+    crons: z.number().int(),
+  }),
+  degraded: z.boolean(),
+  /** Set only when `degraded` is true. */
+  reason: BlastDegradedReason.nullable(),
+  /** The commit that file lines belong to; null when unknown. */
+  indexed_sha: z.string().nullable(),
+  coverage: z.object({
+    /** Files the PR has on GitHub. */
+    files_total: z.number().int(),
+    /** Files of the PR that are saved in DevDigest. */
+    files_saved: z.number().int(),
+    /** Saved code files that the index doesn't have. */
+    files_not_indexed: z.number().int(),
+  }),
+});
+export type BlastRadiusResponse = z.infer<typeof BlastRadiusResponse>;
+
+/** Response of `GET /pulls/:id/history`: merged PRs that changed the same files, newest first. */
+export const PrHistoryResponse = PrHistory.extend({
+  files_checked: z.number().int(),
+  files_total: z.number().int(),
+});
+export type PrHistoryResponse = z.infer<typeof PrHistoryResponse>;

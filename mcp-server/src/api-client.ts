@@ -3,7 +3,9 @@ import type { z } from 'zod';
 import {
   activeRunsSchema,
   agentsSchema,
+  blastRadiusSchema,
   conventionsSchema,
+  pullDetailSchema,
   pullRunsSchema,
   pullsSchema,
   reposSchema,
@@ -12,6 +14,7 @@ import {
   startedReviewSchema,
   type ActiveRun,
   type Agent,
+  type BlastRadius,
   type ConventionsOverview,
   type Pull,
   type PullRun,
@@ -80,6 +83,18 @@ export class ApiClient {
       timeoutMs: PULLS_TIMEOUT_MS,
       signal,
     });
+  }
+
+  /** Makes the API save the PR's current files from GitHub, as opening the PR's page does. */
+  async loadPull(pullId: string, signal?: AbortSignal): Promise<void> {
+    await this.request(`/pulls/${encodeURIComponent(pullId)}`, pullDetailSchema, {
+      timeoutMs: PULLS_TIMEOUT_MS,
+      signal,
+    });
+  }
+
+  async getBlastRadius(pullId: string, signal?: AbortSignal): Promise<BlastRadius> {
+    return this.request(`/pulls/${encodeURIComponent(pullId)}/blast`, blastRadiusSchema, { signal });
   }
 
   async listActiveRuns(pullId: string, signal?: AbortSignal): Promise<ActiveRun[]> {
