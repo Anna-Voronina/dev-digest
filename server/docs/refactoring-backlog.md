@@ -119,6 +119,13 @@ These change behavior.
 - **Decide first:** the limit, and what a run does above it.
 - **Spec first:** `specs/2026-12-29-project-context.md` says that the total has no limit, so `spec-creator` updates it before the code.
 
+### 31. Symlinks in a clone with a damaged `.git` (S)
+
+- **Problem:** if `.git` lacks `HEAD`, `objects` or `refs`, `listSymlinkPaths` in `adapters/git/simple-git.ts` takes the folder as one without git, so it reports no symlinks. A file that git stored as a symlink is then listed as a document, and its text is only the link's target path. Found by reading the code, not reproduced.
+- **Fix:** give an error when `.git` exists but is incomplete. A folder without any `.git` still has no symlinks.
+- **Decided:** left for now (2026-12-30).
+- **Spec first:** AC-84 of `specs/2026-12-29-project-context.md` says nothing about damaged clones.
+
 ## Phase 2: structure, cheapest first
 
 These don't change behavior, except where marked. From 59 known violations down to about 24, all in `repo-intel`.
