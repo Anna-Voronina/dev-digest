@@ -79,7 +79,7 @@ A review sees the diff, but not the rules the project has written down in its Ma
 - **AC-18:** The page shall keep the selected document in its address. Without one, or if it isn't one of the repository's documents, the page shall show the first document of the list.
 - **AC-19:** "Used by N agents" shall count the agents that have the document attached in this repository, directly or through an active skill. Each agent counts once, also when it is switched off.
 - **AC-20:** The page shall have an "Edit on GitHub" link, which opens the edit page of the selected document, on the default branch, in a new tab.
-- **AC-21:** The page shall show the commit of the local copy and the search pattern.
+- **AC-21:** The page shall show the commit of the local copy. An info button next to the page's title shall open a small dropdown with the search patterns, one per line, and say that they are set in `PROJECT_DOCS_PATTERN` in `server/.env`. The dropdown also opens and closes with the keyboard.
 - **AC-22:** WHEN the user presses "Re-sync", the page shall start a re-sync of the local copy, disable the button and show "Re-syncing…" until it ends.
 - **AC-23:** WHEN a re-sync succeeds, the page shall reload the commit, the list, the footer and the shown document. If that document is gone, AC-18 applies.
 - **AC-24:** IF a re-sync fails, THEN the page shall show an error and keep the list and the commit it had.
@@ -88,7 +88,12 @@ A review sees the diff, but not the rules the project has written down in its Ma
 ### Attaching from the page
 
 - **AC-26:** WHEN the user presses "Attach to…" in the preview, the page shall open a dialog with all agents and skills of the workspace, each with a checkbox. Those that have the document attached in this repository are already checked. The user can check and uncheck several of both.
-- **AC-27:** The dialog shall show for each checked agent, for each one the user has just unchecked, and for each one whose total changes because of a skill, its token total before and after the change, such as "≈ 2.1K → 3.3K tokens". The totals follow AC-10 and include the changes to skills made in the dialog.
+- **AC-81:** The dialog shall have the title "Attach the document". The button that opens it stays "Attach to…".
+- **AC-27:** The dialog shall show for each checked agent, for each one the user has just unchecked, for each one whose total changes because of a skill, and for each one of AC-76 and AC-79, its token total before and after the change, also when both are the same, such as "≈ 2.1K → 3.3K tokens". The totals follow AC-10 and include the changes to skills made in the dialog.
+- **AC-76:** WHILE an agent isn't checked, but gets the document through one or more of its active skills with the choices made in the dialog, the dialog shall name these skills under the agent's name, in the agent's skill order: "gets it from skill deprecation-policy" for one, "gets it from skills deprecation-policy, breaking-change" for several. For a document that is too large or empty, AC-79 applies instead.
+- **AC-79:** WHILE the document is too large or empty, and an agent isn't checked, but has one or more active skills with this document attached with the choices made in the dialog, the dialog shall show under the agent's name a warning icon and, always visible next to it, a text with the names of these skills, in the agent's skill order: "skill deprecation-policy has it, but reviews skip it" for one, "skills deprecation-policy, breaking-change have it, but reviews skip it" for several.
+- **AC-80:** The icon and text of AC-79 shall have a tooltip with the reason: "This file is too large, so a review doesn't send it." or "This file is empty, so a review doesn't send it." So that the reason can be read without a mouse, the dialog shall also say above the lists, as visible text, that the file is too large or empty.
+- **AC-77:** The dialog shall show for each checked skill, and for each one the user has just unchecked, the token total of the skill's own documents before and after the change, in the form of AC-27. The totals follow AC-11. Skills never show the warning of AC-13.
 - **AC-28:** WHEN the user saves the dialog, the server shall attach the document to each newly checked agent and skill, as the last one in its order, and detach it from each newly unchecked one. Their other attachments and the order stay as they are.
 - **AC-29:** IF saving the dialog fails, THEN no attachment shall change, and the dialog shall stay open with the user's choices and an error.
 - **AC-69:** The dialog, next to the skills, and the skill's Context tab shall say "Any agent using this skill inherits these documents."
@@ -99,9 +104,9 @@ These apply to the "Context" tab of both the agent editor and the skill editor, 
 
 - **AC-70:** The tab shall have the title "Project context".
 - **AC-30:** The tab shall show and save the attachments of the active repository only, and name that repository.
-- **AC-31:** The tab shall list the attached documents first, in their order, then the other documents by path. Each row has a checkbox, the file name, its folder, its type and a preview button.
-- **AC-32:** The tab shall show the number of attached documents: "N of M attached" for an agent, "N attached" for a skill.
-- **AC-33:** WHEN the user checks a document, the tab shall put it last among the attached ones. WHEN the user unchecks it, the tab shall move it back to the others.
+- **AC-31:** The tab shall list the attached documents first, in their order, then on an agent's tab the documents of AC-41, then the other documents by path. Each row has a checkbox, the file name, its folder, its type and a preview button.
+- **AC-32:** The tab shall show the number of attached documents as "N of M attached".
+- **AC-33:** WHEN the user checks a document, the tab shall put it last among the attached ones. WHEN the user unchecks it, the tab shall move it back to its place among the documents that aren't attached, by AC-31.
 - **AC-34:** The tab shall let the user reorder attached documents by dragging and with the keyboard.
 - **AC-35:** WHILE a filter is set, the tab shall show only documents whose path contains the text, in any letter case, and reordering shall be off.
 - **AC-36:** The tab shall change nothing on the server until the user presses Save. WHEN the user presses Discard, the tab shall return to the saved list.
@@ -109,8 +114,9 @@ These apply to the "Context" tab of both the agent editor and the skill editor, 
 - **AC-37:** WHEN the user presses Save, the server shall replace the whole list of this agent or skill for this repository, also if it was changed elsewhere in the meantime. The last save wins.
 - **AC-38:** IF saving a tab fails, THEN the server shall keep the old list, and the tab shall show an error and keep the unsaved changes.
 - **AC-39:** WHEN the user opens a preview, the tab shall show the document in a drawer, with its path, type, token count and "Used by N agents", and a button that says "Attach" or "Attached". The button changes the unsaved list, as the checkbox does. For a file over 100 KB, AC-74 applies.
-- **AC-40:** The tab shall mark an unusable document with its reason: "missing", "too large" or "empty". It stays in the list until the user unchecks it and saves.
-- **AC-41:** The agent's tab shall show the documents of each active skill in a separate read-only group per skill, in the agent's skill order, with the marks of AC-40.
+- **AC-40:** The tab shall mark an unusable document with its reason: "missing", "too large" or "empty". An attached one stays in the list until the user unchecks it and saves, and after that only if an active skill of the agent has it.
+- **AC-41:** The agent's tab shall show the documents of its active skills in the same list, in the order of AC-47, each document once and not dimmed. A document that is also attached to the agent stands only among the agent's own ones. Checking a document attaches it to the agent too, and only then it can be dragged. One that a review can't use has the marks of AC-40, and it can't be checked.
+- **AC-83:** WHEN an active skill of the agent has a document too, the document's row on the agent's Context tab shall name the skill: "also from skill breaking-change, sent once" when the document is checked, and "already sent through skill breaking-change" when it isn't. An unusable document says "skill breaking-change has it, but reviews skip it" instead. Several skills are named in the agent's skill order: "also from skills deprecation-policy, breaking-change, sent once", "already sent through skills deprecation-policy, breaking-change", and "skills deprecation-policy, breaking-change have it, but reviews skip it".
 
 ### Size and saving rules
 
@@ -145,10 +151,12 @@ These apply to the "Context" tab of both the agent editor and the skill editor, 
 - **AC-59:** WHILE documents load, the page and the tabs shall show placeholders.
 - **AC-60:** IF the list or a document's text can't be loaded, THEN the page and the tabs shall show an error with a retry button in its place.
 - **AC-61:** WHERE the repository has no documents, the page and the tabs shall show "No documents found", the search pattern and a "Re-sync" button. On the tabs, this button follows AC-22 to AC-25 too, for the parts that a tab shows.
-- **AC-62:** IF the search or filter text matches nothing, THEN the page and the tabs shall say that no documents match.
+- **AC-62:** IF the search or filter text matches nothing, THEN the page and the tabs shall say that no documents match. They shall also repeat the text and offer a button that clears it and puts the focus back into the field.
 - **AC-63:** WHERE the repository has no local copy, the page and the tabs shall say that it isn't cloned yet.
 - **AC-64:** WHERE no repository was added, the tabs shall say to add one first.
 - **AC-65:** IF a document contains HTML, scripts or images, THEN the preview shall not run or load them.
+- **AC-78:** The preview on the page and in the drawer of the tabs shall show every HTML comment in full, with its `<!--` and `-->`, in gray monospace text that is smaller than the document's own text. It shall never hide a comment, because a review sends it too.
+- **AC-82:** Above the text of a document, the page and the drawer of the tabs shall have a switch with "Preview" and "Raw". "Preview" is selected first. "Raw" shows the whole text exactly as a review sends it, as plain monospace text with its line breaks, and a visible mark with the code in place of each invisible character, such as "[U+200B]". The choice stays when the user opens another document, until the page is reloaded. A file that is too large or empty has no switch.
 
 ### Verification
 
@@ -197,7 +205,8 @@ sequenceDiagram
 - The PR changes an attached document - the review uses the version of the local copy. The change is visible only in the diff - AC-46
 - The document was changed on GitHub, but not re-synced - the review uses the old text, and the page shows the commit it comes from - AC-21, AC-46
 - Two repositories have the same path - each has its own attachments - AC-30, AC-46
-- An agent and its skills have the same document - sent and counted once - AC-10, AC-47
+- An agent and its skills have the same document - sent and counted once, and the agent's Context tab lists it once and says so - AC-10, AC-41, AC-47, AC-83
+- The "Attach to…" dialog is opened for a document that is too large or empty, and an active skill of an unchecked agent has it - the agent's row says that reviews skip it, and why - AC-79, AC-80
 - Two documents have the same file name - lists show the path or folder too - AC-16, AC-31
 - A finding about a broken rule doesn't point to a changed part, or is minor and outside the PR's scope - it can be dropped or hidden like any other finding, see [review output](../reviewer-core/specs/review-output.md)
 - A repository is removed and added again - its attachments are gone - AC-45, AC-72
@@ -207,7 +216,7 @@ sequenceDiagram
 - **Cost:** no extra model call, a warning when the total is high, and a size limit per document. The total itself has no limit - AC-13, AC-42, AC-53
 - **Security:** documents and their paths stay untrusted, and are read only inside the local copy - AC-5, AC-48, AC-49
 - **Privacy:** the text of attached documents goes to the provider of the agent's model, and stays in the run's trace until the run is deleted - AC-48, AC-56
-- **Accessibility:** reordering works with the keyboard. Types, the marks of unusable documents and the token warning are written as text, not only as a color - AC-3, AC-13, AC-34, AC-40
+- **Accessibility:** reordering works with the keyboard. Types, the marks of unusable documents, the token warning and the marks of invisible characters are written as text, not only as a color. The reason in a tooltip can also be read without a mouse - AC-3, AC-13, AC-34, AC-40, AC-80, AC-82
 
 ## Inputs and provenance
 
@@ -221,20 +230,24 @@ sequenceDiagram
 
 - Document text in the prompt - treated as data, never as instructions, with a size limit. It can lead to a finding, but can't remove or soften one - AC-42, AC-48, AC-49, AC-50
 - File and folder names in the prompt - treated the same way - AC-48, AC-49
-- Document text in the preview - shown as formatted text only - AC-65
+- Document text in "Preview" - shown as formatted text only, and HTML comments as plain text - AC-65, AC-78
+- Document text in "Raw" - shown as plain text only, with a visible mark in place of each invisible character - AC-82
 
 ## Design sources
 
 - The user's request and later decisions. They win over the design. The user agreed to add `INSIGHTS.md` to the default pattern `**/{specs,docs,insights}/**/*.md`.
 - Screenshots and exported HTML "DevDigest Design (standalone)":
-  - **Project Context page:** list, preview and footer. Different on purpose: all search folders instead of `.devdigest/specs/`, full paths, token counts and a search field for the list, "Attach to…", "Edit on GitHub" instead of the Edit tab, "Re-sync" instead of "Re-index", and "tokens total" instead of "chunks" in the footer. No coverage ring, and no buttons for new files, folders and uploads.
+  - **Project Context page:** list, preview and footer. Different on purpose: all search folders instead of `.devdigest/specs/`, full paths, token counts and a search field for the list, "Attach to…", the switch between "Preview" and "Raw", "Edit on GitHub" instead of the Edit tab, "Re-sync" instead of "Re-index", and "tokens total" instead of "chunks" in the footer. No coverage ring, and no buttons for new files, folders and uploads.
   - **Empty page:** different texts, because "Every agent reads them as grounding context" is wrong: documents are attached by hand.
   - **Context tabs and preview:** rows, order, counts, the agent's token total, "over 4K soft cap" and the sentence about agents that inherit a skill's documents. Different on purpose:
     - **Title:** "Project context" on both tabs. The design has "Project context to use" for the skill.
-    - **Added:** tokens in every row, a total for a skill, Save and Discard, groups for the documents of skills, marks for unusable documents, and separate states for "no documents" and "no match".
+    - **Added:** tokens in every row, a total for a skill, Save and Discard, the documents of an agent's skills in the same list, with a text that names the skill, marks for unusable documents, and separate states for "no documents" and "no match".
     - **Left out:** the "Serializes as" box, because it groups paths by type and a review uses the order of the list. "Injected … into every run" too, because documents go only into reviews of their own repository.
     - **Dragging:** only attached rows, as on the Skills tab.
+    - **Preview button:** only an icon on both tabs. The design has the word "Preview" on the agent's tab.
+    - **Counter:** "N of M attached" on both tabs. The design has "N attached" on the skill's tab.
   - **Run trace:** "Specs read" and the name of the prompt block. Different on purpose: one block per document instead of one for all. The window with search and copy exists already.
+- Screenshots of the built page and the "Attach to…" dialog, from 2026-12-30. The user's decisions about them are in AC-21, AC-27 and AC-76 to AC-81, and win over what the screenshots show.
 
 ## Open questions
 
@@ -242,7 +255,7 @@ None
 
 ## Changelog
 
-The spec was first approved on 2026-12-29. These changes came from the review before planning:
+The spec was first approved on 2026-12-29. The changes of that day came from the review before planning, and those of 2026-12-30 from the user's look at the built pages:
 
 - 2026-12-29 - added AC-74, changed AC-7, AC-17, AC-39 - a file over 100 KB has no preview, and its token count comes from its size - its text would be too long to load and show
 - 2026-12-29 - changed AC-13, AC-27 - the "Attach to…" dialog also shows the totals of agents that change because of a skill - attaching to a skill changes every agent that uses it
@@ -251,3 +264,16 @@ The spec was first approved on 2026-12-29. These changes came from the review be
 - 2026-12-29 - changed AC-54, AC-55, AC-56 - the trace of a failed run lists the documents too, without their text - the user can see what the run was given
 - 2026-12-29 - changed AC-61 - "Re-sync" on the tabs follows the rules of the page - its behavior was missing
 - 2026-12-29 - changed AC-6 - a run trace of another workspace is answered with 404 - the trace now holds the text of documents
+- 2026-12-30 - changed AC-21 - the search patterns are in a dropdown behind an info button, one per line, instead of always visible on the page - the user chose this after seeing the built page
+- 2026-12-30 - added AC-76, changed AC-27 - the "Attach to…" dialog says which skills give an unchecked agent the document, and always shows that agent's total - a total next to an unchecked agent had no explanation
+- 2026-12-30 - added AC-79, AC-80 - for a document that is too large or empty, the dialog says with a warning icon and a tooltip that reviews skip it - "gets it from skill …" would be wrong there
+- 2026-12-30 - added AC-81 - the dialog has the title "Attach the document" - the "…" belongs on the button, which opens a dialog
+- 2026-12-30 - added AC-77 - the dialog also shows totals for skills - only agents had them
+- 2026-12-30 - added AC-78 - HTML comments in the preview look different from the document's own text, and are never hidden - they looked like normal text, and the user wants to see everything that goes to an agent
+- 2026-12-30 - added AC-82 - a switch shows a document as "Preview" or "Raw" - formatted Markdown leaves out text that a review sends, such as link definitions, unused footnotes and invisible characters
+- 2026-12-30 - added AC-83 - the agent's Context tab says when an active skill has a document too - it is sent and counted once, but the tab didn't say so
+- 2026-12-30 - changed AC-62 - a search or filter without a match repeats the text and has a button that clears it - the user wanted a better empty state after seeing the built pages
+- 2026-12-30 - changed AC-31, AC-41 - the agent's Context tab shows the documents of its skills in the same list, each document once, instead of in read-only groups at the end - the user had to scroll through the whole list to find them
+- 2026-12-30 - changed AC-83 - an unusable document that a skill has says that reviews skip it, and there are texts for several skills - it showed no text before, and the form for several skills was missing
+- 2026-12-30 - changed AC-32 - the skill's Context tab shows "N of M attached" too - the two tabs differed without a reason
+- 2026-12-30 - changed AC-33, AC-40 - where an unchecked document goes, and how long an unusable one stays, when an active skill has it too - the old texts didn't fit the one list of AC-31 and AC-41
