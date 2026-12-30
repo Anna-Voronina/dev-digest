@@ -47,6 +47,7 @@ export function AgentSkillRow({ skill, isAssigned, canReorder, onToggle }: IAgen
         isActive ? "bg-bg-hover" : "bg-bg-elevated opacity-70"
       } ${isDragging ? "relative z-10 shadow-lg" : ""}`}
     >
+      {/* `!` on the cursors, because the kit's global `button` cursor wins over a class. */}
       <button
         {...attributes}
         {...listeners}
@@ -55,7 +56,7 @@ export function AgentSkillRow({ skill, isAssigned, canReorder, onToggle }: IAgen
         disabled={!canReorder}
         title={isAssigned && !canReorder ? t("skills.drag.paused") : undefined}
         aria-label={t("skills.drag.handle", { name: skill.name })}
-        className={`flex h-6 w-6 shrink-0 cursor-grab touch-none items-center justify-center rounded border-none bg-transparent text-text-muted active:cursor-grabbing disabled:cursor-not-allowed disabled:opacity-40 ${
+        className={`flex h-6 w-6 shrink-0 cursor-grab! touch-none items-center justify-center rounded border-none bg-transparent text-text-muted active:cursor-grabbing! disabled:cursor-not-allowed! disabled:opacity-40 ${
           isAssigned ? "" : "pointer-events-none"
         }`}
       >

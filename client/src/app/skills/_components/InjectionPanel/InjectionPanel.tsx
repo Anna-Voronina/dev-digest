@@ -27,7 +27,7 @@ export function InjectionPanel({ check, hint, action }: IInjectionPanelProps) {
 
   return (
     <Alert
-      tone={check.status === "flagged" ? "crit" : "warn"}
+      variant={check.status === "flagged" ? "error" : "warning"}
       title={t(`injection.title.${check.status}`)}
       action={action}
       details={

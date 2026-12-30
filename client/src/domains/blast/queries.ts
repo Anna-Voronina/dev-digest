@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
+import { queryOptions, useQuery, useQueryClient, type InvalidateOptions } from "@tanstack/react-query";
 import type { BlastRadiusResponse } from "@devdigest/shared";
 import { SHOWS_OWN_ERROR_META } from "@/lib/mutation-errors";
 import { fetchBlastRadius, fetchPrHistory } from "./service";
@@ -48,12 +48,15 @@ export function useBlastRadius(prId: string | null, headSha: string, paths: stri
  * Reloads every loaded map, for example after the index was rebuilt: the user may be on
  * another PR by then. The key has no repo id, so other repositories' maps reload too.
  */
-export function useInvalidateBlastRadius(): () => Promise<void> {
+export function useInvalidateBlastRadius(): (options?: InvalidateOptions) => Promise<void> {
   const queryClient = useQueryClient();
 
-  return useCallback(() => {
-    return queryClient.invalidateQueries({ queryKey: [BLAST_RADIUS_KEY_START] });
-  }, [queryClient]);
+  return useCallback(
+    (options?: InvalidateOptions) => {
+      return queryClient.invalidateQueries({ queryKey: [BLAST_RADIUS_KEY_START] }, options);
+    },
+    [queryClient],
+  );
 }
 
 /** The key carries `headSha` and the PR's paths, as the map's key does. */

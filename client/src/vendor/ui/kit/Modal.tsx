@@ -115,6 +115,8 @@ export function Modal({
         position: "fixed",
         inset: 0,
         display: "grid",
+        // Without a column that can shrink, `maxWidth` below never applies in a narrow window.
+        gridTemplateColumns: "minmax(0, 1fr)",
         placeItems: "center",
         zIndex: 50,
         padding: 28,

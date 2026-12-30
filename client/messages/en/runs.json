@@ -33,8 +33,20 @@
       "provider": "Provider",
       "memoryPulled": "Memory pulled",
       "specsRead": "Specs read",
+      "specsSkipped": "Specs skipped",
       "items": "{count, plural, one {# item} other {# items}}",
       "none": "none"
+    },
+    "documents": {
+      "tokens": "~{tokens} tokens",
+      "fromAgent": "from the agent",
+      "fromSkills": "from {count, plural, one {skill} other {skills}} {names}",
+      "fromAgentAndSkills": "from the agent and {count, plural, one {skill} other {skills}} {names}",
+      "reason": {
+        "missing": "missing",
+        "too_large": "too large",
+        "empty": "empty"
+      }
     },
     "stat": {
       "duration": "DURATION",
@@ -49,6 +61,7 @@
       "memory": "Memory (dynamic)",
       "repoMap": "Repo skeleton — repo-intel (dynamic)",
       "specs": "Project context (dynamic)",
+      "documentBlock": "Project context — attached specs (untrusted) · {path} · ~{tokens} tokens",
       "callers": "Callers of changed symbols — repo-intel (dynamic)",
       "user": "User / diff (dynamic)",
       "copy": "Copy",

@@ -46,6 +46,7 @@
     "tabs": {
       "config": "Config",
       "skills": "Skills",
+      "context": "Context",
       "evals": "Evals",
       "stats": "Stats",
       "ci": "CI"
@@ -81,7 +82,7 @@
       "any": "Block on any finding"
     },
     "repoIntel": "Repo intelligence",
-    "repoIntelHint": "Inject repo context (repo skeleton, callers of changed symbols, and a 'high blast-radius' note) into this agent's review prompt. On by default. Turning it off sends only the diff — useful for cheap models or self-contained PRs.",
+    "repoIntelHint": "Inject repo context (repo skeleton, callers of changed symbols, and a 'high blast-radius' note) into this agent's review prompt. On by default. Turning it off leaves this context out — useful for cheap models or self-contained PRs. Documents from the Context tab are still sent.",
     "save": "Save agent",
     "saving": "Saving…",
     "saved": "Saved (v{version})",
@@ -108,6 +109,9 @@
     "lockedTitle": "This skill has to pass the injection check before an agent can use it.",
     "orderHintFiltered": "Order matters — earlier skills appear earlier in the prompt. Clear the filter to reorder.",
     "noMatches": "No skills match the filter.",
+    "noMatchesTitle": "No skills match “{text}”",
+    "noMatchesBody": "The filter looks at names, descriptions and types, not at the text of skills.",
+    "clearFilter": "Clear filter",
     "listLoadError": "Could not load the skills that aren't on for this agent.",
     "retry": "Retry",
     "drag": {

@@ -223,3 +223,37 @@ describe("Markdown showLinkAddresses", () => {
     expect(link.style.display).toBe("");
   });
 });
+
+describe("Markdown — HTML comments and resolved links", () => {
+  it("shows every comment in full, in small gray monospace text, and keeps other HTML as text", () => {
+    const source = "Before <!-- inline --> after\n\n<!-- first\nsecond -->\n\n- <!-- in a list -->\n\n<b>bold</b>";
+    const { container } = render(<Markdown variant="document">{source}</Markdown>);
+
+    const comments = Array.from(container.querySelectorAll("span.mono"));
+    expect(comments.map((comment) => comment.textContent)).toEqual([
+      "<!-- inline -->",
+      "<!-- first\nsecond -->",
+      "<!-- in a list -->",
+    ]);
+    const style = comments[0]!.getAttribute("style")!;
+    expect(style).toContain("font-size: 11.5px");
+    expect(style).toContain("var(--text-secondary)");
+    expect(container.querySelector("b")).toBeNull();
+    expect(container.textContent).toContain("<b>bold</b>");
+  });
+
+  it("opens the address that resolveLink gives, and leaves an unsafe link without one", () => {
+    const resolveLink = (href: string) => `https://github.com/acme/api/blob/main/${href}`;
+    render(
+      <Markdown variant="document" resolveLink={resolveLink}>
+        {"[relative](docs/a.md) [unsafe](javascript:alert(1))"}
+      </Markdown>,
+    );
+
+    expect(screen.getByRole("link", { name: "relative" })).toHaveAttribute(
+      "href",
+      "https://github.com/acme/api/blob/main/docs/a.md",
+    );
+    expect(screen.getByText("unsafe")).not.toHaveAttribute("href");
+  });
+});

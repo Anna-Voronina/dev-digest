@@ -68,5 +68,5 @@ export const SKILL_IMPORT_METHODS = ["file", "url"] as const;
 export type SkillImportMethodType = (typeof SKILL_IMPORT_METHODS)[number];
 
 /** Tabs of the skill editor, kept in `?tab=`; the first is the default. */
-export const SKILL_EDITOR_TABS = ["config", "preview", "versions"] as const;
+export const SKILL_EDITOR_TABS = ["config", "preview", "context", "versions"] as const;
 export type SkillEditorTabType = (typeof SKILL_EDITOR_TABS)[number];

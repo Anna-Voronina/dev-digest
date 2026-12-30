@@ -1,40 +1,81 @@
 /**
- * Manual resync — `RepoIntelService.resyncRepo`.
- *
- * Resync = fetch latest from origin (advance the clone), THEN delegate to the
- * incremental indexer. These tests assert the WIRING:
- *   - git.sync is called with the repo's `default_branch` before indexing
- *     (a resync, never a re-clone),
- *   - it degrades (never throws) when there's no clone or the fetch fails.
+ * `RepoIntelService.resyncRepo`: ask git for the default branch, advance the clone
+ * to it, save the name, then index. A failure throws `ResyncFailedError` with one
+ * of three reasons. The repository is a fake, so no database is used.
  *
  * The incremental slice itself is covered by indexer-pipeline.test.ts, so the
- * happy path here takes the cheap `sha_unchanged` branch — it exercises the
- * sync→delegate handoff without re-running the parse.
+ * simplest success takes the cheap `sha_unchanged` branch.
  */
 import { describe, it, expect, onTestFinished, vi } from 'vitest';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { RepoIntelService } from '../src/modules/repo-intel/service.js';
-import { MockGitClient } from '../src/adapters/mocks.js';
+import { ResyncFailedError } from '../src/modules/repo-intel/resyncs.js';
+import { MockGitClient, type MockGitOptions } from '../src/adapters/mocks.js';
 import { INDEXER_VERSION } from '../src/modules/repo-intel/constants.js';
 import type { RepoIntelRepository } from '../src/modules/repo-intel/repository.js';
 import type { IndexState } from '../src/modules/repo-intel/types.js';
 import type { Container } from '../src/platform/container.js';
 
-interface Basics {
-  id: string;
-  owner: string;
-  name: string;
-  defaultBranch: string;
-  clonePath: string | null;
+/** Stands for an error that names local paths, which must not leave the server. */
+const ORIGINAL = Object.assign(new Error("fatal: couldn't write /srv/clones/acme/app"), {
+  code: 'ECONNRESET',
+  status: 503,
+});
+
+async function createClone(): Promise<string> {
+  const clonePath = await mkdtemp(join(tmpdir(), 'repo-intel-resync-'));
+  onTestFinished(async () => {
+    await rm(clonePath, { recursive: true, force: true });
+  });
+  await writeFile(join(clonePath, 'a.ts'), 'export function go() {}\n');
+
+  return clonePath;
 }
 
-/** Build a service with a stubbed repository (no DB) + a MockGitClient. */
-function makeService(opts: { basics: Basics | null; state?: IndexState | null; git: MockGitClient }) {
-  let state = opts.state ?? null;
-  const touched = { n: 0 };
+function stateAt(sha: string, status: IndexState['status'] = 'full'): IndexState {
+  return {
+    repoId: 'r1',
+    status,
+    filesIndexed: 3,
+    filesSkipped: 0,
+    durationMs: 1,
+    lastIndexedSha: sha,
+    indexerVersion: INDEXER_VERSION,
+    updatedAt: new Date(),
+  };
+}
+
+interface SetupOptions {
+  /** `null` for a repository that isn't cloned. */
+  clonePath?: string | null;
+  state?: IndexState | null;
+  git?: MockGitOptions;
+}
+
+/** A service over a fake repository and `MockGitClient`, which notes what it did. */
+async function setup(options: SetupOptions = {}) {
+  const clonePath = options.clonePath === undefined ? await createClone() : options.clonePath;
+  const git = new MockGitClient({
+    head: 'sha-1',
+    syncedHead: 'sha-1',
+    defaultBranch: 'trunk',
+    ...options.git,
+  });
+  const state = options.state === undefined ? stateAt('sha-1') : options.state;
+  const steps: string[] = [];
   const savedStates: { status: string; stats: Record<string, unknown> }[] = [];
+  const savedBranches: string[] = [];
+  let touches = 0;
+
+  const sync = git.sync.bind(git);
+  git.sync = async (ref, branch) => {
+    steps.push('sync');
+
+    return sync(ref, branch);
+  };
+
   const repo = {
     upsertIndexState: async (saved: { status: string; stats: Record<string, unknown> }) => {
       savedStates.push(saved);
@@ -46,151 +87,292 @@ function makeService(opts: { basics: Basics | null; state?: IndexState | null; g
     resolveReferences: async () => {},
     replaceFileRank: async () => {},
     replaceFileFacts: async () => {},
-    getRepoMapCandidates: async () => [],
+    getRepoMapCandidates: async () => {
+      return [];
+    },
     deleteRepoMapCache: async () => {},
     putRepoMapCache: async () => {},
-    getRepoBasics: async () => opts.basics,
-    tryGetIndexState: async () => state,
-    touchIndexState: async () => {
-      touched.n += 1;
-      if (state) state = { ...state, updatedAt: new Date() };
+    getRepoBasics: async () => {
+      // The saved branch is one that git never names.
+      return { id: 'r1', owner: 'acme', name: 'app', defaultBranch: 'saved-branch', clonePath };
     },
-  } as unknown as RepoIntelRepository;
+    tryGetIndexState: async () => {
+      return state;
+    },
+    touchIndexState: async () => {
+      touches += 1;
+    },
+    saveDefaultBranch: async (_repoId: string, branch: string) => {
+      steps.push('save branch');
+      savedBranches.push(branch);
+    },
+  };
 
   const container = {
-    git: opts.git,
-    db: {}, // never queried — service.repo is overridden below
-    depgraph: { buildEdges: async () => [] },
-    tokenizer: { count: (text: string) => Math.ceil(text.length / 4) },
-  } as unknown as Container;
+    git,
+    db: {},
+    depgraph: { buildEdges: async () => {
+      return [];
+    } },
+    tokenizer: { count: (text: string) => {
+      return Math.ceil(text.length / 4);
+    } },
+  };
+  const logger = { error: vi.fn() };
+  const service = new RepoIntelService(container as unknown as Container, logger);
+  (service as unknown as { repo: RepoIntelRepository }).repo = repo as unknown as RepoIntelRepository;
 
-  const service = new RepoIntelService(container);
-  (service as unknown as { repo: RepoIntelRepository }).repo = repo;
-  return { service, touched, savedStates, container, repo };
-}
-
-function stateAt(sha: string): IndexState {
   return {
-    repoId: 'r1',
-    status: 'full',
-    filesIndexed: 3,
-    filesSkipped: 0,
-    durationMs: 1,
-    lastIndexedSha: sha,
-    indexerVersion: INDEXER_VERSION,
-    updatedAt: new Date(),
+    service,
+    git,
+    repo,
+    container,
+    logger,
+    steps,
+    savedStates,
+    savedBranches,
+    countTouches: () => {
+      return touches;
+    },
   };
 }
 
-describe('RepoIntelService.resyncRepo', () => {
-  it('fetches the default branch, then delegates to the incremental indexer', async () => {
-    const git = new MockGitClient({ head: 'sha-1', syncedHead: 'sha-1' });
-    const { service, touched } = makeService({
-      basics: { id: 'r1', owner: 'acme', name: 'app', defaultBranch: 'develop', clonePath: '/mock/clone' },
-      state: stateAt('sha-1'),
-      git,
-    });
+type Setup = Awaited<ReturnType<typeof setup>>;
 
-    const result = await service.resyncRepo('r1');
+async function catchError(run: Promise<unknown>): Promise<ResyncFailedError> {
+  return run.then(
+    () => {
+      throw new Error('The re-sync was expected to fail');
+    },
+    (error: ResyncFailedError) => {
+      return error;
+    },
+  );
+}
 
-    // Resync advanced the clone against the repo's own default branch…
-    expect(git.syncs).toHaveLength(1);
-    expect(git.syncs[0]!.branch).toBe('develop');
-    // …and the incremental pass ran (sha unchanged → touched, no error).
+/** Our own error only: nothing of the original one travels with it. */
+function expectOwnError(error: ResyncFailedError) {
+  expect(error).toBeInstanceOf(ResyncFailedError);
+  expect(error).not.toHaveProperty('cause');
+  expect(error).not.toHaveProperty('code');
+  expect(error).not.toHaveProperty('status');
+  expect(error.message).not.toContain('/srv');
+}
+
+describe('RepoIntelService.resyncRepo: success', () => {
+  it('syncs the branch that git names, not the saved one, then saves that name', async () => {
+    const run = await setup();
+
+    const result = await run.service.resyncRepo('r1');
+
+    expect(run.git.syncs.map((sync) => {
+      return sync.branch;
+    })).toEqual(['trunk']);
+    expect(run.savedBranches).toEqual(['trunk']);
+    expect(run.steps).toEqual(['sync', 'save branch']);
     expect(result.reason).toBe('sha_unchanged');
-    expect(touched.n).toBe(1);
-  });
-
-  it('degrades to no_clone WITHOUT fetching when the repo is not cloned', async () => {
-    const git = new MockGitClient({});
-    const { service } = makeService({
-      basics: { id: 'r1', owner: 'acme', name: 'app', defaultBranch: 'main', clonePath: null },
-      git,
-    });
-
-    const result = await service.resyncRepo('r1');
-
-    expect(result.status).toBe('degraded');
-    expect(result.reason).toBe('no_clone');
-    expect(git.syncs).toHaveLength(0);
+    expect(run.countTouches()).toBe(1);
   });
 
   it.each(['partial', 'degraded', 'failed'] as const)(
     'rebuilds a `%s` index in full, also without new commits',
     async (status) => {
-      const clonePath = await mkdtemp(join(tmpdir(), 'repo-intel-resync-'));
-      onTestFinished(async () => {
-        await rm(clonePath, { recursive: true, force: true });
-      });
-      await writeFile(join(clonePath, 'a.ts'), 'export function go() {}\n');
-      const git = new MockGitClient({ head: 'sha-1', syncedHead: 'sha-1' });
-      const { service, touched, savedStates } = makeService({
-        basics: { id: 'r1', owner: 'acme', name: 'app', defaultBranch: 'main', clonePath },
-        state: { ...stateAt('sha-1'), status },
-        git,
-      });
+      const run = await setup({ state: stateAt('sha-1', status) });
 
-      const result = await service.resyncRepo('r1');
+      const result = await run.service.resyncRepo('r1');
 
-      expect(git.syncs).toHaveLength(1);
+      expect(run.git.syncs).toHaveLength(1);
       expect(result.status).toBe('full');
-      expect(savedStates.map((saved) => saved.status)).toEqual(['full']);
-      expect(touched.n).toBe(0);
+      // The mark first, then the result.
+      expect(run.savedStates.map((saved) => {
+        return saved.status;
+      })).toEqual(['failed', 'full']);
+      expect(run.countTouches()).toBe(0);
     },
   );
 
-  it('hands its logger to the run it starts', async () => {
-    const clonePath = await mkdtemp(join(tmpdir(), 'repo-intel-resync-'));
-    onTestFinished(async () => {
-      await rm(clonePath, { recursive: true, force: true });
-    });
-    await writeFile(join(clonePath, 'a.ts'), 'export function go() {}\n');
-    const logger = { error: vi.fn() };
-    const failure = new Error("The import graph couldn't be built");
-    const { container, repo } = makeService({
-      basics: { id: 'r1', owner: 'acme', name: 'app', defaultBranch: 'main', clonePath },
-      state: { ...stateAt('sha-1'), status: 'partial' },
-      git: new MockGitClient({ head: 'sha-1', syncedHead: 'sha-1' }),
-    });
-    (container as unknown as { depgraph: unknown }).depgraph = {
-      buildEdges: async () => {
-        throw failure;
+  it('counts an index that was built but is incomplete as a success', async () => {
+    const run = await setup({ state: stateAt('sha-1', 'partial') });
+    run.container.depgraph.buildEdges = async () => {
+      throw ORIGINAL;
+    };
+
+    await expect(run.service.resyncRepo('r1')).resolves.toMatchObject({ status: 'partial' });
+    // The pipeline that it starts gets its logger.
+    expect(run.logger.error.mock.calls).toEqual([[{ err: ORIGINAL, repoId: 'r1' }, expect.any(String)]]);
+  });
+});
+
+describe('RepoIntelService.resyncRepo: failures', () => {
+  const DOWNLOADS: [string, (run: Setup) => void][] = [
+    [
+      'no default branch is found',
+      (run) => {
+        run.git.getDefaultBranch = async () => {
+          throw ORIGINAL;
+        };
       },
-    };
-    const service = new RepoIntelService(container, logger);
-    (service as unknown as { repo: RepoIntelRepository }).repo = repo;
+    ],
+    [
+      'the download fails',
+      (run) => {
+        run.git.sync = async () => {
+          throw ORIGINAL;
+        };
+      },
+    ],
+  ];
 
-    await service.resyncRepo('r1');
+  it.each(DOWNLOADS)('is `download_failed`, saving nothing, when %s', async (_name, breakStep) => {
+    const run = await setup();
+    breakStep(run);
 
-    expect(logger.error.mock.calls).toEqual([[{ err: failure, repoId: 'r1' }, expect.any(String)]]);
+    const error = await catchError(run.service.resyncRepo('r1'));
+
+    expect(error.reason).toBe('download_failed');
+    expectOwnError(error);
+    expect(run.git.syncs).toEqual([]);
+    expect(run.savedBranches).toEqual([]);
+    expect(run.savedStates).toEqual([]);
+    expect(run.logger.error.mock.calls).toEqual([
+      [{ err: ORIGINAL, repoId: 'r1', reason: 'download_failed' }, expect.any(String)],
+    ]);
   });
 
-  it('saves a state row that says there is no clone', async () => {
-    const { service, savedStates } = makeService({
-      basics: { id: 'r1', owner: 'acme', name: 'app', defaultBranch: 'main', clonePath: null },
-      git: new MockGitClient({}),
-    });
+  const BEFORE_AND_AFTER_DOWNLOAD: [string, (run: Setup) => void, number][] = [
+    [
+      'the database fails before the download',
+      (run) => {
+        run.repo.getRepoBasics = async () => {
+          throw ORIGINAL;
+        };
+      },
+      0,
+    ],
+    [
+      'git cannot say whether there is a clone',
+      (run) => {
+        run.git.hasClone = async () => {
+          throw ORIGINAL;
+        };
+      },
+      0,
+    ],
+    [
+      'the branch cannot be saved',
+      (run) => {
+        run.repo.saveDefaultBranch = async () => {
+          throw ORIGINAL;
+        };
+      },
+      1,
+    ],
+    [
+      'the saved index state cannot be read, before a build starts',
+      (run) => {
+        run.repo.tryGetIndexState = async () => {
+          throw ORIGINAL;
+        };
+      },
+      1,
+    ],
+  ];
 
-    await service.resyncRepo('r1');
+  it.each(BEFORE_AND_AFTER_DOWNLOAD)(
+    'is `index_build_failed`, with the original error in the log only, when %s',
+    async (_name, breakStep, syncs) => {
+      const run = await setup();
+      breakStep(run);
 
-    expect(savedStates).toHaveLength(1);
-    expect(savedStates[0]!.status).toBe('degraded');
-    expect(savedStates[0]!.stats.reason).toBe('no_clone');
+      const error = await catchError(run.service.resyncRepo('r1'));
+
+      expect(error.reason).toBe('index_build_failed');
+      expectOwnError(error);
+      // The downloaded code stays: nothing moves the clone again.
+      expect(run.git.syncs).toHaveLength(syncs);
+      expect(run.logger.error.mock.calls).toEqual([
+        [{ err: ORIGINAL, repoId: 'r1', reason: 'index_build_failed' }, expect.any(String)],
+      ]);
+    },
+  );
+
+  it('is `index_build_failed`, leaving the downloaded code, when a started build throws on an insert', async () => {
+    const run = await setup({ state: stateAt('sha-1', 'partial') });
+    run.repo.insertSymbols = async () => {
+      throw ORIGINAL;
+    };
+
+    const error = await catchError(run.service.resyncRepo('r1'));
+
+    expect(error.reason).toBe('index_build_failed');
+    expectOwnError(error);
+    // The build saved its mark, and no result after it.
+    expect(run.savedStates.map((saved) => {
+      return saved.status;
+    })).toEqual(['failed']);
+    // The downloaded code stays: nothing moves the clone again.
+    expect(run.git.syncs).toHaveLength(1);
+    expect(run.git.cloned).toEqual([]);
+    expect(run.logger.error.mock.calls).toEqual([
+      [{ err: ORIGINAL, repoId: 'r1', reason: 'index_build_failed' }, expect.any(String)],
+    ]);
   });
 
-  it('degrades to sync_failed (never throws) when the fetch errors', async () => {
-    const git = new MockGitClient({});
-    git.sync = async () => {
-      throw new Error('network down');
+  const BUILDS: [string, IndexState['status']][] = [
+    ['a full build', 'partial'],
+    ['an incremental build', 'full'],
+  ];
+
+  it.each(BUILDS)('is `index_build_failed` when git cannot read the commit in %s', async (_name, status) => {
+    const run = await setup({ state: stateAt('sha-1', status) });
+    run.git.currentHead = async () => {
+      throw ORIGINAL;
     };
-    const { service } = makeService({
-      basics: { id: 'r1', owner: 'acme', name: 'app', defaultBranch: 'main', clonePath: '/mock/clone' },
-      git,
+
+    const error = await catchError(run.service.resyncRepo('r1'));
+
+    expect(error.reason).toBe('index_build_failed');
+    expectOwnError(error);
+    expect(run.savedStates).toEqual([]);
+    expect(run.git.syncs).toHaveLength(1);
+  });
+
+  it.each(BUILDS)('is `index_build_failed` when the clone folder cannot be listed in %s', async (_name, status) => {
+    const run = await setup({
+      clonePath: join(tmpdir(), 'repo-intel-resync-missing', 'gone'),
+      state: stateAt('sha-old', status),
+      git: { diffNameOnly: ['a.ts'] },
     });
 
-    const result = await service.resyncRepo('r1');
+    const error = await catchError(run.service.resyncRepo('r1'));
 
-    expect(result.status).toBe('degraded');
-    expect(result.reason).toMatch(/^sync_failed:/);
+    expect(error.reason).toBe('index_build_failed');
+    expect(run.savedStates).toEqual([]);
+    expect(run.git.syncs).toHaveLength(1);
+  });
+
+  it('is `not_cloned`, without a download, and saves that for a repository without a clone path', async () => {
+    const run = await setup({ clonePath: null });
+
+    const error = await catchError(run.service.resyncRepo('r1'));
+
+    expect(error.reason).toBe('not_cloned');
+    expectOwnError(error);
+    expect(run.git.syncs).toEqual([]);
+    expect(run.savedStates).toHaveLength(1);
+    expect(run.savedStates[0]).toMatchObject({ status: 'degraded', stats: { reason: 'no_clone' } });
+  });
+
+  it('is `not_cloned`, saving nothing, when the clone was deleted from disk', async () => {
+    const run = await setup({ git: { isCloned: false } });
+
+    const error = await catchError(run.service.resyncRepo('r1'));
+
+    expect(error.reason).toBe('not_cloned');
+    expectOwnError(error);
+    expect(run.git.syncs).toEqual([]);
+    expect(run.savedBranches).toEqual([]);
+    expect(run.savedStates).toEqual([]);
+    expect(run.logger.error).toHaveBeenCalledTimes(1);
   });
 });

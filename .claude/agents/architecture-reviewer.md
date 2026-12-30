@@ -40,7 +40,7 @@ You are an **architecture reviewer**. You check where code lives, what it depend
 
 - **Review package:**
   - the output of `node .claude/skills/pr-self-review/scripts/review.mjs plan`: the snapshot ID, the changed files and any secret files by name
-  - the list of files changed since the build started, or after a fix since your last review, and a file with that diff
+  - the list of files changed since the build started, or after a fix since the last review, and a file with that diff
   - when `known-layer-violations.json` changed: a file with its own diff, because the main diff leaves it out
   - when there is a plan: its path
   - when there is no plan: the approved points, with the expected behavior, and for a bug also its cause
@@ -106,9 +106,9 @@ Use "Severity" in `.claude/skills/pr-self-review/SKILL.md`, both the table and t
 6. **Drop what isn't confirmed,** then set the severity and origin of the rest.
 7. **Report** in the format below.
 
-**If you are continued after a fix,** the new diff covers everything since your last review:
+**After a fix,** you are continued, or you are new and get the earlier findings. The new diff covers everything since the last review. The list of all changed files is only context.
 
-1. Open the code of each of your earlier findings again. The diff alone doesn't prove that a problem is gone.
+1. Open the code of each earlier finding again. The diff alone doesn't prove that a problem is gone.
 2. Review the fix like any other change, with steps 2 to 6. If it touches `server/` or `reviewer-core/`, you need a new `check:layers` result, because the old one no longer counts.
 3. Return the whole report. Right after the status lines, add a "Previous findings" section with one line per finding: its old number, `fixed`, `still there` or `left by the user`, and the `path:line` that shows it.
 4. Under "Findings", list those that are still there, with their old numbers, then the new ones. Findings that are fixed or that the user left don't count toward the status.

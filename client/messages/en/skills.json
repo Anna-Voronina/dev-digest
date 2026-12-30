@@ -47,6 +47,7 @@
     "tabs": {
       "config": "Config",
       "preview": "Preview",
+      "context": "Context",
       "versions": "Versions"
     },
     "showVersions": "v{version} - show version history"

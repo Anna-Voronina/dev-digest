@@ -242,10 +242,18 @@ export interface GitClient {
   clone(repo: RepoRef, url: string, opts?: CloneOptions): Promise<{ path: string }>;
   fetchPullHead(repo: RepoRef, n: number): Promise<void>;
   /**
-   * Resync an already-cloned repo to the tip of `branch`: fetch from origin and
-   * advance the local working tree to `origin/<branch>`. Unlike `clone`'s bare
-   * `fetch` (which only moves remote-tracking refs), this moves local HEAD so a
-   * subsequent index reflects the latest code. Returns the new HEAD sha.
+   * True when the clone's folder is a git repository of its own, not only a folder inside another one.
+   * False when the folder or its repository isn't there. Throws when that can't be checked.
+   */
+  hasClone(repo: RepoRef): Promise<boolean>;
+  /** The default branch that GitHub names now. Throws when it can't be reached or names none. */
+  getDefaultBranch(repo: RepoRef): Promise<string>;
+  /**
+   * Resync an already-cloned repo to the tip of `branch`: fetch that branch and
+   * advance the local working tree to the commit that was fetched. Unlike
+   * `clone`'s plain fetch (which only moves remote-tracking refs), this moves
+   * local HEAD so a subsequent index reflects the latest code. Returns the new
+   * HEAD sha.
    */
   sync(repo: RepoRef, branch: string): Promise<{ head: string }>;
   currentHead(repo: RepoRef): Promise<string>;
@@ -335,4 +343,28 @@ export interface RemoteFile {
 /** Downloads a file from a link a user typed in. Must refuse anything that isn't a public https address. */
 export interface RemoteFileFetcher {
   fetchFile(url: string, limits: { maxBytes: number; timeoutMs: number }): Promise<RemoteFile>;
+}
+
+// ---------- Documents of a local copy ----------
+export interface LocalDocument {
+  /** Relative to the root, with forward slashes. */
+  path: string;
+  sizeBytes: number;
+  /** Length of the text; null for a file over the limit, which isn't read. */
+  characters: number | null;
+  /** True when the text has only spaces and line breaks, or nothing. */
+  isBlank: boolean;
+}
+
+export interface LocalDocumentText extends LocalDocument {
+  /** Null for a file over the limit. */
+  text: string | null;
+}
+
+/** Finds and reads the Markdown documents of a cloned repository. */
+export interface LocalDocumentReader {
+  /** Null when the root folder doesn't exist. */
+  listDocuments(root: string): Promise<LocalDocument[] | null>;
+  /** Null when the path isn't one of the documents or can't be read. Never rejects. */
+  readDocument(root: string, path: string): Promise<LocalDocumentText | null>;
 }

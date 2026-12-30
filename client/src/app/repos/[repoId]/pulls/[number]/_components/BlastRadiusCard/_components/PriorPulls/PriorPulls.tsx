@@ -3,11 +3,11 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import { LoadingButton } from "@devdigest/ui";
 import { useRetryableError } from "@/lib/hooks/useRetryableError";
 import { usePrHistory } from "@/domains/blast/queries";
 import { ApiError } from "@/lib/api";
 import { CollapsibleBlock } from "../CollapsibleBlock";
-import { LoadingButton } from "../LoadingButton";
 import { PriorPullRow } from "./_components/PriorPullRow";
 
 interface IPriorPullsProps {

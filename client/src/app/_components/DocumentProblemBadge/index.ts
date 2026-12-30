@@ -1,0 +1,1 @@
+export { DocumentProblemBadge } from "./DocumentProblemBadge";

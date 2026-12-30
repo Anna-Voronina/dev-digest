@@ -17,7 +17,6 @@ Paths are relative to `client/src/`. `[number]/` means `app/repos/[repoId]/pulls
 - [ ] **Finding shortcuts fire too often** (`[number]/FindingsPanel`). Every open review run listens on `window`, so one `a` or `d` acts on a finding in each of them. `Cmd+A` also accepts a finding, and so does `g` then `a` (go to Agents). Ignore keys with modifiers and during a `g` sequence, and let only one panel react.
 - [ ] **Saving an agent can undo its on/off switch** (`ConfigTab`). The switch in the left list doesn't update the open form, so saving sends the old value.
 - [ ] **Deleting the open agent leaves an error page** (`AgentCard`, `app/agents/[id]/page.tsx`). Go back to `/agents`.
-- [ ] **A deleted repo can stay selected** (`lib/repo-context.tsx`). The id in `localStorage` is never checked against the repo list.
 - [ ] **Retry on the PR page can request `/pulls/null`** (`pulls/[number]/page.tsx`). If the PR list failed to load, retry the list.
 - [ ] **The trace drawer never streams a live run** (`pulls/[number]/page.tsx`). The page doesn't pass `running` to `RunTraceDrawer`.
 - [ ] **A failed comment shows two toasts** (`[number]/DiffTab`). The global mutation handler already shows one.
@@ -25,6 +24,18 @@ Paths are relative to `client/src/`. `[number]/` means `app/repos/[repoId]/pulls
 - [ ] **`onDone` can run more than once per run** (`[number]/RunStatus`). Its effect runs again whenever the callback changes.
 - [ ] **An agent search with no match says "No agents yet"** (`AgentsListView`).
 - [ ] **The "comment" verdict has two colors**: `--warn` in `ReviewRunAccordion`, `--info` in `VerdictBanner`.
+- [ ] **A failed repo list looks like an empty one** (`app/page.tsx`). When the request fails, for example because the API can't be reached, the home page says "No repositories yet". Show an error with a retry instead.
+- [ ] **Requests wait while the browser is offline** (`lib/providers.tsx`). React Query pauses every query and mutation without a network, although the API is local. `networkMode: "always"` as a default would fix it for the whole app (25 queries, 27 mutations today). "Rebuild index" already has the setting. To decide first:
+  - Adding a repository offline would save it, but its clone fails and no page says why. Today the request waits for the network.
+  - A review would be sent at once and fail, instead of starting later by itself.
+  - Open pages would no longer reload old data when the network is back, unless `refetchOnReconnect: true` is also set.
+- [ ] **Invisible characters in file and folder names have no mark** (`BreakablePath` in the kit, the label in `[number]/RunTraceDrawer/_components/TraceBody/TraceBody.tsx`, `escapePathForLog` in the server). The path is part of the prompt, but only "Raw" marks such characters, and only in a document's text. Left for now, decided on 2026-12-30.
+- [ ] **A failed reload of the documents shows no message** (`app/repos/[repoId]/context/_components/DocumentsView`, `app/_components/ContextTab`). If the list can't be loaded again after a re-sync that worked, the page and the tabs keep the old list and commit, so it looks as if nothing changed. Keep the list, and show an error line with a retry. Left for now, decided on 2026-12-30.
+- [ ] **The shown document can switch by itself** (`domains/project-context/hooks/useSelectedDocument.ts`). If `?doc=` names a document that isn't in the list, the first one is shown, and a reload that brings the named one back replaces it. An open "Attach to…" dialog then closes and loses its choices. A fix changes AC-18 and AC-23 of `specs/2026-12-29-project-context.md`. Left for now, decided on 2026-12-30.
+- [ ] **Links to GitHub can stay on the wrong branch** (`domains/project-context/queries.ts`). After the first answer for a cloned repository, the repository list is reloaded once. If that fails, "Edit on GitHub" and relative links keep `main` until something else reloads it. The same happens if the first request for that list is still running when the documents arrive and was sent before the clone was finished: the reload joins it instead of asking again. Try again until it worked, and don't join an older request. Left for now, decided on 2026-12-30.
+- [ ] **A click on another page can be lost** (`domains/project-context/hooks/useSelectedDocument.ts`). The hook writes the first document into `?doc=` by itself. If the user clicks another link just before the documents arrive, Next.js drops that navigation. A fix changes AC-18 of `specs/2026-12-29-project-context.md`. Found by reading the code, not reproduced. Left for now, decided on 2026-12-30.
+- [ ] **The error of a failed save can be out of view in "Attach the document"** (`app/repos/[repoId]/context/_components/DocumentsView/_components/AttachDialog`). The alert is at the top of the scrolling content, so in a long dialog it can be out of view next to the Save button in the footer. Scroll it into view, or show it in the footer. Left for now, decided on 2026-12-30.
+- [ ] **"Discard" can show an outdated list after a refused save** (`domains/project-context/mutations.ts`, `useSaveAttachments`). The attachments are loaded again only after a save that worked. If another window changed the list and the save is refused, "Discard" on the Context tab returns to the list from before that change. Load them again after a failed save too, and check that the unsaved changes and the error stay. Left for now, decided on 2026-12-30.
 
 ## 2. Safety net
 
@@ -125,5 +136,5 @@ Then the rest:
 
 ## Not planned
 
-- Unused scaffolding stays until a milestone uses it or you decide to remove it: the context and repo-intel hooks, `MermaidDiagram`, the charts, `FeaturePlaceholder`.
+- Unused scaffolding stays until a milestone uses it or you decide to remove it: `MermaidDiagram`, the charts, `FeaturePlaceholder`.
 - No server-side data loading, state library or Next.js 16 upgrade.

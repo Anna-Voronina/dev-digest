@@ -5,10 +5,11 @@
 
 import React from "react";
 import { useTranslations } from "next-intl";
-import { Button, Card, SectionLabel, Skeleton } from "@devdigest/ui";
+import { Button, Card, SectionLabel, Skeleton, LoadingButton } from "@devdigest/ui";
 import type { BlastRadiusResponse } from "@devdigest/shared";
 import { useRetryableError } from "@/lib/hooks/useRetryableError";
 import { useBlastRadius } from "@/domains/blast/queries";
+import type { IRebuildIndex } from "@/domains/blast/types";
 import {
   checkIsMapIncomplete,
   checkIsUnsureOfCallers,
@@ -23,7 +24,6 @@ import { BlastTotals } from "./_components/BlastTotals";
 import { IndexAlerts } from "./_components/IndexAlerts";
 import { IndexedCommit } from "./_components/IndexedCommit";
 import { PriorPulls } from "./_components/PriorPulls";
-import { LoadingButton } from "./_components/LoadingButton";
 import { UncalledSymbols } from "./_components/UncalledSymbols";
 
 /**
@@ -40,15 +40,25 @@ interface IInitialRows {
 
 interface IBlastRadiusCardProps {
   prId: string | null;
-  repoId: string;
   /** "owner/repo"; null until the repo is loaded. */
   repoFullName: string | null;
   headSha: string;
   /** The PR's changed files. */
   paths: string[];
+  /**
+   * From an owner that stays mounted longer than the card, so that a failed rebuild's alert
+   * stays.
+   */
+  rebuildIndex: IRebuildIndex;
 }
 
-export function BlastRadiusCard({ prId, repoId, repoFullName, headSha, paths }: IBlastRadiusCardProps) {
+export function BlastRadiusCard({
+  prId,
+  repoFullName,
+  headSha,
+  paths,
+  rebuildIndex,
+}: IBlastRadiusCardProps) {
   const t = useTranslations("blast");
   const { mapQuery, blast } = useBlastRadius(prId, headSha, paths);
   const { isFetching } = mapQuery;
@@ -103,7 +113,11 @@ export function BlastRadiusCard({ prId, repoId, repoFullName, headSha, paths }: 
             blast && (
               // `relative` keeps the screen-reader text inside the row.
               <div className="relative flex flex-wrap items-center justify-end gap-2">
-                <IndexedCommit repoId={repoId} blast={blast} focusHandoverRef={rebuildFocusRef} />
+                <IndexedCommit
+                  rebuildIndex={rebuildIndex}
+                  blast={blast}
+                  focusHandoverRef={rebuildFocusRef}
+                />
                 {downstream.length > 0 && (
                   <Button kind="secondary" size="sm" icon="Network" onClick={handleOpenGraph}>
                     {t("view.graph")}
@@ -144,7 +158,11 @@ export function BlastRadiusCard({ prId, repoId, repoFullName, headSha, paths }: 
                 <BlastTotals totals={blast.totals} hasOnlySymbols={isUnsureOfCallers} />
               )}
 
-              <IndexAlerts repoId={repoId} blast={blast} focusHandoverRef={rebuildFocusRef} />
+              <IndexAlerts
+                rebuildIndex={rebuildIndex}
+                blast={blast}
+                focusHandoverRef={rebuildFocusRef}
+              />
             </div>
 
             <div className={`flex flex-col gap-3 ${SECTION_CLASS}`}>

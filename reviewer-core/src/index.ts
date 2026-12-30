@@ -16,6 +16,7 @@ export {
   assemblePrompt,
   wrapUntrusted,
   type PromptParts,
+  type PromptDocument,
   type AssembledPrompt,
 } from './prompt.js';
 
@@ -35,7 +36,7 @@ export {
 export { filterByScope, type ReviewIntent, type ScopeFilterResult } from './review/scope.js';
 
 // The token estimate used in run logs.
-export { estimateTokens } from './estimate-tokens.js';
+export { estimateTokens, estimateTokensFromLength } from './estimate-tokens.js';
 
 // Map-reduce helpers (reduce partials, slice a file's diff).
 export { reduceReviews, sliceDiff } from './review/reduce.js';

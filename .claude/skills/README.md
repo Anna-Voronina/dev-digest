@@ -20,6 +20,7 @@ Reusable AI skills that provide specialized knowledge and workflows. They live i
 | [mermaid-diagram](mermaid-diagram/SKILL.md) | Shared | Mermaid diagrams in markdown (flowcharts, sequence, ERD, …) |
 | [engineering-insights](engineering-insights/SKILL.md) | Shared | Capture non-obvious lessons into the touched module's INSIGHTS.md (append-only) |
 | [pr-self-review](pr-self-review/SKILL.md) | Shared | Review local changes with the skills above before a PR, read-only. Manual only |
+| [workflow-retro](workflow-retro/SKILL.md) | Shared | Look back at a multi-agent run: tokens, cost, what to improve. Records it in `docs/retro/ledger.md`. Manual only |
 
 ## What Are Skills?
 

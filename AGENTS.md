@@ -28,12 +28,13 @@
   - `server/src/vendor/shared` (used by server + reviewer-core)
   - `client/src/vendor/shared` (a copy that has already drifted)
 - Where a skill differs from an `AGENTS.md`, the `AGENTS.md` wins. `server/AGENTS.md` and `client/AGENTS.md` list more differences:
-  - `zod`: version 3 is installed, so v4-only features don't work
+  - `zod`: version 3 is installed, so v4-only features don't work. Only `mcp-server/` has version 4
   - `security`: written for Express, MongoDB and JWT, so apply only what fits this stack
 - Package knowledge lives in two folders:
   - `docs/`: how something works now
   - `specs/`: what it must do; a PR that changes this behavior also updates the spec
-- One package → that package's folders; several packages → root `docs/` and `docs/specs/`.
+- A spec with `Status: draft` isn't a requirement: use its last approved version from git, and if you can't get it, ask the user. Only `spec-creator` works on drafts
+- One package → that package's folders; several packages → root `docs/` and root `specs/`.
 
 ## Do-not-touch
 
@@ -47,10 +48,12 @@
 - Stack, architecture, review flow, how to run → read `README.md`
 - Adding/moving tests or editing CI workflows → read `TESTING.md`
 - Building a feature or fixing a bug with the agents → pick a track in `.claude/agents/README.md`, and stop for the user after every step
+- Writing or changing a spec → read `specs/README.md`
 - Before opening a PR → ask the user to run `/pr-self-review`
 - Editing an agent's system prompt or default model → read `docs/agent-prompts/`
-- How the PR intent is generated, what it's based on, what it hides in a review or which text goes to which model → read `docs/specs/intent-layer.md`
-- How Files changed groups files by role (Smart Diff), which files start hidden, which findings it shows or where it puts them → read `docs/specs/smart-diff.md`
-- What the Blast Radius map shows on the card, in the graph or in the MCP tool, what counts as a caller, endpoint or cron job, why callers are missing, or what "Rebuild index" does → read `docs/specs/blast-radius.md`
+- How the PR intent is generated, what it's based on, what it hides in a review or which text goes to which model → read `specs/intent-layer.md`
+- How Files changed groups files by role (Smart Diff), which files start hidden, which findings it shows or where it puts them → read `specs/smart-diff.md`
+- What the Blast Radius map shows on the card, in the graph or in the MCP tool, what counts as a caller, endpoint or cron job, why callers are missing, or what "Rebuild index" does → read `specs/blast-radius.md`
+- Which documents a review gets, how they are found, attached and counted, or what the run trace shows about them → read `specs/2026-12-29-project-context.md`
 - Working inside a package → read its AGENTS.md: `server/AGENTS.md`, `client/AGENTS.md`, `reviewer-core/AGENTS.md`, `e2e/AGENTS.md`, `mcp-server/AGENTS.md`
 - Exception: `e2e/specs/` holds test-flow JSON, not requirements.

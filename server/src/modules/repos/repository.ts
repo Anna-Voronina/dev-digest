@@ -69,11 +69,23 @@ export class RepoRepository {
     return row?.workspaceId ?? null;
   }
 
-  /** Persist the clone path and bump `last_polled_at` once a clone job completes. */
-  async updateClonePath(repoId: string, clonePath: string): Promise<void> {
+  /** Whether a clone job has completed for this repo before. Not workspace-scoped, as above. */
+  async checkWasCloned(repoId: string): Promise<boolean> {
+    const [row] = await this.db
+      .select({ clonePath: t.repos.clonePath })
+      .from(t.repos)
+      .where(eq(t.repos.id, repoId));
+    return Boolean(row?.clonePath);
+  }
+
+  /**
+   * Persist the clone path and bump `last_polled_at` once a clone job completes.
+   * With a branch, save it as the default one in the same update.
+   */
+  async updateClonePath(repoId: string, clonePath: string, defaultBranch?: string): Promise<void> {
     await this.db
       .update(t.repos)
-      .set({ clonePath, lastPolledAt: new Date() })
+      .set({ clonePath, lastPolledAt: new Date(), ...(defaultBranch ? { defaultBranch } : {}) })
       .where(eq(t.repos.id, repoId));
   }
 

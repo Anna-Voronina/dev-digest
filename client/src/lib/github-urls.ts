@@ -5,7 +5,7 @@
 const HOST = "https://github.com";
 
 /** Encode a repo-relative path for a URL while keeping "/" separators. */
-function encPath(file: string): string {
+export function encPath(file: string): string {
   return file
     .split("/")
     .map(encodeURIComponent)
@@ -34,4 +34,9 @@ export function githubBlobUrl(
     if (endLine != null && endLine !== startLine) url += `-L${endLine}`;
   }
   return url;
+}
+
+/** https://github.com/{owner}/{repo}/edit/{branch}/{file}: GitHub's editor for a file. */
+export function githubEditUrl(repoFullName: string, branch: string, file: string): string {
+  return `${HOST}/${repoFullName}/edit/${encPath(branch)}/${encPath(file)}`;
 }

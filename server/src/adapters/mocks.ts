@@ -318,6 +318,10 @@ export interface MockGitOptions {
   head?: string;
   /** Head `currentHead()` returns AFTER `sync()` runs — simulates fetch+reset advancing HEAD. */
   syncedHead?: string;
+  /** What `getDefaultBranch()` answers. Default `main`. */
+  defaultBranch?: string;
+  /** What `hasClone()` answers. Default `true`. */
+  isCloned?: boolean;
 }
 
 export class MockGitClient implements GitClient {
@@ -335,6 +339,12 @@ export class MockGitClient implements GitClient {
     return { path: this.clonePathFor(repo) };
   }
   async fetchPullHead(): Promise<void> {}
+  async hasClone(): Promise<boolean> {
+    return this.opts.isCloned ?? true;
+  }
+  async getDefaultBranch(): Promise<string> {
+    return this.opts.defaultBranch ?? 'main';
+  }
   async sync(repo: RepoRef, branch: string): Promise<{ head: string }> {
     this.syncs.push({ repo, branch });
     // After a sync, HEAD advances to syncedHead (or stays at head if unset).

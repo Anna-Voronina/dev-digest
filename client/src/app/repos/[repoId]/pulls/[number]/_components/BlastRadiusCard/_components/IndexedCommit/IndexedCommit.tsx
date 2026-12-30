@@ -4,24 +4,23 @@
 
 import type { RefObject } from "react";
 import { useTranslations } from "next-intl";
-import { Icon } from "@devdigest/ui";
+import { Icon, LoadingButton } from "@devdigest/ui";
 import type { BlastRadiusResponse } from "@devdigest/shared";
+import type { IRebuildIndex } from "@/domains/blast/types";
 import { checkCanRebuild, checkCanRebuildHelp } from "@/domains/blast/utils";
-import { useRebuildIndex } from "../../useRebuildIndex";
 import { FocusHandover } from "../FocusHandover";
-import { LoadingButton } from "../LoadingButton";
 
 const SHORT_SHA_LENGTH = 7;
 
 interface IIndexedCommitProps {
-  repoId: string;
+  rebuildIndex: IRebuildIndex;
   blast: BlastRadiusResponse;
   focusHandoverRef: RefObject<boolean>;
 }
 
-export function IndexedCommit({ repoId, blast, focusHandoverRef }: IIndexedCommitProps) {
+export function IndexedCommit({ rebuildIndex, blast, focusHandoverRef }: IIndexedCommitProps) {
   const t = useTranslations("blast");
-  const { rebuild, isRebuilding } = useRebuildIndex(repoId);
+  const { rebuild, isRebuilding } = rebuildIndex;
 
   const { indexed_sha: indexedSha } = blast;
   const shortSha = indexedSha?.slice(0, SHORT_SHA_LENGTH);

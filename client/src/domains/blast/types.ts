@@ -4,6 +4,21 @@ export interface IBlastMapMessage {
   values?: { count: number };
 }
 
+/** The message keys in the `blast` namespace of the alert about a rebuild. */
+export interface IRebuildAlertKeys {
+  title: string;
+  /** Absent when the title says it all. */
+  text?: string;
+}
+
+/** The rebuild of a repo's index, as the card and its owner see it. */
+export interface IRebuildIndex {
+  rebuild: () => void;
+  isRebuilding: boolean;
+  /** Why the latest rebuild didn't work; null when it succeeded or is running. */
+  rebuildError: Error | null;
+}
+
 /* The blast radius graph. Every id is unique across all kinds of box. */
 
 export interface IBlastSymbolBox {

@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
 import type { ReactNode } from "react";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { NextIntlClientProvider } from "next-intl";
 import { LOCALE, loadMessages } from "@/i18n/load-messages";
@@ -102,8 +102,7 @@ function stubApi() {
 }
 
 /** The page with the app's own query client, so cached data stays fresh unless something reloads it. */
-function renderPage() {
-  const queryClient = createQueryClient();
+function renderPage(queryClient = createQueryClient()) {
   const buildTree = () => {
     return (
       <QueryClientProvider client={queryClient}>
@@ -116,6 +115,7 @@ function renderPage() {
   const view = render(buildTree());
 
   return {
+    leave: view.unmount,
     openTab: (tab: string) => {
       searchString = `tab=${tab}`;
       view.rerender(buildTree());
@@ -149,6 +149,84 @@ describe("PR page — the Blast Radius card", () => {
     // The app's query client retries once before the map fails.
     expect(await screen.findByText(getMessage("blast.loadFailed"), {}, { timeout: 4_000 })).toBeInTheDocument();
     expect(description).toBeInTheDocument();
+  });
+});
+
+describe("PR page — the alert of a failed rebuild", () => {
+  const MINUTE = 60_000;
+  const FAILURE = "The rebuild failed: the code couldn't be downloaded.";
+
+  /** Serves the page; every rebuild fails with `download_failed`. */
+  function stubFailingRebuild() {
+    vi.stubGlobal("fetch", async (url: string) => {
+      const path = new URL(url).pathname;
+      const answers: Record<string, unknown> = {
+        ...BLAST_ANSWERS,
+        "/repos/r1/pulls": [PR],
+        "/pulls/pr-1": PR,
+        "/pulls/pr-1/intent": { intent: null, is_outdated: false, is_generating: false },
+        "/repos/r1/resync": { status: "accepted", jobId: "job-1" },
+        "/repos/r1/index-state": {
+          updatedAt: "2026-01-01T00:00:00Z",
+          resync: { id: "job-1", state: "failed", reason: "download_failed" },
+        },
+      };
+
+      return new Response(JSON.stringify(answers[path] ?? []), { status: 200 });
+    });
+  }
+
+  async function advance(ms: number) {
+    await act(() => vi.advanceTimersByTimeAsync(ms));
+    await act(() => vi.advanceTimersByTimeAsync(10));
+  }
+
+  function getCard() {
+    return within(screen.getByRole("region", { name: getMessage("blast.title") }));
+  }
+
+  /** Opens the page and runs a rebuild until its alert shows. From there the timers are fake. */
+  async function failRebuild() {
+    stubFailingRebuild();
+    const queryClient = createQueryClient();
+    const page = renderPage(queryClient);
+    const button = await screen.findByRole("button", { name: getMessage("blast.rebuild.button") });
+    vi.useFakeTimers();
+
+    fireEvent.click(button);
+    await advance(2_100);
+
+    expect(getCard().getByRole("alert")).toHaveTextContent(FAILURE);
+
+    return { page, queryClient };
+  }
+
+  it("keeps the alert while the user is on another tab for more than 5 minutes", async () => {
+    const { page } = await failRebuild();
+
+    page.openTab("findings");
+    await advance(6 * MINUTE);
+    expect(screen.queryByRole("region", { name: getMessage("blast.title") })).not.toBeInTheDocument();
+
+    page.openTab("overview");
+    await advance(100);
+
+    expect(getCard().getByRole("alert")).toHaveTextContent(FAILURE);
+  });
+
+  it.each<[string, number, boolean]>([
+    ["keeps the alert for a user who comes back after 4 minutes", 4 * MINUTE, true],
+    ["drops the alert 5 minutes after the user left the PR page", 5 * MINUTE + 1_000, false],
+  ])("%s", async (_name, awayMs, hasAlert) => {
+    const { page, queryClient } = await failRebuild();
+
+    page.leave();
+    await advance(awayMs);
+    renderPage(queryClient);
+    await advance(100);
+
+    expect(getCard().getByRole("button", { name: getMessage("blast.rebuild.button") })).toBeInTheDocument();
+    expect(getCard().queryAllByRole("alert")).toHaveLength(hasAlert ? 1 : 0);
   });
 });
 

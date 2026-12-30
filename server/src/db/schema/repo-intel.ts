@@ -123,8 +123,9 @@ export const fileRank = pgTable(
 /**
  * Rendered repo-map cache, keyed by (repoId, commitSha, tokenBudget). The map
  * text is deterministic per HEAD + budget, which keeps it a stable prompt-cache
- * prefix. Invalidated by `runIncremental` when the SHA moves and by
- * the `ON DELETE CASCADE` when the repo is removed.
+ * prefix. A build after a code change replaces the repo's rows. A re-sync
+ * without one copies the previous commit's rows to the new commit and keeps only
+ * those two commits. The `ON DELETE CASCADE` removes them with the repo.
  */
 export const repoMapCache = pgTable(
   'repo_map_cache',

@@ -58,4 +58,5 @@ This project wins over the skill:
 - Query keys, polling, what to refresh after an action, live log → read `docs/data-flow.md`
 - Changing the Agent runs tab or the findings popover → read `specs/agent-runs-tab.md`
 - Building a component — check what the kit already provides → read `src/vendor/ui/README.md`
+- Designing or building a page or a card: which UI element fits the situation → read `docs/ui-patterns.md`
 - Need an endpoint's request/response shape → read `../server/README.md`

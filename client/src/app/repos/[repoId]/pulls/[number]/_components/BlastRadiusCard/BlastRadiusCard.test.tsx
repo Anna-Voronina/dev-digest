@@ -2,12 +2,15 @@ import { describe, it, expect, afterEach, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NextIntlClientProvider } from "next-intl";
-import type { BlastRadiusResponse } from "@devdigest/shared";
+import type { BlastRadiusResponse, RepoResync, ResyncFailureReason } from "@devdigest/shared";
 import { getBlastRadiusQueryOptions } from "@/domains/blast/queries";
 import { LOCALE, loadMessages } from "@/i18n/load-messages";
+import { createQueryClient } from "@/lib/providers";
+import { notify } from "@/lib/toast";
 import { createBlast, createCaller, createHistory, createImpact } from "@/test/blast";
 import { getMessage, renderWithProviders } from "@/test/render";
 import { BlastRadiusCard } from "./BlastRadiusCard";
+import { useRebuildIndex } from "./useRebuildIndex";
 
 const COMPLETE = { files_total: 2, files_saved: 2, files_not_indexed: 0 };
 
@@ -15,6 +18,7 @@ afterEach(() => {
   cleanup();
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 function getBlastMessage(key: string): string {
@@ -26,8 +30,16 @@ function respondJson(body: unknown, status = 200): Response {
 }
 
 /** Serves the card's requests; `answerMap` may answer later. */
-function stubApi(answerMap: () => Response | Promise<Response>, answerResync = () => respondJson({ status: "queued" })) {
-  const state = { updatedAt: "2026-01-01T00:00:00Z" };
+function stubApi(
+  answerMap: () => Response | Promise<Response>,
+  answerResync: () => Response | Promise<Response> = () => {
+    return respondJson({ status: "accepted", jobId: "job-1" });
+  },
+) {
+  const state: { updatedAt: string; resync: RepoResync } = {
+    updatedAt: "2026-01-01T00:00:00Z",
+    resync: { id: "job-1", state: "running", reason: null },
+  };
   const fetchMock = vi.fn(async (url: string) => {
     const path = new URL(url).pathname;
 
@@ -57,13 +69,33 @@ function stubMap(overrides: Partial<BlastRadiusResponse> = {}) {
   return stubApi(() => respondJson(createBlast(overrides)));
 }
 
+interface IOwnedCardProps {
+  prId: string;
+  headSha: string;
+  paths: string[];
+}
+
+/** The card as the PR page renders it: the owner of the rebuild passes it in. */
+function OwnedCard({ prId, headSha, paths }: IOwnedCardProps) {
+  const rebuildIndex = useRebuildIndex("r1");
+
+  return (
+    <BlastRadiusCard
+      prId={prId}
+      repoFullName="acme/app"
+      headSha={headSha}
+      paths={paths}
+      rebuildIndex={rebuildIndex}
+    />
+  );
+}
+
 function createCard(prId = "pr-1", headSha = "head", paths = ["src/sum.ts"]) {
-  return <BlastRadiusCard prId={prId} repoId="r1" repoFullName="acme/app" headSha={headSha} paths={paths} />;
+  return <OwnedCard prId={prId} headSha={headSha} paths={paths} />;
 }
 
 /** The card with a query client that the test can read, and a way to swap the card. */
-function renderWithClient() {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+function renderWithClient(queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   const wrap = (card: React.ReactNode) => (
     <QueryClientProvider client={queryClient}>
       <NextIntlClientProvider locale={LOCALE} messages={loadMessages(LOCALE)} timeZone="UTC">
@@ -624,7 +656,12 @@ describe("BlastRadiusCard — rebuilding the index", () => {
       button,
       finish: async (next: BlastRadiusResponse) => {
         map = next;
-        api.state.updatedAt = "2026-01-02T00:00:00Z";
+        api.state.resync = { id: "job-1", state: "done", reason: null };
+        await act(() => vi.advanceTimersByTimeAsync(2_100));
+      },
+      fail: async (reason: ResyncFailureReason, next: BlastRadiusResponse = map) => {
+        map = next;
+        api.state.resync = { id: "job-1", state: "failed", reason };
         await act(() => vi.advanceTimersByTimeAsync(2_100));
       },
     };
@@ -705,9 +742,9 @@ describe("BlastRadiusCard — rebuilding the index", () => {
 
     await act(() => vi.advanceTimersByTimeAsync(8_000));
 
-    expect(screen.getByRole("alert")).toHaveTextContent(
-      "The rebuild is taking longer than 3 minutes. It may still be running, so reload the page later.",
-    );
+    const alert = screen.getByRole("alert");
+    expect(within(alert).getByText("The rebuild is taking longer than 3 minutes.")).toBeInTheDocument();
+    expect(within(alert).getByText("It may still be running, so reload the page later.")).toBeInTheDocument();
     expect(rebuild.api.countRequests("/blast")).toBe(2);
     expect(screen.getByText(getCommitText())).toBeInTheDocument();
   });
@@ -753,5 +790,277 @@ describe("BlastRadiusCard — rebuilding the index", () => {
 
     expect(screen.queryByRole("note")).not.toBeInTheDocument();
     expect(document.activeElement).toBe(focused);
+  });
+
+  /** The texts of the specification, split into the alert's title and its line. */
+  const FAILURES: [ResyncFailureReason, string, string | null][] = [
+    [
+      "download_failed",
+      "The rebuild failed: the code couldn't be downloaded.",
+      "Check your connection and the GitHub token in Settings.",
+    ],
+    [
+      "not_cloned",
+      "The rebuild failed: the repository isn't cloned yet.",
+      "If you just added it, wait a moment. Otherwise, use the refresh button on the pull request list to clone it.",
+    ],
+    ["index_build_failed", "The rebuild failed: the index couldn't be built.", null],
+  ];
+
+  it.each(FAILURES)(
+    "shows the text of `%s` in one alert, between the warning and the list",
+    async (reason, title, line) => {
+      const rebuild = await startRebuild(INCOMPLETE_MAP);
+
+      await rebuild.fail(reason);
+
+      const alert = screen.getByRole("alert");
+      expect(within(alert).getByText(title)).toBeInTheDocument();
+      if (line) {
+        expect(within(alert).getByText(line)).toBeInTheDocument();
+      }
+      expect(alert.textContent).toBe(`${title}${line ?? ""}`);
+      expect(screen.getByRole("note").compareDocumentPosition(alert) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(alert.compareDocumentPosition(getRow("sum")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(screen.getByText(getCommitText())).toBeInTheDocument();
+    },
+  );
+
+  it("reloads every loaded map after a failed index build, and only then shows the alert", async () => {
+    let answerMap: () => Response | Promise<Response> = () => {
+      return respondJson(createBlast());
+    };
+    const api = stubApi(() => {
+      return answerMap();
+    });
+    const card = renderWithClient();
+    const button = await screen.findByRole("button", { name: getBlastMessage("rebuild.button") });
+    const otherKey = getBlastRadiusQueryOptions("pr-9", "head", ["a.ts"]).queryKey;
+    card.queryClient.setQueryData(otherKey, createBlast());
+    vi.useFakeTimers();
+    fireEvent.click(button);
+    await act(() => vi.advanceTimersByTimeAsync(10));
+    let release: (response: Response) => void = () => {};
+    answerMap = () => {
+      return new Promise<Response>((resolve) => {
+        return release = resolve;
+      });
+    };
+
+    api.state.resync = { id: "job-1", state: "failed", reason: "index_build_failed" };
+    await act(() => vi.advanceTimersByTimeAsync(2_100));
+
+    expect(api.countRequests("/blast")).toBe(2);
+    expect(card.queryClient.getQueryState(otherKey)?.isInvalidated).toBe(true);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+    await act(async () => release(respondJson(createBlast({ indexed_sha: "fff0000aaa" }))));
+    await act(() => vi.advanceTimersByTimeAsync(10));
+
+    expect(screen.getByRole("alert")).toHaveTextContent("The rebuild failed: the index couldn't be built.");
+    expect(screen.getByText(getCommitText("fff0000"))).toBeInTheDocument();
+  });
+
+  it.each(["download_failed", "not_cloned"] as const)("reloads no map after `%s`", async (reason) => {
+    const rebuild = await startRebuild({});
+    const key = getBlastRadiusQueryOptions("pr-1", "head", ["src/sum.ts"]).queryKey;
+
+    await rebuild.fail(reason);
+
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+    expect(rebuild.api.countRequests("/blast")).toBe(1);
+    expect(rebuild.card.queryClient.getQueryState(key)?.isInvalidated).toBe(false);
+  });
+
+  it("shows the warning, the unknown commit, the button and the alert for a damaged index", async () => {
+    const rebuild = await startRebuild({});
+
+    await rebuild.fail(
+      "index_build_failed",
+      createBlast({ degraded: true, reason: "index_failed", indexed_sha: null, downstream: [] }),
+    );
+
+    const warning = screen.getByRole("note");
+    expect(within(warning).getByText("Indexing the repository failed.")).toBeInTheDocument();
+    expect(within(warning).getByRole("button", { name: getBlastMessage("rebuild.button") })).toBeInTheDocument();
+    expect(screen.getByText("Indexed commit unknown")).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("The rebuild failed: the index couldn't be built.");
+  });
+
+  it("shows only the warning, no alert, when the rebuilt index is incomplete", async () => {
+    const rebuild = await startRebuild({});
+
+    await rebuild.finish(createBlast(INCOMPLETE_MAP));
+
+    expect(screen.getByRole("note")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("removes the alert when the user starts another rebuild", async () => {
+    const rebuild = await startRebuild({});
+    await rebuild.fail("download_failed");
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+    rebuild.api.state.resync = { id: "job-1", state: "running", reason: null };
+
+    fireEvent.click(screen.getByRole("button", { name: getBlastMessage("rebuild.button") }));
+    await act(() => vi.advanceTimersByTimeAsync(10));
+
+    expect(screen.getByText("Rebuilding…")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+});
+
+describe("BlastRadiusCard — toasts around a rebuild", () => {
+  const ALERT_TITLES = {
+    download_failed: "The rebuild failed: the code couldn't be downloaded.",
+    not_cloned: "The rebuild failed: the repository isn't cloned yet.",
+    index_build_failed: "The rebuild failed: the index couldn't be built.",
+    notStarted: "The rebuild couldn't be started.",
+    timeout: "The rebuild is taking longer than 3 minutes.",
+  };
+  const DATABASE_ERROR = "The database is down";
+
+  function failWithServerError(): Response {
+    return respondJson({ error: { message: DATABASE_ERROR } }, 500);
+  }
+
+  function failNetwork(): Promise<Response> {
+    return Promise.reject(new TypeError("Failed to fetch"));
+  }
+
+  /** The loaded card with the app's own query client, which decides what gets a toast. */
+  async function loadWithToasts(answerResync?: () => Response | Promise<Response>) {
+    const toast = vi.spyOn(notify, "error").mockImplementation(() => {});
+    let answerMap: () => Response | Promise<Response> = () => respondJson(createBlast());
+    const api = stubApi(() => answerMap(), answerResync);
+    const card = renderWithClient(createQueryClient());
+    const button = await screen.findByRole("button", { name: getBlastMessage("rebuild.button") });
+    vi.useFakeTimers();
+
+    /** Long enough for the poll, a reload and its one retry. */
+    const advance = async (ms = 5_000) => {
+      await act(() => vi.advanceTimersByTimeAsync(ms));
+      await act(() => vi.advanceTimersByTimeAsync(10));
+    };
+
+    return {
+      api,
+      toast,
+      advance,
+      answerMapWith: (next: () => Response | Promise<Response>) => {
+        answerMap = next;
+      },
+      startRebuild: async () => {
+        fireEvent.click(button);
+        await act(() => vi.advanceTimersByTimeAsync(10));
+      },
+      endRebuild: (state: "done" | "failed", reason: ResyncFailureReason | null = null) => {
+        api.state.resync = { id: "job-1", state, reason };
+      },
+      /** A later load of the same map, not started by a rebuild. */
+      reloadMap: async () => {
+        await act(async () => {
+          void card.queryClient.invalidateQueries();
+        });
+        await advance();
+      },
+    };
+  }
+
+  it.each<[string, () => Response | Promise<Response>, string]>([
+    ["the server can't be reached", failNetwork, "Cannot reach the DevDigest engine"],
+    ["the server answers with an error", failWithServerError, DATABASE_ERROR],
+  ])(
+    "shows a toast when the map can't be reloaded after a failed index build, because %s",
+    async (_name, answer, message) => {
+      const page = await loadWithToasts();
+      await page.startRebuild();
+      page.answerMapWith(answer);
+
+      page.endRebuild("failed", "index_build_failed");
+      await page.advance();
+
+      expect(page.toast).toHaveBeenCalledTimes(1);
+      expect(page.toast).toHaveBeenCalledWith(expect.stringContaining(message));
+      expect(screen.getByRole("alert")).toHaveTextContent(ALERT_TITLES.index_build_failed);
+      expect(screen.getByText(getCommitText())).toBeInTheDocument();
+      expect(getRow("sum")).toBeInTheDocument();
+    },
+  );
+
+  it.each(["download_failed", "not_cloned", "index_build_failed"] as const)(
+    "shows the alert and no toast for `%s`",
+    async (reason) => {
+      const page = await loadWithToasts();
+      await page.startRebuild();
+
+      page.endRebuild("failed", reason);
+      await page.advance();
+
+      expect(screen.getByRole("alert")).toHaveTextContent(ALERT_TITLES[reason]);
+      expect(page.toast).not.toHaveBeenCalled();
+
+      // The toast can happen on this page: a later load of the map that fails shows one.
+      page.answerMapWith(failWithServerError);
+      await page.reloadMap();
+      expect(page.toast).toHaveBeenCalledWith(DATABASE_ERROR);
+    },
+  );
+
+  it.each<[string, () => Response | Promise<Response>]>([
+    ["the server can't be reached", failNetwork],
+    ["the server answers with an error", failWithServerError],
+    ["the answer has no ID", () => respondJson({ status: "accepted" })],
+  ])("shows the alert and no toast when the rebuild can't be started because %s", async (_name, answerResync) => {
+    const page = await loadWithToasts(answerResync);
+
+    await page.startRebuild();
+    await page.advance();
+
+    expect(screen.getByRole("alert")).toHaveTextContent(ALERT_TITLES.notStarted);
+    expect(page.toast).not.toHaveBeenCalled();
+
+    page.answerMapWith(failWithServerError);
+    await page.reloadMap();
+    expect(page.toast).toHaveBeenCalledWith(DATABASE_ERROR);
+  });
+
+  it.each<[string, () => Response | Promise<Response>]>([
+    ["the server can't be reached", failNetwork],
+    ["the server answers with an error", failWithServerError],
+  ])(
+    "adds no toast when the reload after 3 minutes fails because %s, but a later load of the map does",
+    async (_name, answer) => {
+      const page = await loadWithToasts();
+      await page.startRebuild();
+      page.answerMapWith(answer);
+
+      await page.advance(3 * 60_000);
+      await page.advance();
+
+      // The first load, the reload and its retry.
+      expect(page.api.countRequests("/blast")).toBe(3);
+      expect(screen.getByRole("alert")).toHaveTextContent(ALERT_TITLES.timeout);
+      expect(getRow("sum")).toBeInTheDocument();
+      expect(page.toast).not.toHaveBeenCalled();
+
+      await page.reloadMap();
+
+      expect(page.api.countRequests("/blast")).toBe(5);
+      expect(page.toast).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("shows a toast when the map can't be reloaded after a successful rebuild", async () => {
+    const page = await loadWithToasts();
+    await page.startRebuild();
+    page.answerMapWith(failWithServerError);
+
+    page.endRebuild("done");
+    await page.advance();
+
+    expect(page.toast).toHaveBeenCalledTimes(1);
+    expect(page.toast).toHaveBeenCalledWith(DATABASE_ERROR);
+    expect(screen.queryByText(ALERT_TITLES.index_build_failed)).not.toBeInTheDocument();
   });
 });

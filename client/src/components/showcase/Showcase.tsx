@@ -27,6 +27,9 @@ import {
   ErrorState,
   Skeleton,
   Markdown,
+  LoadingButton,
+  NoMatches,
+  BreakablePath,
   Drawer,
   Modal,
   Tabs,
@@ -160,15 +163,40 @@ export function Gallery() {
         </div>
       </Group>
 
+      <Group title="Lists and paths">
+        <LoadingButton kind="secondary" isLoading={false} onClick={() => {}}>
+          Retry
+        </LoadingButton>
+        <LoadingButton kind="tertiary" isLoading onClick={() => {}} label="Reloading" />
+        <div style={s.w300}>
+          <NoMatches
+            isShown
+            announcement="No items match."
+            title="No items match “abc”"
+            description="The filter looks at names only."
+            clearLabel="Clear filter"
+            onClear={() => {}}
+          />
+        </div>
+        <div style={s.w240} className="mono">
+          <BreakablePath path="packages/review-engine/docs/structured-output.md" />
+        </div>
+      </Group>
+
       <Group title="Alerts">
         <div style={s.w420}>
-          <Alert tone="warn" title="The map may be incomplete">
+          <Alert variant="info">
+            <p>Order matters — earlier items appear earlier in the prompt.</p>
+          </Alert>
+        </div>
+        <div style={s.w420}>
+          <Alert variant="warning" title="The map may be incomplete">
             <p>3 changed code files aren&apos;t in the index.</p>
           </Alert>
         </div>
         <div style={s.w420}>
           <Alert
-            tone="crit"
+            variant="error"
             title="Injection detected"
             action={
               <Button kind="secondary" size="sm">

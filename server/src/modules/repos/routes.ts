@@ -18,7 +18,7 @@ import { RepoService } from './service.js';
  */
 export default async function reposRoutes(appBase: FastifyInstance) {
   const app = appBase.withTypeProvider<ZodTypeProvider>();
-  const service = new RepoService(app.container);
+  const service = new RepoService(app.container, app.log);
 
   // Register the clone job handler once.
   service.registerCloneJobHandler();

@@ -13,3 +13,7 @@ export interface BlastIndexReader {
 export interface BlastLogger {
   info(details: object, message: string): void;
 }
+
+export interface BlastErrorLogger {
+  error(details: object, message: string): void;
+}

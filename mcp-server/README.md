@@ -94,6 +94,8 @@ A finished review, with made-up values. The server sends it as compact JSON, and
 }
 ```
 
+Findings that you dismissed in DevDigest are left out, also from the counts. The counts cover all other findings, whatever `min_severity` and `offset` are.
+
 A blast radius, with made-up values:
 
 ```json
@@ -118,8 +120,6 @@ A blast radius, with made-up values:
   "symbols_without_callers": [{ "symbol": "parsePrice", "file": "src/money.ts" }]
 }
 ```
-
-Findings that you dismissed in DevDigest are left out, also from the counts. The counts cover all other findings, whatever `min_severity` and `offset` are.
 
 ## Cost
 

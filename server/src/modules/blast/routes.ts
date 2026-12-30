@@ -33,7 +33,7 @@ export default async function blastRoutes(appBase: FastifyInstance) {
     async (req) => {
       const { workspaceId } = await getContext(app.container, req);
 
-      return service.getPriorPulls(workspaceId, req.params.id);
+      return service.getPriorPulls(workspaceId, req.params.id, req.log);
     },
   );
 }

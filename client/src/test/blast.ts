@@ -2,15 +2,15 @@
    and builders for other maps. */
 import type { BlastRadiusResponse, BlastSymbolImpact, PrHistoryResponse } from "@devdigest/shared";
 
-type Caller = BlastSymbolImpact["callers"][number];
+type CallerType = BlastSymbolImpact["callers"][number];
 
-export function createCaller(file: string, overrides: Partial<Caller> = {}): Caller {
+export function createCaller(file: string, overrides: Partial<CallerType> = {}): CallerType {
   return { name: "handle", file, line: 3, is_test: false, endpoints: [], crons: [], ...overrides };
 }
 
 export function createImpact(
   symbol: string,
-  callers: Caller[],
+  callers: CallerType[],
   overrides: Partial<BlastSymbolImpact> = {},
 ): BlastSymbolImpact {
   return {

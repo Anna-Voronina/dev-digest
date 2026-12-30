@@ -1,6 +1,6 @@
 ---
 name: engineering-insights
-description: "Captures non-obvious engineering insights into the INSIGHTS.md of the module the work touched (client, server incl. repo-intel, reviewer-core, e2e, mcp-server). Use the moment you hit something a future agent would otherwise relearn — a gotcha, a working approach, a dead end, a codebase convention, a tool/library quirk, a recurring error and its fix, or an open question — and again at the end of a meaningful task, when the user says \"wrap up\" or \"retro\", or on /engineering-insights. Reads the file first, never duplicates, writes only specific file-grounded entries, append-only once an entry is on main."
+description: "Captures non-obvious engineering insights into the INSIGHTS.md of the module the work touched (client, server incl. repo-intel, reviewer-core, e2e, mcp-server). Use the moment you hit something a future agent would otherwise relearn — a gotcha, a working approach, a dead end, a codebase convention, a tool/library quirk, a recurring error and its fix, or an open question — and again at the end of a meaningful task, when the user says \"wrap up\", or on /engineering-insights. Reads the file first, never duplicates, writes only specific file-grounded entries, append-only once an entry is on main."
 ---
 
 # Engineering Insights

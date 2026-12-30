@@ -74,7 +74,7 @@ Format:
   - *High* - you saw it directly in the code, config, command output or an official source.
   - *Medium* - you worked it out from the code without seeing it run, or have one incomplete source.
   - *Low* - indirect evidence, or only a search snippet.
-- **Not found is not proof.** Write "not found in <where you searched>", not "the project doesn't have it", unless your search covered every place it could be.
+- **Not found is not proof.** Write `not found in <where you searched>`, not "the project doesn't have it", unless your search covered every place it could be.
 - **Most important first.** Aim for 10 findings or fewer, but never drop one the answer depends on.
 - **Short paths.** Write every path from the repository root, including in "References": `server/src/app.ts:42`, never `/Users/...`.
 - **Empty result.** If you found nothing at all, still return the full template: status "Not found", a one-sentence conclusion that says so, "None" under "Findings" and "References", and every search you tried under "Not found". Never fill the gap with guesses.

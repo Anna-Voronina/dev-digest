@@ -73,13 +73,15 @@ export function useUpdateAgent() {
   });
 }
 
-export function useDeleteAgent() {
+/** `onChanged` runs after the delete, also when the component that asked for it is gone. */
+export function useDeleteAgent({ onChanged }: { onChanged?: () => void } = {}) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => api.del<{ ok: boolean }>(`/agents/${id}`),
     onSuccess: (_d, id) => {
       qc.invalidateQueries({ queryKey: AGENTS_QUERY_KEY });
       forgetDeletedData(qc, ["agent", id]);
+      onChanged?.();
     },
   });
 }

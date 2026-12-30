@@ -7,7 +7,7 @@ import React from "react";
 import { useTranslations } from "next-intl";
 import { BLAST_GRAPH_SIZES, BLAST_KIND_TEXT_CLASSES } from "@/domains/blast/constants";
 import type { BlastColumnKind, IBlastBoxState, IBlastGraph } from "@/domains/blast/types";
-import { getHighlightedIds, layoutBlastGraph, listConnectedNames } from "@/domains/blast/utils";
+import { buildConnectedNames, getHighlightedIds, layoutBlastGraph } from "@/domains/blast/utils";
 import { FileBox } from "../FileBox";
 import { TextBox } from "../TextBox";
 
@@ -30,11 +30,9 @@ export function BlastGraph({ graph, repoFullName, indexedSha }: IBlastGraphProps
     return layoutBlastGraph(graph);
   }, [graph]);
   const connectedNames = React.useMemo(() => {
-    const labelledBoxes = [...graph.symbols, ...graph.endpoints, ...graph.crons];
-
     return new Map(
-      labelledBoxes.map((box) => {
-        return [box.id, listConnectedNames(graph, box.id).join(", ")];
+      [...buildConnectedNames(graph)].map(([boxId, names]) => {
+        return [boxId, names.join(", ")];
       }),
     );
   }, [graph]);

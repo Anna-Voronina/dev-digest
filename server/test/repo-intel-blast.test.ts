@@ -6,6 +6,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { RepoIntelService } from '../src/modules/repo-intel/service.js';
 import { INDEXER_VERSION } from '../src/modules/repo-intel/constants.js';
 import type { IndexState } from '../src/modules/repo-intel/types.js';
+import { runningIndexBuilds } from '../src/modules/repo-intel/index-builds.js';
 import type { Container } from '../src/platform/container.js';
 
 interface FakeSymbol {
@@ -82,7 +83,7 @@ function createService(index: FakeIndex) {
   const service = new RepoIntelService(container);
   (service as unknown as { repo: unknown }).repo = repository;
 
-  return { service, codeIndex };
+  return { service, codeIndex, repository };
 }
 
 /** One caller per file, each from its own function. */
@@ -249,4 +250,73 @@ describe('getBlastRadius: an index that is missing or incomplete', () => {
     expect(blast.indexStatus).toBe('full');
     expect(blast.indexedSha).toBe('abc123');
   });
+});
+
+describe('getBlastRadius: while a build replaces the index', () => {
+  const CONTENT: FakeIndex = {
+    symbols: [{ path: 'src/a.ts', name: 'go' }],
+    references: [{ fromPath: 'src/use.ts', toSymbol: 'go', declFile: 'src/a.ts', line: 2 }],
+  };
+  const SAVED_MARK: Partial<IndexState> = { status: 'failed', lastIndexedSha: '', degradedReason: 'index_failed' };
+  const BEFORE: IndexState = {
+    repoId: 'r1',
+    status: 'full',
+    lastIndexedSha: 'sha-before',
+    filesIndexed: 1,
+    filesSkipped: 0,
+    durationMs: 1,
+    indexerVersion: INDEXER_VERSION,
+    updatedAt: new Date(0),
+  };
+
+  it('gives an empty map without a commit for a saved `failed` state', async () => {
+    const { service } = createService({ ...CONTENT, state: SAVED_MARK });
+
+    const blast = await service.getBlastRadius('r1', ['src/a.ts']);
+
+    expect(blast).toMatchObject({ reason: 'index_failed', indexedSha: null, callers: [], changedSymbols: [] });
+  });
+
+  it.each(['before the read', 'between the two looks at the memory'] as const)(
+    'uses the kept state when the build starts %s',
+    async (moment) => {
+      const { service, repository } = createService({ ...CONTENT, state: SAVED_MARK });
+      let finishBuild: () => void = () => {};
+      const startBuild = () => {
+        return runningIndexBuilds.run('r1', () => {
+          return new Promise<void>((resolve) => {
+            finishBuild = resolve;
+          });
+        });
+      };
+      let build: Promise<void> | undefined;
+      const keepBefore = () => {
+        build = startBuild();
+        runningIndexBuilds.keepState('r1', BEFORE);
+      };
+
+      if (moment === 'before the read') {
+        keepBefore();
+      } else {
+        const readSaved = repository.tryGetIndexState;
+        repository.tryGetIndexState = async () => {
+          // The memory was empty at the first look, and the database already has the mark.
+          keepBefore();
+
+          return readSaved();
+        };
+      }
+
+      try {
+        const blast = await service.getBlastRadius('r1', ['src/a.ts']);
+
+        expect(blast.reason).toBeUndefined();
+        expect(blast.indexedSha).toBe('sha-before');
+        expect(blast.callers).toHaveLength(1);
+      } finally {
+        finishBuild();
+        await build;
+      }
+    },
+  );
 });

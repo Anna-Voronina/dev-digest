@@ -21,7 +21,6 @@
  * This keeps signatures natural (no `{ degraded, data }` wrappers at call sites)
  * while still guaranteeing every consumer can fall back without throwing.
  */
-
 export type IndexStatus = 'full' | 'partial' | 'degraded' | 'failed';
 
 export type DegradedReason =
@@ -44,13 +43,25 @@ export interface IndexResult {
   reason?: string;
 }
 
+/** The values that are saved for an index. */
+export interface SavedIndexValues {
+  repoId: string;
+  lastIndexedSha: string;
+  indexerVersion: number;
+  status: IndexStatus;
+  filesIndexed: number;
+  filesSkipped: number;
+  stats: Record<string, unknown>;
+}
+
 export interface IndexState extends IndexResult {
   repoId: string;
   lastIndexedSha: string;
   indexerVersion: number;
   updatedAt: Date;
-  /** True when the layer is running on the ripgrep fallback. */
+  /** True when there is no usable index: none was saved, or its status is `degraded` or `failed`. */
   degraded?: boolean;
+  /** Why there is no usable index, or why a `partial` one is incomplete. */
   degradedReason?: DegradedReason;
 }
 

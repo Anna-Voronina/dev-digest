@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { DocumentProblem } from './project-context.js';
 
 /**
  * Run trace. The ENTIRE trace of one run is persisted as a SINGLE
@@ -44,6 +45,27 @@ export const SkillBlock = z.object({
 });
 export type SkillBlock = z.infer<typeof SkillBlock>;
 
+/** One document as it was placed in the prompt. */
+export const DocumentBlock = z.object({
+  path: z.string(),
+  tokens: z.number().int(),
+  /** The exact text between the untrusted tags, its first line with the path included. */
+  text: z.string(),
+});
+export type DocumentBlock = z.infer<typeof DocumentBlock>;
+
+export const SentDocument = z.object({
+  path: z.string(),
+  tokens: z.number().int(),
+  from_agent: z.boolean(),
+  /** Names of the active skills that brought it. */
+  skills: z.array(z.string()),
+});
+export type SentDocument = z.infer<typeof SentDocument>;
+
+export const SkippedDocument = z.object({ path: z.string(), reason: DocumentProblem });
+export type SkippedDocument = z.infer<typeof SkippedDocument>;
+
 export const PromptAssembly = z.object({
   system: z.string(),
   skills: z.string().nullish(),
@@ -51,6 +73,7 @@ export const PromptAssembly = z.object({
   skill_blocks: z.array(SkillBlock).nullish(),
   memory: z.string().nullish(),
   specs: z.string().nullish(),
+  document_blocks: z.array(DocumentBlock).nullish(),
   /** Callers-of-changed-symbols digest (T1.3); null when absent. */
   callers: z.string().nullish(),
   /** Repo skeleton / map (T3); null when absent. Enables per-slot token
@@ -97,6 +120,9 @@ export const RunTrace = z.object({
   raw_output: z.string(),
   memory_pulled: z.array(MemoryPulled),
   specs_read: z.array(z.string()),
+  /** Absent on traces from before this feature, like `documents_skipped`. */
+  documents_sent: z.array(SentDocument).nullish(),
+  documents_skipped: z.array(SkippedDocument).nullish(),
   log: z.array(RunLogLine),
 });
 export type RunTrace = z.infer<typeof RunTrace>;

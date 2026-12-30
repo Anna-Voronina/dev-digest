@@ -145,7 +145,7 @@ export function ConventionCard({
               aria-label={t("card.edit")}
               aria-disabled={isBusy}
               onClick={handleStartEditing}
-              className="grid size-6 shrink-0 cursor-pointer place-items-center rounded-md text-text-muted hover:bg-bg-hover hover:text-text-primary aria-disabled:cursor-not-allowed aria-disabled:opacity-60"
+              className="grid size-6 shrink-0 cursor-pointer place-items-center rounded-md text-text-muted hover:bg-bg-hover hover:text-text-primary aria-disabled:cursor-not-allowed! aria-disabled:opacity-60"
             >
               <Icon.Edit size={13} />
             </button>

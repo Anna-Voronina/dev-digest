@@ -1,7 +1,11 @@
 /** The pure rules of the `blast` module: the map's shape and order, and the choice of prior PRs. */
 import { describe, it, expect } from 'vitest';
 import { BlastRadius, BlastRadiusResponse, type PullTouchingFiles } from '@devdigest/shared';
-import { buildBlastRadius, buildPriorPulls, selectHistoryPaths } from '../src/modules/blast/helpers.js';
+import {
+  buildBlastRadius,
+  buildPriorPulls,
+  selectHistoryPaths,
+} from '../src/modules/blast/helpers.js';
 import type { IndexBlast } from '../src/modules/blast/types.js';
 
 type CallerRow = IndexBlast['callers'][number];

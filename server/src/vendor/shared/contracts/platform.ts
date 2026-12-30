@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { Provider } from './knowledge.js';
 import { FindingCategory, Severity } from './findings.js';
+import { BlastDegradedReason } from './review-api.js';
 
 /**
  * Platform / scaffolding DTOs owned by F1:
@@ -162,6 +163,47 @@ export const Repo = z.object({
 });
 export type Repo = z.infer<typeof Repo>;
 
+/** Why a re-sync failed. */
+export const ResyncFailureReason = z.enum(['download_failed', 'not_cloned', 'index_build_failed']);
+export type ResyncFailureReason = z.infer<typeof ResyncFailureReason>;
+
+/** The re-sync of a repository that was started last. `reason` is null unless it failed. */
+export const RepoResync = z.object({
+  id: z.string(),
+  state: z.enum(['running', 'done', 'failed']),
+  reason: ResyncFailureReason.nullable(),
+});
+export type RepoResync = z.infer<typeof RepoResync>;
+
+/** The answer of `POST /repos/:id/resync`. `jobId` is the ID of the re-sync; without one, it couldn't be started. */
+export const ResyncAccepted = z.union([
+  z.object({ status: z.literal('accepted'), jobId: z.string() }),
+  z.object({
+    status: z.literal('accepted'),
+    degraded: z.literal(true),
+    reason: z.literal('no_handler'),
+  }),
+]);
+export type ResyncAccepted = z.infer<typeof ResyncAccepted>;
+
+/** The answer of `GET /repos/:id/index-state`: the saved index, and the re-sync that was started last. */
+export const RepoIndexState = z.object({
+  repoId: z.string(),
+  status: z.enum(['full', 'partial', 'degraded', 'failed']),
+  filesIndexed: z.number().int(),
+  filesSkipped: z.number().int(),
+  durationMs: z.number(),
+  reason: z.string().optional(),
+  lastIndexedSha: z.string(),
+  indexerVersion: z.number().int(),
+  updatedAt: z.string(),
+  degraded: z.boolean().optional(),
+  degradedReason: BlastDegradedReason.optional(),
+  /** Null when no re-sync is known. */
+  resync: RepoResync.nullable(),
+});
+export type RepoIndexState = z.infer<typeof RepoIndexState>;
+
 // ---- Pull requests ----
 export const PrStatus = z.enum(['needs_review', 'reviewed', 'stale', 'open', 'closed', 'merged']);
 export type PrStatus = z.infer<typeof PrStatus>;
@@ -269,23 +311,6 @@ export const PrCommentInput = z.object({
   in_reply_to: z.number().int().optional(),
 });
 export type PrCommentInput = z.infer<typeof PrCommentInput>;
-
-// ---- Project Context ----
-export const SpecFile = z.object({
-  path: z.string(),
-  content: z.string().nullish(),
-  size: z.number().int().nullish(),
-  updated_at: z.string().nullish(),
-});
-export type SpecFile = z.infer<typeof SpecFile>;
-
-export const IndexStatus = z.object({
-  status: z.enum(['idle', 'cloning', 'parsing', 'embedding', 'done', 'error']),
-  pct: z.number().min(0).max(100),
-  message: z.string().nullish(),
-  chunks_indexed: z.number().int().nullish(),
-});
-export type IndexStatus = z.infer<typeof IndexStatus>;
 
 // ---- Run request (review trigger; owned by A2, contract lives here) ----
 export const RunRequest = z.object({

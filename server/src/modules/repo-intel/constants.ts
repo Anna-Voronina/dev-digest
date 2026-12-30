@@ -5,25 +5,18 @@
 
 // --- Job kinds (registered on JobRunner; enqueued from repos/service.ts) ----
 export const INDEX_JOB_KIND = 'repo-intel-index';
-export const REFRESH_JOB_KIND = 'repo-intel-refresh';
 /** Manual "re-analyze": fetch latest from origin + incremental reindex. */
 export const RESYNC_JOB_KIND = 'repo-intel-resync';
+
+/** A second request joins a running re-sync that is at most this old. */
+export const RESYNC_JOIN_MS = 3 * 60_000;
 
 // --- Walk / parse scope -----------------------------------------------------
 /** [T1] Files we parse (diff-scoped in T1; whole walk in T2). */
 export const SUPPORTED_EXT = ['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs'] as const;
 
 /** [T1] Directories never walked. `.gitignore` is layered on top in T2 walk. */
-export const EXCLUDED_DIRS = [
-  'node_modules',
-  'dist',
-  'build',
-  'coverage',
-  '.next',
-  'out',
-  'vendor',
-  '.git',
-] as const;
+export { EXCLUDED_DIRS } from '../../platform/clone-folders.js';
 
 /** An index file, which usually only re-exports other files (a Postgres regex). */
 export const INDEX_FILE_PATTERN = `(^|/)index\\.(${SUPPORTED_EXT.map((extension) => {

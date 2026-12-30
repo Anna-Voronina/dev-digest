@@ -1,13 +1,11 @@
 import type { Container } from '../../platform/container.js';
-import { type Repo } from '@devdigest/shared';
+import { type Repo, type RepoRef } from '@devdigest/shared';
 import { AppError, NotFoundError } from '../../platform/errors.js';
 import { RepoRepository } from './repository.js';
 import { parseRepoUrl, canonicalCloneUrl, isValidRepoRef, toRepoDto } from './helpers.js';
-import { CLONE_JOB_KIND, CLONE_DEPTH } from './constants.js';
-import {
-  INDEX_JOB_KIND,
-  REFRESH_JOB_KIND,
-} from '../repo-intel/constants.js';
+import { CLONE_JOB_KIND, CLONE_DEPTH, DEFAULT_BRANCH_TIMEOUT_MS } from './constants.js';
+import { INDEX_JOB_KIND } from '../repo-intel/constants.js';
+import { withTimeout } from '../../platform/resilience.js';
 
 /**
  * F1 — repos service. Business logic for the Repositories feature:
@@ -26,17 +24,26 @@ export interface CloneJobPayload {
   url: string;
 }
 
+/** Where the clone job logs an error that doesn't fail it. */
+export interface CloneJobLogger {
+  error(details: object, message: string): void;
+}
+
 export class RepoService {
   private repo: RepoRepository;
 
-  constructor(private container: Container) {
+  constructor(
+    private container: Container,
+    private logger?: CloneJobLogger,
+  ) {
     this.repo = new RepoRepository(container.db);
   }
 
   /**
    * Register the `clone` job handler once. Authenticates the clone with the
    * stored GitHub PAT (so private repos work), clones via the GitClient adapter,
-   * then persists the resulting path + last_polled_at.
+   * then persists the resulting path + last_polled_at, after a first clone also
+   * the default branch.
    */
   registerCloneJobHandler(): void {
     this.container.jobs.register(CLONE_JOB_KIND, async (payload) => {
@@ -53,10 +60,16 @@ export class RepoService {
     if (!isValidRepoRef(owner, name)) {
       throw new AppError('invalid_repo_url', `Refusing to clone invalid repo '${owner}/${name}'`, 400);
     }
+    // A later clone job (the refresh button) leaves the saved branch alone.
+    const wasCloned = await this.repo.checkWasCloned(repoId);
     const { path } = await this.container.git.clone({ owner, name }, canonicalCloneUrl(owner, name), {
       depth: CLONE_DEPTH,
     });
-    await this.repo.updateClonePath(repoId, path);
+    const defaultBranch = wasCloned
+      ? undefined
+      : await this.findDefaultBranch(repoId, { owner, name });
+    // One update: a re-sync needs the path, so it can't come in between.
+    await this.repo.updateClonePath(repoId, path, defaultBranch);
 
     // T2.2 — kick off the indexer in the background. ENQUEUE (not call) so the
     // clone job closes immediately and the (heavier) index runs as its own
@@ -76,6 +89,20 @@ export class RepoService {
         // already succeeded, so we don't fail the job for an index-followup
         // miss. The user can hit POST /repos/:id/reindex to retry.
       }
+    }
+  }
+
+  /**
+   * The default branch that GitHub names, or `undefined`: the clone has worked,
+   * so this can't fail its job. The next re-sync saves the name then.
+   */
+  private async findDefaultBranch(repoId: string, ref: RepoRef): Promise<string | undefined> {
+    try {
+      // Bounded, because the clone path is saved only after this.
+      return await withTimeout(this.container.git.getDefaultBranch(ref), DEFAULT_BRANCH_TIMEOUT_MS);
+    } catch (error) {
+      this.logger?.error({ err: error, repoId }, "repos: the default branch couldn't be found");
+      return undefined;
     }
   }
 
@@ -111,7 +138,10 @@ export class RepoService {
     return rows.map(toRepoDto);
   }
 
-  /** Re-fetch the clone for an existing repo (enqueues a fresh `clone` job). */
+  /**
+   * Re-fetch the clone for an existing repo. Enqueues only a fresh `clone` job, which
+   * enqueues the index build itself: two builds at once could disturb each other.
+   */
   async refresh(workspaceId: string, id: string): Promise<{ status: 'refreshing' }> {
     const repo = await this.repo.getById(workspaceId, id);
     if (!repo) throw new NotFoundError('Repo not found');
@@ -121,20 +151,6 @@ export class RepoService {
       name: repo.name,
       url: canonicalCloneUrl(repo.owner, repo.name),
     } satisfies CloneJobPayload);
-    // T2.2 — also enqueue an incremental refresh. The two queue positions are
-    // independent (p-queue doesn't FIFO across kinds), but `runIncremental` is
-    // a no-op when `currentHead === lastIndexedSha`, so ordering is safe: if
-    // refresh fires before the new clone settles, it cheaply exits; if after,
-    // it picks up the new HEAD.
-    try {
-      await this.container.jobs.enqueue(workspaceId, REFRESH_JOB_KIND, {
-        repoId: repo.id,
-        owner: repo.owner,
-        name: repo.name,
-      });
-    } catch {
-      // No handler / transient enqueue failure — refresh button is best-effort.
-    }
     return { status: 'refreshing' };
   }
 

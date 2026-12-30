@@ -196,8 +196,9 @@ export class ReviewRepository implements ActiveSkillReader, SmartDiffReader, Run
     return runRepo.saveRunTrace(this.db, runId, trace);
   }
 
-  getRunTrace(runId: string): Promise<RunTrace | undefined> {
-    return runRepo.getRunTrace(this.db, runId);
+  /** One run's trace. Workspace-scoped. */
+  getRunTrace(workspaceId: string, runId: string): Promise<RunTrace | undefined> {
+    return runRepo.getRunTrace(this.db, workspaceId, runId);
   }
 
   // ---- skills for the prompt ---------------------------------------------

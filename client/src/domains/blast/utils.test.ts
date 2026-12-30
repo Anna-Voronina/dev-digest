@@ -4,6 +4,7 @@ import { createBlast, createCaller, createImpact } from "@/test/blast";
 import type { IBlastGraph, IBlastRect } from "./types";
 import {
   buildBlastGraph,
+  buildConnectedNames,
   checkCanRebuild,
   checkCanRebuildHelp,
   checkHasNamesake,
@@ -179,6 +180,54 @@ function listHighlighted(text: string): string[] {
 
   return texts.filter((candidate) => highlighted.has(findId(GRAPH, candidate))).sort();
 }
+
+describe("the names a box is connected to", () => {
+  it("gives a symbol its callers, and an endpoint or cron job the files it is reached through", () => {
+    const names = buildConnectedNames(GRAPH);
+    function getNames(text: string) {
+      return names.get(findId(GRAPH, text));
+    }
+
+    expect(getNames("sum")).toEqual([
+      "list (src/routes.ts:4)",
+      "create (src/routes.ts:9)",
+      "idle (src/quiet.ts:2)",
+    ]);
+    expect(getNames("title")).toEqual(["run (src/jobs.ts:7)", "create (src/routes.ts:11)"]);
+    // Reached through `routes.ts` three times, and listed once.
+    expect(getNames("GET /a")).toEqual(["src/routes.ts", "src/jobs.ts"]);
+    expect(getNames("GET /c")).toEqual(["src/jobs.ts"]);
+    expect(getNames("0 1 * * *")).toEqual(["src/routes.ts", "src/jobs.ts"]);
+    expect(getNames("0 2 * * *")).toEqual(["src/jobs.ts"]);
+  });
+
+  it("follows the order of the paths, not of the boxes, and has no entry for a box without paths", () => {
+    const createFileBox = (name: string) => {
+      const caller = { id: `caller:${name}`, name, file: `${name}.ts`, line: 1, isTest: false };
+
+      return { id: `file:${name}`, file: `${name}.ts`, callers: [caller] };
+    };
+    const createPathVia = (name: string) => {
+      return { symbolId: "symbol", callerId: `caller:${name}`, fileId: `file:${name}`, targetId: "endpoint" };
+    };
+
+    const names = buildConnectedNames({
+      symbols: [
+        { id: "symbol", name: "sum", kind: "function", file: "sum.ts" },
+        { id: "lonely", name: "spare", kind: "function", file: "sum.ts" },
+      ],
+      files: [createFileBox("first"), createFileBox("second")],
+      endpoints: [{ id: "endpoint", text: "GET /a" }],
+      crons: [{ id: "cron", text: "0 1 * * *" }],
+      paths: [createPathVia("second"), createPathVia("first"), createPathVia("second")],
+    });
+
+    expect([...names]).toEqual([
+      ["symbol", ["second (second.ts:1)", "first (first.ts:1)"]],
+      ["endpoint", ["second.ts", "first.ts"]],
+    ]);
+  });
+});
 
 describe("the graph", () => {
   it("has one box per file with its callers, and one per shared endpoint or cron job", () => {

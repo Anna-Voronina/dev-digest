@@ -8,7 +8,7 @@ Rules for the values that `GET /repos/:id/pulls` calculates for each PR.
 |---|---|---|
 | SCORE | `score` | The score of the newest review, from any agent |
 | FINDINGS | `findings` | The findings of the latest round: each agent's newest review, combined |
-| COST | `cost_usd` | The total of all completed runs. Full rules: [run cost tracking](../../docs/specs/run-cost-tracking.md) |
+| COST | `cost_usd` | The total of all completed runs. Full rules: [run cost tracking](../../specs/run-cost-tracking.md) |
 | STATUS | `status` | See below |
 
 These columns cover different reviews on purpose:

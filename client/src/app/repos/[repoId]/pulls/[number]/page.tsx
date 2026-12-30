@@ -14,6 +14,7 @@ import { PrDetailHeader } from "./_components/PrDetailHeader";
 import { OverviewTab } from "./_components/OverviewTab";
 import { IntentCard } from "./_components/IntentCard";
 import { BlastRadiusCard } from "./_components/BlastRadiusCard";
+import { useRebuildIndex } from "./_components/BlastRadiusCard/useRebuildIndex";
 import { FindingsTab } from "./_components/FindingsTab";
 import { DiffTab } from "./_components/DiffTab";
 import RunTraceDrawer from "./_components/RunTraceDrawer";
@@ -43,6 +44,8 @@ export default function PRDetailPage() {
   // The sticky PR header changes height, and what sticks under it has to follow.
   const { ref: headerRef, height: headerHeight } = useElementHeight();
   const repoNotFound = useRepoNotFound(repoId);
+  // Owned here and not by the card, which other tabs unmount: a failed rebuild's alert has to stay.
+  const rebuildIndex = useRebuildIndex(repoId);
   // The route is keyed by PR number, but every PR API is keyed by the row's
   // uuid — resolve number → uuid via the (cached) pulls list before fetching.
   const { data: pulls, isLoading: pullsLoading } = usePulls(repoId);
@@ -169,12 +172,12 @@ export default function PRDetailPage() {
             <BlastRadiusCard
               key={prId}
               prId={prId}
-              repoId={repoId}
               repoFullName={repoFullName}
               headSha={pr.head_sha}
               paths={pr.files.map((file) => {
                 return file.path;
               })}
+              rebuildIndex={rebuildIndex}
             />
             <OverviewTab prBody={pr.body} />
           </>

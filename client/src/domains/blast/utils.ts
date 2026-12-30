@@ -336,10 +336,10 @@ export function getHighlightedIds(graph: IBlastGraph, activeId: string | null): 
 }
 
 /**
- * What the lines of a box lead to, as text: the callers of a symbol, or the files an
- * endpoint or a cron job is reached through.
+ * What the lines of each box lead to, as text: the callers of a symbol, or the files an
+ * endpoint or a cron job is reached through. By box id, in one pass over the paths.
  */
-export function listConnectedNames(graph: IBlastGraph, boxId: string): string[] {
+export function buildConnectedNames(graph: IBlastGraph): Map<string, string[]> {
   const callerNames = new Map(
     graph.files.flatMap((fileBox) => {
       return fileBox.callers.map((caller) => {
@@ -352,13 +352,24 @@ export function listConnectedNames(graph: IBlastGraph, boxId: string): string[] 
       return [fileBox.id, fileBox.file] as const;
     }),
   );
-  const names = graph.paths.flatMap((path) => {
-    if (path.symbolId === boxId) {
-      return [callerNames.get(path.callerId)!];
+  // Sets, so that a text shows once, where it came first.
+  const namesByBox = new Map<string, Set<string>>();
+  const addName = (boxId: string, name: string) => {
+    const names = namesByBox.get(boxId) ?? new Set<string>();
+    namesByBox.set(boxId, names.add(name));
+  };
+
+  for (const { symbolId, callerId, fileId, targetId } of graph.paths) {
+    addName(symbolId, callerNames.get(callerId)!);
+
+    if (targetId) {
+      addName(targetId, filePaths.get(fileId)!);
     }
+  }
 
-    return path.targetId === boxId ? [filePaths.get(path.fileId)!] : [];
-  });
-
-  return [...new Set(names)];
+  return new Map(
+    [...namesByBox].map(([boxId, names]) => {
+      return [boxId, [...names]];
+    }),
+  );
 }

@@ -35,7 +35,7 @@ export function PromptBlock({ label, text, color }: { label: string; text: strin
       <div onClick={() => setOpen((o) => !o)} style={s.promptHead}>
         <span style={s.promptDot(color)} />
         <span style={s.promptLabel}>{label}</span>
-        <span style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 8 }}>
+        <span style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
           <button
             type="button"
             title={t("trace.prompt.copy")}
@@ -73,7 +73,7 @@ export function PromptBlock({ label, text, color }: { label: string; text: strin
       {full && (
         <Modal
           width={1200}
-          title={label}
+          title={<span style={{ overflowWrap: "anywhere" }}>{label}</span>}
           onClose={() => setFull(false)}
           footer={
             <Button kind="secondary" size="sm" icon={copied ? "Check" : "Copy"} onClick={copy}>

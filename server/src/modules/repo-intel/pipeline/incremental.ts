@@ -1,13 +1,16 @@
 /**
  * repo-intel pipeline — `runIncremental`.
  *
- * Cheap path the polling/refresh hook takes. Flow:
- *   1. No state row OR indexer-version mismatch → delegate to runFullIndex.
+ * Cheap path that a re-sync takes for a `full` index. Flow:
+ *   1. No state row, indexer-version mismatch, a `failed` index or no saved
+ *      commit → delegate to runFullIndex.
  *   2. `currentSha === lastIndexedSha`            → touch updated_at, exit.
  *   3. `git diff --name-only base..head` ∩ SUPPORTED_EXT
- *        - 0 files → bump lastIndexedSha, exit (code didn't move in a parsed ext).
+ *        - 0 files → copy the repo map to the new commit, bump lastIndexedSha, exit
+ *          (code didn't move in a parsed ext).
  *        - >INCREMENTAL_FULL_THRESHOLD → delegate to runFullIndex (cheaper than the slice).
- *      Else: delete the slice's rows + reparse + persist.
+ *      Else: reparse the slice and list the clone (a folder that can't be listed
+ *      ends the run), mark the index as `failed`, delete the slice's rows and persist.
  *
  * [T3] After the slice reparse, the graph + rank are rebuilt over the full
  * file set and `decl_file` is re-resolved; the per-commit repo-map cache is
@@ -35,11 +38,13 @@ import type {
   RepoIntelRepository,
 } from '../repository.js';
 import type { IndexLogger, IndexResult, IndexStatus } from '../types.js';
-import { runFullIndex, type IndexPayload } from './full.js';
+import { reportUnreadableClone, runFullIndex, type IndexPayload } from './full.js';
 import { classifyFileForIndex, isInExcludedDir, walkClone } from './walk.js';
 import { computeFileRank } from './rank.js';
 import { renderRepoMap } from './repo-map.js';
 import { tryResolveReferences } from './resolve.js';
+import { markIndexAsReplacing, saveBuiltIndex } from './replace.js';
+import { runningIndexBuilds, type RunningBuild } from '../index-builds.js';
 
 /**
  * Threshold above which incremental becomes more expensive than full-index.
@@ -54,6 +59,18 @@ export async function runIncremental(
   container: Container,
   repository: RepoIntelRepository,
   payload: IndexPayload,
+  logger?: IndexLogger,
+): Promise<IndexResult> {
+  return runningIndexBuilds.run(payload.repoId, (build) => {
+    return buildIncrementalIndex(container, repository, payload, build, logger);
+  });
+}
+
+async function buildIncrementalIndex(
+  container: Container,
+  repository: RepoIntelRepository,
+  payload: IndexPayload,
+  build: RunningBuild,
   logger?: IndexLogger,
 ): Promise<IndexResult> {
   const startedAt = Date.now();
@@ -76,8 +93,14 @@ export async function runIncremental(
 
   // (1) No state row OR indexer-version mismatch → full reindex. The version
   //     bumps whenever the parser/schema changes shape; mixing rows from two
-  //     versions would corrupt downstream consumers (step 1).
-  if (!state || state.indexerVersion !== INDEXER_VERSION) {
+  //     versions would corrupt downstream consumers (step 1). A damaged index
+  //     and one without a commit can't be patched either.
+  if (
+    !state ||
+    state.indexerVersion !== INDEXER_VERSION ||
+    state.status === 'failed' ||
+    !state.lastIndexedSha
+  ) {
     return runFullIndex(container, repository, payload, logger);
   }
 
@@ -120,8 +143,9 @@ export async function runIncremental(
   const changed = changedAll.filter((p) => SUPPORTED_SET.has(extname(p).toLowerCase()));
 
   if (changed.length === 0) {
-    // Code didn't move in a parsed extension — just bump the sha so the next
-    // diff baseline is current.
+    // Code didn't move in a parsed extension, so the saved index and repo map
+    // hold for the new commit too. Bump the sha so the next diff baseline is
+    // current; the map is copied along with it.
     await repository.advanceSha(repoId, currentSha);
     return {
       status: state.status,
@@ -221,6 +245,14 @@ export async function runIncremental(
     }
   }
 
+  // Listed before the mark: a folder that can't be listed would empty the graph and
+  // the ranks, although it says nothing about the files.
+  const walk = await walkClone(repo.clonePath);
+  if (walk.stats.isRootUnreadable) {
+    return reportUnreadableClone(walk, repoId, startedAt, logger);
+  }
+
+  await markIndexAsReplacing(repository, repoId, build);
   await repository.deleteForFiles(repoId, changed);
   await repository.insertSymbols(symbolsBuf);
   await repository.insertReferences(refsBuf);
@@ -235,12 +267,8 @@ export async function runIncremental(
   let resolveFailed: string | undefined;
   let refreshFailed: string | undefined;
   let edgeRows: IndexerEdgeRow[] = [];
-  let boundedCount = 0;
+  const allFiles = walk.files;
   try {
-    const walk = await walkClone(repo.clonePath);
-    const allFiles = walk.files;
-    boundedCount = walk.stats.bounded;
-
     // As in a full run, a failed graph leaves no edges, and the rest still runs.
     try {
       const edges = await container.depgraph.buildEdges(repo.clonePath, allFiles);
@@ -274,7 +302,7 @@ export async function runIncremental(
 
   // Keep 'full' only if the prior index was full AND this slice stayed clean
   // AND the repo is still within the file limit.
-  const isBounded = boundedCount > 0;
+  const isBounded = walk.stats.bounded > 0;
   const clean =
     parseDegraded.length === 0 &&
     !graphFailed &&
@@ -304,7 +332,7 @@ export async function runIncremental(
   const newFilesIndexed = state.filesIndexed + filesIndexed;
   const newFilesSkipped = state.filesSkipped + filesSkipped;
 
-  await repository.upsertIndexState({
+  await saveBuiltIndex(repository, {
     repoId,
     lastIndexedSha: currentSha,
     indexerVersion: INDEXER_VERSION,

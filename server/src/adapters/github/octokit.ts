@@ -15,8 +15,8 @@ import type {
   PullTouchingFiles,
   PullsTouchingFiles,
 } from '@devdigest/shared';
-import { ExternalServiceError } from '../../platform/errors.js';
 import { withRetry, withTimeout } from '../../platform/resilience.js';
+import { createHistoryError, toHistoryError } from './history-error.js';
 
 const TIMEOUT = 30_000;
 /** A page view waits for the prior PRs, so this request gets less time than the others. */
@@ -114,7 +114,10 @@ function collectMergedPulls(
     const history = histories[`f${index}`];
 
     if (!history) {
-      throw new ExternalServiceError('GitHub returned an unknown answer');
+      throw createHistoryError(
+        'GitHub returned an unknown answer',
+        new Error(`The answer has no history for file ${index}`),
+      );
     }
 
     const associated = history.nodes.flatMap((commit) => {
@@ -145,21 +148,6 @@ function collectMergedPulls(
   return [...pullsByNumber.values()];
 }
 
-/** Our own text and at most the status: Octokit's messages quote GitHub. */
-function toHistoryError(error: unknown): ExternalServiceError {
-  const { status, name } = error as { status?: unknown; name?: unknown };
-
-  if (typeof status === 'number') {
-    return new ExternalServiceError(`GitHub couldn't answer the request (status ${status})`);
-  }
-
-  if (name === 'GraphqlResponseError') {
-    return new ExternalServiceError('GitHub returned an error');
-  }
-
-  return new ExternalServiceError("GitHub didn't answer the request");
-}
-
 function mapStatus(state: string, merged: boolean | undefined): PrStatus {
   if (merged) return 'merged';
   if (state === 'closed') return 'closed';
@@ -174,7 +162,7 @@ function mapStatus(state: string, merged: boolean | undefined): PrStatus {
 export class OctokitGitHubClient implements GitHubClient {
   private octokit: Octokit;
 
-  constructor(token: string) {
+  constructor(private readonly token: string) {
     this.octokit = new Octokit({ auth: token });
   }
 
@@ -569,13 +557,13 @@ export class OctokitGitHubClient implements GitHubClient {
         { retries: 1 },
       );
     } catch (error) {
-      throw toHistoryError(error);
+      throw toHistoryError(error, this.token);
     }
 
     const data = TouchingFilesData.safeParse(answer);
 
     if (!data.success) {
-      throw new ExternalServiceError('GitHub returned an unknown answer');
+      throw createHistoryError('GitHub returned an unknown answer', data.error, this.token);
     }
 
     const { repository } = data.data;

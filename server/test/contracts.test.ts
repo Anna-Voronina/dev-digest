@@ -247,4 +247,37 @@ describe('ConventionCandidate', () => {
     expect(ConventionCandidate.safeParse({ ...candidate, evidence_commit_sha: 'a'.repeat(41) }).success).toBe(false);
     expect(ConventionCandidate.safeParse({ ...candidate, evidence_commit_sha: 'javascript:alert(1)' }).success).toBe(false);
   });
+
+  it('RunTrace from before project documents, and one with the document lists and blocks', () => {
+    const before = {
+      config: { agent: 'a', version: 'v1', model: 'm', pr: 1, source: 'local' },
+      stats: { duration_ms: 1, tokens_in: 1, tokens_out: 1, findings: 0, grounding: '0/0 passed' },
+      prompt_assembly: { system: 's', user: 'u' },
+      tool_calls: [],
+      raw_output: '',
+      memory_pulled: [],
+      specs_read: [],
+      log: [],
+    };
+    const withDocuments = {
+      ...before,
+      specs_read: ['docs/a.md'],
+      prompt_assembly: {
+        system: 's',
+        user: 'u',
+        document_blocks: [{ path: 'docs/a.md', tokens: 3, text: 'Document: docs/a.md' }],
+      },
+      documents_sent: [{ path: 'docs/a.md', tokens: 3, from_agent: false, skills: ['one'] }],
+      documents_skipped: [{ path: 'docs/b.md', reason: 'too_large' }],
+    };
+
+    const parsedBefore = RunTrace.parse(before);
+    expect(parsedBefore.documents_sent ?? null).toBeNull();
+    expect(parsedBefore.documents_skipped ?? null).toBeNull();
+    expect(RunTrace.parse(withDocuments)).toMatchObject({
+      documents_sent: withDocuments.documents_sent,
+      documents_skipped: withDocuments.documents_skipped,
+      prompt_assembly: { document_blocks: withDocuments.prompt_assembly.document_blocks },
+    });
+  });
 });

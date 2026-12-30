@@ -1,5 +1,5 @@
 /* hooks/core.ts — typed React Query hooks over the F1 API (contracts):
-   settings, secrets, repos, pulls, and project context. Scaffolding screens use
+   settings, secrets, repos and pulls. Scaffolding screens use
    these; feature-domain hooks live in the sibling files (agents/reviews/trace/…)
    and are re-exported alongside these from hooks/index.ts. */
 "use client";
@@ -15,8 +15,6 @@ import type {
   Repo,
   PrMeta,
   PrDetail,
-  SpecFile,
-  IndexStatus,
 } from "../types";
 
 // ---- Settings (F1: GET/PUT /settings, POST /settings/test-connection) ----
@@ -64,9 +62,11 @@ export function useSecretsStatus() {
 }
 
 // ---- Repos (F1: GET/POST /repos, refresh, delete) ----
+export const REPOS_QUERY_KEY = ["repos"] as const;
+
 export function useRepos() {
   return useQuery({
-    queryKey: ["repos"],
+    queryKey: REPOS_QUERY_KEY,
     queryFn: () => api.get<Repo[]>("/repos"),
   });
 }
@@ -75,7 +75,7 @@ export function useAddRepo() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (url: string) => api.post<Repo>("/repos", { url }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["repos"] }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: REPOS_QUERY_KEY }),
   });
 }
 
@@ -84,7 +84,7 @@ export function useRefreshRepo() {
   return useMutation({
     mutationFn: (repoId: string) => api.post<Repo>(`/repos/${repoId}/refresh`),
     onSuccess: (_d, repoId) => {
-      qc.invalidateQueries({ queryKey: ["repos"] });
+      qc.invalidateQueries({ queryKey: REPOS_QUERY_KEY });
       qc.invalidateQueries({ queryKey: ["pulls", repoId] });
     },
   });
@@ -94,7 +94,7 @@ export function useDeleteRepo() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (repoId: string) => api.del<{ deleted: string }>(`/repos/${repoId}`),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["repos"] }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: REPOS_QUERY_KEY }),
   });
 }
 
@@ -130,21 +130,4 @@ export function useInvalidatePullDetail(prId: string | null) {
   return () => {
     return queryClient.invalidateQueries({ queryKey: getPullDetailQueryKey(prId) });
   };
-}
-
-// ---- Project Context (A3 contract; safe to call once API exposes it) ----
-export function useContextFiles(repoId: string | null | undefined) {
-  return useQuery({
-    queryKey: ["context", repoId],
-    queryFn: () => api.get<SpecFile[]>(`/repos/${repoId}/context`),
-    enabled: !!repoId,
-  });
-}
-
-export function useReindexContext() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (repoId: string) => api.post<IndexStatus>(`/repos/${repoId}/context/reindex`),
-    onSuccess: (_d, repoId) => qc.invalidateQueries({ queryKey: ["context", repoId] }),
-  });
 }

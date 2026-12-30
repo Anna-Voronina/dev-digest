@@ -7,12 +7,12 @@ import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { Badge, ErrorState, Skeleton } from "@devdigest/ui";
 import type { Skill } from "@devdigest/shared";
-import { useInvalidateAgentSkills } from "@/domains/agents/queries";
 import { useRestoreSkillVersion } from "@/domains/skills/mutations";
 import { useSkillVersions } from "@/domains/skills/queries";
 import { useToast } from "@/lib/toast";
 import { VersionDiffModal } from "./_components/VersionDiffModal";
 import { VersionRow } from "./_components/VersionRow";
+import { useInvalidateSkillUsers } from "@/app/skills/_components/useInvalidateSkillUsers";
 
 interface IVersionsTabProps {
   skill: Skill;
@@ -21,9 +21,9 @@ interface IVersionsTabProps {
 export function VersionsTab({ skill }: IVersionsTabProps) {
   const t = useTranslations("skills");
   const toast = useToast();
-  const invalidateAgentSkills = useInvalidateAgentSkills();
+  const invalidateSkillUsers = useInvalidateSkillUsers();
   const { data: versions, isLoading, isError, refetch } = useSkillVersions(skill.id);
-  const restoreVersion = useRestoreSkillVersion({ onChanged: invalidateAgentSkills });
+  const restoreVersion = useRestoreSkillVersion({ onChanged: invalidateSkillUsers });
   const [diffVersion, setDiffVersion] = useState<number | null>(null);
 
   const currentVersion = versions?.find((version) => {

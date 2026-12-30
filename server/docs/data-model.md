@@ -31,9 +31,9 @@ flowchart LR
 |---|---|---|
 | Run (`DELETE /runs/:id`) | its trace, its review and the findings | nothing |
 | Review (`DELETE /reviews/:id`) | its findings | the run, with its trace and cost |
-| Agent | its versions and skill links | its runs, with `agent_id` empty; its reviews, with the old `agent_id` |
-| Skill (`DELETE /skills/:id`) | its versions and its links to agents | runs and traces that used it |
-| Repo | its pull requests, with their reviews and intents | the runs, with `pr_id` empty |
+| Agent | its versions, skill links and document attachments | its runs, with `agent_id` empty; its reviews, with the old `agent_id` |
+| Skill (`DELETE /skills/:id`) | its versions, its links to agents and its document attachments | runs and traces that used it |
+| Repo | its pull requests, with their reviews and intents; the document attachments for it | the runs, with `pr_id` empty |
 
 - `reviews.run_id` and `reviews.agent_id` have no foreign key, so the database doesn't update or clean them. That's why `deleteAgentRun` deletes the review itself, and why reviews keep the id of a deleted agent.
 - Deleting a review or run doesn't clear `last_reviewed_sha`, so the PR can still show as reviewed.
@@ -51,7 +51,15 @@ flowchart LR
 - `skills.injection_status` and `injection_findings` are the injection check's result for the current text. A constraint allows `enabled` only when the status is `clean`, so a raw insert with `enabled: true` must set both.
 - `agent_skills` links agents to skills, with `order` (prompt order) and `enabled` (the per-agent switch).
 - A skill reaches a prompt only when `skills.enabled` and `agent_skills.enabled` are both true. The query is `listActiveSkills` in `modules/reviews/repository/skill.repo.ts`.
-- `agent_count` and `skill_count` are counted from `agent_skills` on read, never stored. The rules are in [`../../docs/specs/skills.md`](../../docs/specs/skills.md).
+- `agent_count` and `skill_count` are counted from `agent_skills` on read, never stored. The rules are in [`../../specs/skills.md`](../../specs/skills.md).
+
+## Document attachments
+
+- `agent_documents` and `skill_documents` link an agent or skill to one path in one repository, with `order` (prompt order). The `project-context` module owns both.
+- They hold no text: documents are read from the repository's local copy. So a row can point at a file that no longer exists, and it stays until the user detaches it.
+- Neither table has a `workspace_id`. Scope a query through the agent or skill.
+- Saving locks the agent or skill rows first, so two saves of one list run one after the other. It changes no `version`.
+- What can be attached is in [`../../specs/2026-12-29-project-context.md`](../../specs/2026-12-29-project-context.md).
 
 ## Empty tables
 
