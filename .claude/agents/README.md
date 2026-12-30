@@ -59,11 +59,12 @@ Every track is the same flow, with some steps left out. The first match wins:
 
 - **Review** is all of step 5: `architecture-reviewer`, `security-reviewer`, `/code-review` and, except on Light, the early check by `plan-verifier`.
 - **Start:** name the track and why, and wait for the user's yes.
+- **Only one chat at a time changes files in a working tree,** because the snapshots and file checks include every changed file, whoever changed it. If another chat is still building here, wait until it is finished.
 - **Not sure if it needs a spec?** Three "yes" answers mean Direct or Default: will it outlive the sprint, can it be read in different ways, will several agents build it, is it expensive to undo, is it hard to verify, will someone ask why it was decided?
 - **Added when needed:** `researcher` for open questions, a fix round after a review, and `doc-writer` for a new or reworked page.
 - **Light has no plan.** The user approves 3-7 points instead: the expected behavior, for a bug also its cause, and any doc statement to correct. Every agent gets them, and is told that there is no plan. For a bug, a passing test must cover it.
 - **Plan only has no new spec.** The main session writes numbered points, `P1`, `P2`, and the user approves them: for a bug the expected behavior and the cause, for a refactoring the goal and what must stay the same.
-- **A rule in a spec changes:** `spec-creator` updates it before the code, on every track, and the user approves it. On Light, every agent then also gets the spec's path.
+- **A rule in a spec changes:** `spec-creator` updates it before the code, on every track, and the user approves it. On Light, every agent then also gets the spec's path, and the main session sets `Status: implemented` once the final checks pass.
 - **Switch the track** when the change outgrows it, and keep the start snapshot:
   - *Light:* to Plan only if it needs a contract change, a migration or a second package, or to Direct if it also brings new behavior
   - *Plan only:* to Direct or Default if it needs new behavior
@@ -162,7 +163,7 @@ Read .claude/agents/README.md and docs/plans/<YYYY-MM-DD>-<topic>.decisions.md, 
       - **Changes to the requirements:** `spec-creator` updates a spec, as in step 3.1, and the main session updates points. The user approves the result. This also covers a limit that the user accepts with the plan: it goes into the spec before the plan is approved.
       - **Then continue the same agent** with the answers, the mode and what changed. It saves the plan, which lists the spec's `AC` IDs without rewriting them, or the points word for word, each with its tasks or the code that already meets it.
       - **Update the decisions file** once the plan is saved, and show it together with the plan.
-      - **The user approves the plan** or asks for changes. Add their corrections to the decisions file, and later every decision that changes the plan, such as one after a review.
+      - **The user approves the plan** or asks for changes. Show the whole diff of a changed plan, not only a summary. Add their corrections to the decisions file, and later every decision that changes the plan, such as one after a review.
       - **Before the build,** remind the user to commit the spec and the plan, so that git has the approved versions.
 4. **Build:**
    1. Run `node .claude/skills/pr-self-review/scripts/review.mjs plan` and keep the whole output. Its snapshot ID is the start snapshot.
@@ -226,7 +227,7 @@ Read .claude/agents/README.md and docs/plans/<YYYY-MM-DD>-<topic>.decisions.md, 
 8. **Verify:**
    1. Run any migration that hasn't run yet. Name it at the stop before this step.
    2. Run the plan's final checks, or without a plan the checks from step 4. Go on only when they pass.
-   3. Start a new `plan-verifier` for the full verification, except on Light, with the decisions file and the spec's path if there is one. Then show the user:
+   3. Start a new `plan-verifier` for the full verification, except on Light, with the decisions file and the spec's path if there is one. After a fix or a change in the spec, continue the same one with the new raw output and what changed in the spec and the decisions file. In a new chat, start a new one. Then show the user:
       - its verdict, and the number of items per status
       - every row that isn't `MET`
       - everything it lists outside the table
@@ -301,13 +302,13 @@ Added when needed:
 | "Needs verification" | The main session does the check before it shows the findings |
 | "Incomplete" from a reviewer | The main session gives the missing input to the same reviewer |
 | "Production changes needed" | Name it at the stop. If the user agrees, step 6, unless it's tiny |
-| "Gaps in the requirements" | The user decides what should happen, then continue the same `test-writer`. Add the answer to the decisions file |
-| "Blocked" or "Partly done" | If the plan is the problem, see the last row. Otherwise the main session supplies what the report asks for, or asks the user, then continues the same agent |
+| "Gaps in the requirements" | The user decides what should happen. Add the answer to the decisions file. If it's a new rule about behavior, `spec-creator` adds it to the feature's spec, and the user approves it. Without a spec, the answer goes into the approved points, and the user approves it. Switch the track only if the change outgrows it, by "Switch the track" above. Then continue the same `test-writer` |
+| "Blocked" or "Partly done" | If the spec or the plan is the problem, see the last two rows. Otherwise the main session supplies what the report asks for, or asks the user, then continues the same agent |
 | A final check fails | Don't start `plan-verifier`. Stop and show the failure. A code fix goes to step 6, unless it's tiny, and a wrong test to step 7 |
 | `CANNOT VERIFY` | The main session or the user does the check the row names. If the item can be read in two ways, the user chooses, then continue the same verifier |
-| "Not decided in the plan" | The user decides |
+| "Not decided in the plan" | The user decides, and the answer is recorded as for "Gaps in the requirements". Then step 6 if the code has to change, or step 7 if only a test is missing |
 | A question or improvement about behavior from `implementation-planner` | The user decides. `spec-creator` changes a spec, or the main session the points, and the user approves the change. Then continue the same planner |
-| The spec is wrong or incomplete | `spec-creator`, and the user approves the change. Then `implementation-planner` updates the plan |
+| The spec is wrong or incomplete | `spec-creator`, and the user approves the change. Before the build, `implementation-planner` then updates the plan. Once the build has started, it does so only if a task can't be built as planned, or if a task that isn't built yet no longer fits the spec. Then continue the task. Tell `implementer` and `/code-review` which criteria are newer than the plan: there, the spec wins |
 | The plan itself is wrong | `implementation-planner`, and the user approves the change. Then start the task again |
 
 **Findings the user leaves:**
@@ -352,7 +353,7 @@ Neither looks for ordinary bugs: `/code-review` does, in the same step. React ho
 | `researcher` | `Read`, `Bash`, `WebSearch`, `WebFetch` | `Bash` only reads, or runs existing checks |
 | `brainstorm` | `Read`, `Grep`, `Glob` | Searches only source and docs folders |
 | `spec-creator` | `Read`, `Grep`, `Glob`, `Write`, `Edit`, `WebFetch`, and `list_agents` and `get_conventions` from the `devdigest` MCP server | Writes only the spec of its feature, in the root `specs/` or a package's `specs/`, never in `e2e/specs/`. Opens only links the user gave |
-| `implementation-planner` | `Read`, `Grep`, `Glob`, `Write` | Writes only its plan in `docs/plans/` |
+| `implementation-planner` | `Read`, `Grep`, `Glob`, `Write`, `Edit` | Writes only its plan in `docs/plans/` |
 | `implementer` | `Read`, `Edit`, `Write`, `Bash` | Changes only the files its task owns. Git is read-only, and it never migrates or seeds the database |
 | `architecture-reviewer` | `Read`, `Grep`, `Glob` | Searches only source folders |
 | `security-reviewer` | `Read`, `Grep`, `Glob` | Searches only source folders, and never repeats a secret |
@@ -361,7 +362,7 @@ Neither looks for ordinary bugs: `/code-review` does, in the same step. React ho
 | `doc-writer` | `Read`, `Edit`, `Write`, `Bash` | Writes documentation and drafts only, never code. `Bash` only reads and checks diagrams |
 
 - **Enforced by the tool lists:** `brainstorm` and both reviewers can't write files or run commands.
-- **Partly enforced for `implementation-planner`:** a [hook](implementation-planner.md) refuses `Write` for anything that isn't a `.md` file directly in the root `docs/plans/`, and for a decisions file. The name may have only letters, digits, dots, hyphens and underscores, because it can end up in a command. It also refuses if the hook itself fails, and works only in a trusted folder. It can't tell its own plan from another one, so not overwriting other plans is only a written rule.
+- **Partly enforced for `implementation-planner`:** a [hook](implementation-planner.md) refuses `Edit` and `Write` for anything that isn't a `.md` file directly in the root `docs/plans/`, and for a decisions file. The name may have only letters, digits, dots, hyphens and underscores, because it can end up in a command. It also refuses if the hook itself fails, and works only in a trusted folder. It can't tell its own plan from another one, so not overwriting other plans is only a written rule.
 - **Partly enforced for `spec-creator`:** a [hook](spec-creator.md) refuses `Edit` and `Write` for anything that isn't a `.md` file directly in the root `specs/`, or in `specs/` of `client/`, `server/`, `reviewer-core/` or `mcp-server/`. The name may have only letters, digits, dots, hyphens and underscores, because it can end up in a command. It also refuses if the hook itself fails, and works only in a trusted folder. It can't tell its own spec from another one, so not changing other specs is only a written rule.
 - **Partly enforced for `test-writer`:** a [hook](test-writer.md) refuses `Edit` and `Write` outside test paths. It also refuses them if the hook itself fails. It covers only those two tools, and only in a trusted folder. Changes through `Bash` are found by comparing the changed files after the run.
 - **Partly enforced for `doc-writer`:** a [hook](doc-writer.md) of the same kind, with the same gaps, refuses `Edit` and `Write` for anything that isn't `.md` and for the Markdown it must not change, such as `INSIGHTS.md`, `docs/plans/` and the prompts in `server/src/prompts/`. It allows all of `AGENTS.md`, although the agent may only add a "Use when" line there.

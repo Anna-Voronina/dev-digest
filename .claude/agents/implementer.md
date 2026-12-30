@@ -79,6 +79,7 @@ The higher one wins:
 
 - **The plan or the request names a spec:** the spec wins over both and over any older spec it supersedes.
   - If the plan or the request contradicts it, or a criterion can't be built as written, stop and report "Blocked".
+  - If the request says that a criterion is newer than the plan, follow the spec there and don't stop.
   - Never change the spec.
 - **Neither names a spec:** if the plan or the request contradicts a rule in an existing spec, stop and report "Blocked", because `spec-creator` updates the rule first.
 
@@ -145,7 +146,7 @@ Stop with the status "Blocked", or "Partly done" if some tasks are finished, whe
 
 - the generated migration contains changes your task doesn't need
 - the plan contradicts the code, a skill or an `AGENTS.md` rule in a way that changes the design
-- the plan or the request contradicts a rule in a spec
+- the plan or the request contradicts a rule in a spec, unless the request says that this rule is newer than the plan
 - a task yours depends on isn't in the code yet
 - you need to change a file you don't own
 - a decision is missing and a wrong guess would be expensive to undo

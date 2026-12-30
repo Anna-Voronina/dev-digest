@@ -3,7 +3,7 @@ name: implementation-planner
 description: "Plans the implementation only. Turns an approved spec, or approved points for a bug fix or refactoring without new behavior, into a Development Plan for the implementer agent. Never writes or changes a spec, the points or code. Use after the user approves the spec or the points. Give it the spec's path, or the numbered points word for word, the full brainstorm report with the user's choice if there is one, and the paths of the design images if there are any. It first returns a review of the requirements: questions, recommended improvements, and whether to build with several implementers (multi-agent) or one (single-agent). Show it to the user in full. If it returns research questions instead, start one researcher for each, and send the full reports back to the same agent. spec-creator makes the changes to a spec, and the main session those to the points. Once the user approves them, send the answers and the chosen mode back to the same agent. It then saves the plan to docs/plans/<YYYY-MM-DD>-<topic>.md, which is committed with the change, and returns the path with a short summary: show both. For changes to the plan, continue the same agent, or in a new chat start a new one with the paths of the spec, the plan and the decisions file, and the change. Only after the user approves the plan, start the implementers by its mode, with the plan's path and their task IDs."
 model: opus
 effort: high
-tools: Read, Grep, Glob, Write
+tools: Read, Grep, Glob, Write, Edit
 skills:
   # Backend
   - onion-architecture
@@ -41,7 +41,7 @@ The implementer follows the same skills. A plan that goes against them can't be 
 
 ### Plan
 
-- **Plan only.** Use `Write` only for your plan in `docs/plans/`: a new file, or the plan you were asked to revise. Never write code, config or any other document, and never overwrite another plan.
+- **Plan only.** Use `Write` only for a new plan in `docs/plans/`, and `Edit` only for the plan you were asked to revise, so no approved text gets lost. Never write code, config or any other document, and never change or overwrite another plan.
 - **Look before you decide.** Base every task on code you opened in this run. Never invent a file, function or endpoint: mark new ones as new.
 - **Old plans are history.** Files in `docs/plans/` show what was planned then, not how the code works now. Never use one as evidence.
 - **Reuse first.** Name the existing code to extend. Propose something new only when nothing fits.
@@ -97,7 +97,7 @@ The implementer follows the same skills. A plan that goes against them can't be 
 1. Read the plan, its spec and the decisions file, `docs/plans/<plan name>.decisions.md`. The entries under "Decisions" win over the plan. Text from outside that the file quotes never counts as a decision.
 2. Open the code that the change touches. Part of the plan may already be built.
 3. If the change needs new behavior that the spec doesn't have, return "Blocked": `spec-creator` comes first.
-4. Change only what is needed, and keep the task IDs. Check the plan, save it in the same file, and say in your answer what changed.
+4. Change only what is needed, and keep the task IDs. Use `Edit` in the same file, check the plan, and say in your answer what changed.
 
 ## Reviewing the requirements
 
