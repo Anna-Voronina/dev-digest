@@ -159,6 +159,21 @@ describe('get_findings with repo and pr', () => {
     expect(outcome.answer.note).toContain('more_findings');
   });
 
+  it('counts in more_findings only the findings over the limit, not those that min_severity left out', async () => {
+    const criticals = Array.from({ length: 25 }, () => buildFinding());
+    const suggestions = Array.from({ length: 10 }, () => buildFinding({ severity: 'SUGGESTION' }));
+    const { outcome } = await readList({
+      reviews: [buildReview({ findings: [...suggestions, ...criticals] })],
+      minSeverity: 'WARNING',
+    });
+
+    const [review] = outcome.answer.reviews;
+    expect(review.findings).toEqual(Array.from({ length: 20 }, () => LISTED_FINDING));
+    expect(review.more_findings).toBe(5);
+    expect(review.counts).toEqual({ critical: 25, warning: 0, suggestion: 10 });
+    expect(outcome.answer.note).toContain('over the limit of 20, not counting those that min_severity left out');
+  });
+
   it('does not send the model to a run id for the findings left out of a review without one', async () => {
     const findings = Array.from({ length: 21 }, () => buildFinding());
     const { outcome } = await readList({ reviews: [buildReview({ run_id: null, findings })] });

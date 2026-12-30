@@ -58,7 +58,7 @@ Inputs:
 
 An argument that a tool doesn't know is an error, and so is `include_details` or `offset` with `repo` and `pr`.
 
-With `repo` and `pr`, `get_findings` lists each agent's latest review and the reviews that are running. A review is `running`, `done`, `failed` or `cancelled`, and only a `done` one has a verdict, score, counts and findings. Each review shows its 20 most severe findings, and `more_findings` says how many are left out. A run that failed without saving a review isn't listed.
+With `repo` and `pr`, `get_findings` lists each agent's latest review and the reviews that are running. A review is `running`, `done`, `failed` or `cancelled`, and only a `done` one has a verdict, score, counts and findings. Each review shows its 20 most severe findings, and `more_findings` says how many are over that limit, not counting those that `min_severity` left out. A run that failed without saving a review isn't listed.
 
 `run_agent_on_pr`, `get_blast_radius` and `get_findings` with `repo` and `pr` first sync the repository's pull request list from GitHub, which can import pull requests into DevDigest. `get_blast_radius` then also loads the pull request, which saves its current changed files, as opening its page does.
 

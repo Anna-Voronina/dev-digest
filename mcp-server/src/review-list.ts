@@ -11,8 +11,7 @@ const OUT_OF_DATE_NOTE =
 const NO_REVIEW_NOTE = 'This pull request has no review yet.';
 const READ_ONE_NOTE =
   'Call get_findings with a run_id to read one review, with include_details for explanations and suggested fixes.';
-const MORE_FINDINGS_NOTE =
-  'more_findings is how many findings of a review are left out here: its run_id gives all of them.';
+const MORE_FINDINGS_NOTE = `more_findings is how many findings of a review are over the limit of ${LISTED_FINDINGS_MAX}, not counting those that min_severity left out: its run_id gives all of them.`;
 const NO_RUN_ID_NOTE =
   'A review with run_id null has no run: its explanations, and any findings left out here, are only in DevDigest.';
 

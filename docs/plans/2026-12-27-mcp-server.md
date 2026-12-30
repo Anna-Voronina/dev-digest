@@ -138,7 +138,7 @@
 
 - **R19:** with `run_id`, returns the same result as `run_agent_on_pr` for a finished run. `min_severity` leaves out less severe findings. A wrong run id never shows another review.
 - **R34:** with `repo` and `pr`, lists the reviews that are running and each agent's latest finished review: run id, agent, status, date, verdict, score, counts and findings (D19). Running reviews come first, then the finished ones, newest first. A note says to call it again with a `run_id` for explanations and fixes, but only if a `running` or `done` review with a run id is listed.
-  - Each review shows its 20 most severe findings, without explanations. If there are more, `more_findings` says how many, and a note says to use the `run_id`. `min_severity` leaves out less severe findings, but doesn't change the counts.
+  - Each review shows its 20 most severe findings, without explanations. If there are more, `more_findings` says how many, not counting those that `min_severity` left out, and a note says to use the `run_id`. `min_severity` leaves out less severe findings, but doesn't change the counts.
   - `include_details` or `offset` in this form: an error that says they work only with `run_id`.
   - The status is the run's own. A review whose run is `failed` or `cancelled` is listed with that status and its date, without verdict, score, counts and findings. A review without a run is `done`.
   - No review yet: an empty list and a note that names the case.
