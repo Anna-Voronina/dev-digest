@@ -1,6 +1,7 @@
 /** Turns a PR's runs and reviews into the list the model reads. Pure: it sends no request and logs nothing. */
-import type { PullRun, Review } from './api-schemas.js';
-import { buildNoteField, countBySeverity, filterKeptFindings } from './run-answer.js';
+import type { PullRun, Review, SeverityType } from './api-schemas.js';
+import { LISTED_FINDINGS_MAX } from './constants.js';
+import { buildNoteField, countBySeverity, filterKeptFindings, formatFinding, selectFindings } from './run-answer.js';
 
 /** The API's status for a PR whose newest commit has no review. */
 const NEEDS_REVIEW_STATUS = 'needs_review';
@@ -8,8 +9,11 @@ const NEEDS_REVIEW_STATUS = 'needs_review';
 const OUT_OF_DATE_NOTE =
   'The newest commit of this pull request has not been reviewed: these results may be out of date.';
 const NO_REVIEW_NOTE = 'This pull request has no review yet.';
-const READ_ONE_NOTE = 'Call get_findings with a run_id to see the findings of that review.';
-const NO_RUN_ID_NOTE = 'A review with run_id null has no run: its findings are only in DevDigest.';
+const READ_ONE_NOTE =
+  'Call get_findings with a run_id to read one review, with include_details for explanations and suggested fixes.';
+const MORE_FINDINGS_NOTE = `more_findings is how many findings of a review are over the limit of ${LISTED_FINDINGS_MAX}, not counting those that min_severity left out: its run_id gives all of them.`;
+const NO_RUN_ID_NOTE =
+  'A review with run_id null has no run: its explanations, and any findings left out here, are only in DevDigest.';
 
 export interface ReviewListSource {
   repoName: string;
@@ -17,9 +21,10 @@ export interface ReviewListSource {
   prStatus: string;
   runs: PullRun[];
   reviews: Review[];
+  minSeverity?: SeverityType | undefined;
 }
 
-export function buildReviewList({ repoName, prNumber, prStatus, runs, reviews }: ReviewListSource) {
+export function buildReviewList({ repoName, prNumber, prStatus, runs, reviews, minSeverity }: ReviewListSource) {
   const statusByRunId = new Map<string | null, string | null>(
     runs.map((run) => {
       return [run.run_id, run.status];
@@ -45,7 +50,7 @@ export function buildReviewList({ repoName, prNumber, prStatus, runs, reviews }:
       // A run can fail after its review was saved. A review without a run counts as done.
       const runStatus = statusByRunId.has(review.run_id) ? statusByRunId.get(review.run_id)! : 'done';
 
-      return formatReview(review, runStatus);
+      return formatReview(review, runStatus, minSeverity);
     });
 
   const entries = [...runningEntries, ...finishedEntries];
@@ -65,23 +70,30 @@ export function buildReviewList({ repoName, prNumber, prStatus, runs, reviews }:
   };
 }
 
-/** A review gets its verdict, score and counts only if its run is done. */
-function formatReview(review: Review, status: string | null) {
-  const results =
-    status === 'done'
-      ? {
-          verdict: review.verdict,
-          score: review.score,
-          counts: countBySeverity(filterKeptFindings(review.findings)),
-        }
-      : {};
-
+/** A review gets its results only if its run is done. */
+function formatReview(review: Review, status: string | null, minSeverity: SeverityType | undefined) {
   return {
     run_id: review.run_id,
     agent: review.agent_name ?? null,
     status,
     reviewed_at: review.created_at,
-    ...results,
+    ...(status === 'done' ? formatResults(review, minSeverity) : {}),
+  };
+}
+
+/** The counts cover every finding that wasn't dismissed, also those that `minSeverity` or the limit leaves out. */
+function formatResults(review: Review, minSeverity: SeverityType | undefined) {
+  const keptFindings = filterKeptFindings(review.findings);
+  const wantedFindings = selectFindings(keptFindings, minSeverity);
+  const shownFindings = wantedFindings.slice(0, LISTED_FINDINGS_MAX);
+  const hiddenCount = wantedFindings.length - shownFindings.length;
+
+  return {
+    verdict: review.verdict,
+    score: review.score,
+    counts: countBySeverity(keptFindings),
+    findings: shownFindings.map((finding) => formatFinding(finding, false)),
+    ...(hiddenCount > 0 ? { more_findings: hiddenCount } : {}),
   };
 }
 
@@ -95,7 +107,13 @@ function compareStartTimes(first: PullRun, second: PullRun): number {
   return (second.ran_at ?? '').localeCompare(first.ran_at ?? '');
 }
 
-function buildListNotes(entries: { run_id: string | null; status: string | null }[]): string[] {
+interface ListEntry {
+  run_id: string | null;
+  status: string | null;
+  more_findings?: number;
+}
+
+function buildListNotes(entries: ListEntry[]): string[] {
   if (entries.length === 0) {
     return [NO_REVIEW_NOTE];
   }
@@ -104,9 +122,14 @@ function buildListNotes(entries: { run_id: string | null; status: string | null 
   const hasReadableRun = entries.some((entry) => {
     return entry.run_id !== null && (entry.status === 'running' || entry.status === 'done');
   });
+  const hasMoreInRun = entries.some((entry) => entry.run_id !== null && entry.more_findings !== undefined);
   const hasMissingRunId = entries.some((entry) => {
     return entry.run_id === null;
   });
 
-  return [...(hasReadableRun ? [READ_ONE_NOTE] : []), ...(hasMissingRunId ? [NO_RUN_ID_NOTE] : [])];
+  return [
+    ...(hasReadableRun ? [READ_ONE_NOTE] : []),
+    ...(hasMoreInRun ? [MORE_FINDINGS_NOTE] : []),
+    ...(hasMissingRunId ? [NO_RUN_ID_NOTE] : []),
+  ];
 }

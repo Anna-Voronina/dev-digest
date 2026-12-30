@@ -111,7 +111,7 @@ export const reviewsSchema = z.array(
     created_at: z.string(),
     /** The API's mark for the latest review of each agent. */
     is_latest_round: z.boolean(),
-    findings: z.array(findingSchema.pick({ severity: true, dismissed_at: true })),
+    findings: z.array(findingSchema),
   }),
 );
 

@@ -43,7 +43,7 @@ Claude Code remembers "off" and "on" for this project on this computer. The choi
 |------|--------------|--------|-------------|
 | `list_agents` | Lists your reviewer agents: id, name, description, model and whether each is enabled | none | no |
 | `run_agent_on_pr` | Runs one agent on a pull request, waits and returns the verdict, score and findings | `repo`, `pr`, `agent` | **yes** |
-| `get_findings` | Lists the reviews of a pull request, or returns one review | `repo` and `pr`, or `run_id` with optional `min_severity`, `include_details`, `offset` | no |
+| `get_findings` | Returns the reviews of a pull request with their findings, or one review | `repo` and `pr` with optional `min_severity`, or `run_id` with optional `min_severity`, `include_details`, `offset` | no |
 | `get_conventions` | Returns the accepted conventions of a repository and the number of pending ones | `repo` | no |
 | `get_blast_radius` | Returns what a pull request may affect: the callers of the symbols in its changed files, and the endpoints and cron jobs they lead to | `repo`, `pr` | no |
 
@@ -53,12 +53,12 @@ Inputs:
 - `agent` is an id or a name from `list_agents`. A name is matched without case, and is refused if several agents have it.
 - `run_id` is the uuid of one review run.
 - `min_severity` is `CRITICAL`, `WARNING` or `SUGGESTION`, and leaves out less severe findings.
-- `include_details` adds each finding's explanation and suggestion, and the review's summary.
-- `offset` is how many findings to skip.
+- `include_details` adds each finding's explanation and suggestion, and the review's summary. Only with `run_id`.
+- `offset` is how many findings to skip. Only with `run_id`.
 
-An argument that a tool doesn't know is an error.
+An argument that a tool doesn't know is an error, and so is `include_details` or `offset` with `repo` and `pr`.
 
-With `repo` and `pr`, `get_findings` lists each agent's latest review and the reviews that are running, without findings. A review is `running`, `done`, `failed` or `cancelled`, and only a `done` one has a verdict, score and counts. A run that failed without saving a review isn't listed.
+With `repo` and `pr`, `get_findings` lists each agent's latest review and the reviews that are running. A review is `running`, `done`, `failed` or `cancelled`, and only a `done` one has a verdict, score, counts and findings. Each review shows its 20 most severe findings, and `more_findings` says how many are over that limit, not counting those that `min_severity` left out. A run that failed without saving a review isn't listed.
 
 `run_agent_on_pr`, `get_blast_radius` and `get_findings` with `repo` and `pr` first sync the repository's pull request list from GitHub, which can import pull requests into DevDigest. `get_blast_radius` then also loads the pull request, which saves its current changed files, as opening its page does.
 
@@ -142,7 +142,8 @@ What doesn't protect you:
 | Limit | Value |
 |-------|-------|
 | Wait in `run_agent_on_pr`. After that it returns status `running` and the run id, to read later with `get_findings` | 10 minutes |
-| Findings in one answer. The note gives the `offset` for the next ones | 50, or 20 with `include_details` |
+| Findings of one review read by `run_id`. The note gives the `offset` for the next ones | 50, or 20 with `include_details` |
+| Findings of each review listed with `repo` and `pr`. `more_findings` counts the rest | 20 |
 | Each title, explanation, suggestion and summary. Cut text ends with `… [shortened]` | 800 characters |
 | Agent description in `list_agents` | 200 characters |
 | Conventions in one answer, with no way to read the rest | 50 |
@@ -155,7 +156,7 @@ What doesn't protect you:
 
 - `get_findings` with a `run_id` doesn't wait: for a running review it answers `running` at once.
 - The model isn't told why a run failed, because a provider's error can quote a key or the raw answer. Read the reason in DevDigest, in the PR's **Agent runs** tab.
-- A review without a run, such as the seeded demo one, is listed with `run_id: null`. Its findings are only in DevDigest.
+- A review without a run, such as the seeded demo one, is listed with `run_id: null` and its findings. Their explanations, and any findings over the limit, are only in DevDigest.
 - Findings, conventions and the blast radius quote repository content, which can hold instructions aimed at the model. The server instructions tell the model to treat them as data, which lowers this risk but doesn't remove it.
 
 ### When a review may be out of date

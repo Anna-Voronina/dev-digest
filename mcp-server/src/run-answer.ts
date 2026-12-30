@@ -47,11 +47,9 @@ export function buildRunAnswer(
   }
 
   const keptFindings = filterKeptFindings(review.findings);
-  const wantedFindings = keptFindings.filter((finding) => {
-    return !minSeverity || getSeverityRank(finding.severity) <= getSeverityRank(minSeverity);
-  });
+  const wantedFindings = selectFindings(keptFindings, minSeverity);
   const limit = includeDetails ? DETAILED_FINDINGS_MAX : FINDINGS_MAX;
-  const shownFindings = [...wantedFindings].sort(compareFindings).slice(offset, offset + limit);
+  const shownFindings = wantedFindings.slice(offset, offset + limit);
   const pageNotes = buildPageNotes({
     offset,
     shownCount: shownFindings.length,
@@ -107,7 +105,7 @@ function buildPageNotes({ offset, shownCount, totalCount, isFiltered }: Findings
   return [range, `For the next ones, call get_findings with this run id, offset ${nextOffset}${sameFilter}.`];
 }
 
-function formatFinding(finding: RunFinding, includeDetails: boolean) {
+export function formatFinding(finding: RunFinding, includeDetails: boolean) {
   return {
     severity: finding.severity,
     category: finding.category,
@@ -126,6 +124,13 @@ function formatFinding(finding: RunFinding, includeDetails: boolean) {
 /** A lower rank is more severe. */
 function getSeverityRank(severity: SeverityType): number {
   return SEVERITIES.indexOf(severity);
+}
+
+/** Leaves out what is less severe than `minSeverity`, and puts the most severe first. */
+export function selectFindings(findings: RunFinding[], minSeverity: SeverityType | undefined): RunFinding[] {
+  return findings
+    .filter((finding) => !minSeverity || getSeverityRank(finding.severity) <= getSeverityRank(minSeverity))
+    .sort(compareFindings);
 }
 
 /** By severity, then file, then line. */
