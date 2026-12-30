@@ -105,7 +105,7 @@ Every track is the same flow, with some steps left out. The first match wins:
 - **Request:** the original request, word for word
 - **Decisions:** the chosen approach, corrections to the requirements and later decisions, each with its date and the user's own words
 - **State:** the track, the last finished step, the paths of the spec and the plan, the start snapshot, the snapshot that each reviewer and `/code-review` last finished reviewing, and the one from the last finished `/pr-self-review`
-- **Findings:** the numbered list, each one open, fixed or left, with the user's reason
+- **Findings:** the numbered list, each one open, fixed, rechecked or left, with the user's reason. "Rechecked" means that a recheck confirmed the fix
 - **Notes:** what later steps need from the agents' reports: "For the reviewers", "For the test writer", the `NEEDS A RUN` rows and what is worth recording. Also the results of checks by hand
 
 **Rules for the file:**
