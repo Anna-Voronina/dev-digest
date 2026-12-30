@@ -98,7 +98,7 @@ Reading the numbers:
 
 - **At most five,** by expected effect. None is a fine result.
 - **Each one names** the file or step to change, the exact change, the evidence, and the expected effect with its risk.
-- **Check it against the rules first:** read the section you want to change, the rules near it, and the decisions in `NEXT-STEPS.md` if that file exists. If the change goes against one, name the conflict, or leave the recommendation out.
+- **Check it against the rules first:** read the section you want to change, the rules near it, and the rejected recommendations in the ledger. If the change goes against one, name the conflict, or leave the recommendation out.
 - **Prefer** removing or shortening over adding a rule. Seen only once and cheap: record an insight, not a recommendation.
 - **Never suggest dropping a review** only because it found nothing once.
 - **The user decides.** End the report by offering to apply one. That is a separate task, by "Without a track" in `.claude/agents/README.md`.
