@@ -242,6 +242,7 @@ Read .claude/agents/README.md and docs/plans/<YYYY-MM-DD>-<topic>.decisions.md, 
        - Link the issue or ticket.
        - List critical findings that were left, with the user's reason.
     3. **The user runs `/pr-self-review`,** again if it already ran in step 7. If that run finished and its snapshot ID is known, it reads only what changed since then. Otherwise it reads everything.
+    4. **Optional, after a big build:** once the PR is merged, and before the decisions file is deleted, the user runs `/workflow-retro deep <topic>` in a new chat. It shows what the build cost and what to improve. Commit the ledger before the next build starts.
 
 ### Rechecks
 

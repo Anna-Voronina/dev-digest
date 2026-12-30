@@ -72,4 +72,5 @@ export const SKILLS_NOT_FOR_REVIEW = {
   'mermaid-diagram': 'helps to draw diagrams, has no code rules',
   'pr-self-review': 'this skill',
   'typescript-expert': 'general advice; typecheck covers the errors',
+  'workflow-retro': 'looks back at agent runs, has no code rules',
 };
