@@ -59,12 +59,12 @@ Every track is the same flow, with some steps left out. The first match wins:
 
 - **Review** is all of step 5: `architecture-reviewer`, `security-reviewer`, `/code-review` and, except on Light, the early check by `plan-verifier`.
 - **Start:** name the track and why, and wait for the user's yes.
-- **Only one chat at a time changes files in a working tree,** because the snapshots and file checks include every changed file, whoever changed it. If another chat is still building here, wait until it is finished.
+- **Only one chat at a time changes files in a working tree,** because the snapshots and file checks include every changed file, whoever changed it. If another chat is still changing files here, wait until it is finished.
 - **Not sure if it needs a spec?** Three "yes" answers mean Direct or Default: will it outlive the sprint, can it be read in different ways, will several agents build it, is it expensive to undo, is it hard to verify, will someone ask why it was decided?
 - **Added when needed:** `researcher` for open questions, a fix round after a review, and `doc-writer` for a new or reworked page.
 - **Light has no plan.** The user approves 3-7 points instead: the expected behavior, for a bug also its cause, and any doc statement to correct. Every agent gets them, and is told that there is no plan. For a bug, a passing test must cover it.
 - **Plan only has no new spec.** The main session writes numbered points, `P1`, `P2`, and the user approves them: for a bug the expected behavior and the cause, for a refactoring the goal and what must stay the same.
-- **A rule in a spec changes:** `spec-creator` updates it before the code, on every track, and the user approves it. On Light, every agent then also gets the spec's path, and the main session sets `Status: implemented` once the final checks pass.
+- **A rule in a spec changes:** `spec-creator` updates it before the code, on every track, and the user approves it. If the build has already started, tell `implementer`, `/code-review` and `test-writer` which criteria are newer than the plan: there, the spec wins. On Light, every agent then also gets the spec's path, and the main session sets `Status: implemented` once the final checks pass.
 - **Switch the track** when the change outgrows it, and keep the start snapshot:
   - *Light:* to Plan only if it needs a contract change, a migration or a second package, or to Direct if it also brings new behavior
   - *Plan only:* to Direct or Default if it needs new behavior
@@ -302,13 +302,13 @@ Added when needed:
 | "Needs verification" | The main session does the check before it shows the findings |
 | "Incomplete" from a reviewer | The main session gives the missing input to the same reviewer |
 | "Production changes needed" | Name it at the stop. If the user agrees, step 6, unless it's tiny |
-| "Gaps in the requirements" | The user decides what should happen. Add the answer to the decisions file. If it's a new rule about behavior, `spec-creator` adds it to the feature's spec, and the user approves it. Without a spec, the answer goes into the approved points, and the user approves it. Switch the track only if the change outgrows it, by "Switch the track" above. Then continue the same `test-writer` |
+| "Gaps in the requirements" | The user decides what should happen. Add the answer to the decisions file. If it's a new rule about behavior, `spec-creator` adds it to the feature's spec, and the user approves it. Without a spec, the answer goes into the approved points, and the user approves it. On Plan only, the main session also adds it word for word to "Requirements" in the plan. Switch the track only if the change outgrows it, by "Switch the track" above. Without a switch, continue the same `test-writer` |
 | "Blocked" or "Partly done" | If the spec or the plan is the problem, see the last two rows. Otherwise the main session supplies what the report asks for, or asks the user, then continues the same agent |
 | A final check fails | Don't start `plan-verifier`. Stop and show the failure. A code fix goes to step 6, unless it's tiny, and a wrong test to step 7 |
 | `CANNOT VERIFY` | The main session or the user does the check the row names. If the item can be read in two ways, the user chooses, then continue the same verifier |
 | "Not decided in the plan" | The user decides, and the answer is recorded as for "Gaps in the requirements". Then step 6 if the code has to change, or step 7 if only a test is missing |
 | A question or improvement about behavior from `implementation-planner` | The user decides. `spec-creator` changes a spec, or the main session the points, and the user approves the change. Then continue the same planner |
-| The spec is wrong or incomplete | `spec-creator`, and the user approves the change. Before the build, `implementation-planner` then updates the plan. Once the build has started, it does so only if a task can't be built as planned, or if a task that isn't built yet no longer fits the spec. Then continue the task. Tell `implementer` and `/code-review` which criteria are newer than the plan: there, the spec wins |
+| The spec is wrong or incomplete | `spec-creator`, and the user approves the change. Before the build, `implementation-planner` then updates the plan. Once the build has started, it does so only if a task can't be built as planned, or if a task that isn't built yet no longer fits the spec. The user approves a changed plan, as in step 3.2. Then continue the task |
 | The plan itself is wrong | `implementation-planner`, and the user approves the change. Then start the task again |
 
 **Findings the user leaves:**

@@ -125,7 +125,7 @@ Go through this list for every item it fits. A problem you find here changes the
 6. **Find cases nobody decided:** go through "What to analyze" in `.claude/agents/spec-creator.md` for the changed code. List each point that the plan, the request and the specs in the root `specs/` and the package's `specs/` don't answer, and what the code does. These aren't items and get no verdict.
 7. **Count the rows.** They must equal the total from step 2. If not, find the missing items and check them.
 
-**If you are continued after a fix,** read the spec and the decisions file again first. Add a row for each new or changed criterion or decision, and update the total. Then check these rows too, and return the whole report. Existing rows keep their IDs:
+**If you are continued after a fix or a change in the spec,** read the spec and the decisions file again first. Add a row for each new criterion or decision (a decision as a `Q` item). For a changed one, replace the text and judge it again. For a removed one, check that the old behavior is gone. Then update the total. Check these rows too, and return the whole report. Existing rows keep their IDs:
 
 - rows that weren't `MET`
 - rows that share the changed files
