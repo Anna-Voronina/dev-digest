@@ -155,6 +155,46 @@ describe("AttachDialog", () => {
     expect(getSave()).toBeEnabled();
   });
 
+  function refuseSaves(request: IApiRequest) {
+    return request.method === "POST" ? respondError('"docs/api.md" can\'t be attached: it is empty.', 400) : undefined;
+  }
+
+  it("drops the error once the choices are undone, and a different choice doesn't bring it back", async () => {
+    renderDialog(DOCUMENT, refuseSaves);
+    await waitForRows();
+    fireEvent.click(getCheckbox("Heavy"));
+    fireEvent.click(getSave());
+    expect(await screen.findByRole("alert")).toHaveTextContent("it is empty");
+
+    fireEvent.click(getCheckbox("Heavy"));
+
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(getSave()).toBeDisabled();
+
+    fireEvent.click(getCheckbox("naming"));
+
+    expect(getSave()).toBeEnabled();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("keeps the error while a choice is left, also after another choice", async () => {
+    renderDialog(DOCUMENT, refuseSaves);
+    await waitForRows();
+    fireEvent.click(getCheckbox("Heavy"));
+    fireEvent.click(getSave());
+    await screen.findByRole("alert");
+
+    fireEvent.click(getCheckbox("naming"));
+
+    expect(screen.getByRole("alert")).toHaveTextContent("it is empty");
+
+    // Undoing one of two choices leaves one.
+    fireEvent.click(getCheckbox("Heavy"));
+
+    expect(screen.getByRole("alert")).toHaveTextContent("it is empty");
+    expect(getSave()).toBeEnabled();
+  });
+
   it.each([
     ["too_large", "too large", "This file is too large, so a review doesn't send it."],
     ["empty", "empty", "This file is empty, so a review doesn't send it."],

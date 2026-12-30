@@ -31,6 +31,11 @@ unindexed or partially-indexed repo degrades gracefully (the facade returns empt
 results rather than throwing). The exception is `getBlastRadius`, which throws a
 database error.
 
+The repo map is saved per commit. A re-sync that brings no change to a JS or TS
+file copies the maps of the previous commit to the new one, unchanged, and saves
+the new commit in the same transaction. The previous commit's maps stay, because a
+running review may still read one, and older ones are deleted.
+
 ## Facade (`repoIntel.*`)
 
 Everything downstream reads through one facade (`service.ts`) so consumers never

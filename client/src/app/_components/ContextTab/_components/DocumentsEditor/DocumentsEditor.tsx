@@ -193,7 +193,13 @@ export function DocumentsEditor({ repo, owner, isActive }: IDocumentsEditorProps
 
   // While a save runs, the saved list is about to change, so even a list equal to it is a change.
   const changeDraft = (paths: string[]) => {
-    setDraft(saveMutation.isPending ? paths : resolveDraft(paths, savedPaths));
+    const nextDraft = saveMutation.isPending ? paths : resolveDraft(paths, savedPaths);
+    setDraft(nextDraft);
+
+    // With nothing left to save, the error of the last save no longer applies.
+    if (nextDraft === null) {
+      saveMutation.reset();
+    }
   };
 
   const handleToggle = (path: string, isAttached: boolean) => {
@@ -360,7 +366,7 @@ export function DocumentsEditor({ repo, owner, isActive }: IDocumentsEditorProps
             {sendNoteKey && <p className="text-xs text-text-muted">{t(sendNoteKey)}</p>}
           </div>
           {saveMutation.isError && (
-            <p role="alert" className="text-[12.5px] text-crit">
+            <p role="alert" className="text-[12.5px] text-crit [overflow-wrap:anywhere]">
               {t("tab.saveError", { message: saveMutation.error.message })}
             </p>
           )}

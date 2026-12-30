@@ -72,7 +72,7 @@ An editor tab saved with a Save button confirms with a success toast (`useToast`
 - **No confirmation:** restoring a skill version, which saves it as a new version so nothing is lost.
 - **While its action runs, a dialog can't be closed:** pass no `onClose`, and disable cancel. Copy `DeleteSkillModal`.
 - **What closes them:**
-  - `Modal`: the close button and a click outside. Escape only with `closeOnEscape`, which the graph dialog sets.
+  - `Modal`: the close button and a click outside. Escape only with `closeOnEscape`, which the graph dialog and the "Attach the document" dialog set.
   - `Drawer`: the close button and a click outside.
   - `Dropdown`: choosing an item, a click outside, or a second click on its button.
   - Findings popover: a click outside, a second click on the counts, Escape, scrolling or resizing.

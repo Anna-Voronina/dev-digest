@@ -65,6 +65,7 @@ export function DocumentRow({ row, canReorder, skillNames = [], onToggle, onPrev
         isAttached ? "bg-bg-hover" : "bg-bg-elevated"
       } ${isSent ? "" : "opacity-70"} ${isDragging ? "relative z-10 shadow-lg" : ""}`}
     >
+      {/* `!` on the cursors, because the kit's global `button` cursor wins over a class. */}
       <button
         {...attributes}
         {...listeners}
@@ -73,7 +74,7 @@ export function DocumentRow({ row, canReorder, skillNames = [], onToggle, onPrev
         disabled={!canReorder}
         title={isAttached && !canReorder ? t("tab.drag.paused") : undefined}
         aria-label={t("tab.drag.handle", { path })}
-        className={`flex h-6 w-6 shrink-0 cursor-grab touch-none items-center justify-center rounded border-none bg-transparent text-text-muted active:cursor-grabbing disabled:cursor-not-allowed disabled:opacity-40 ${
+        className={`flex h-6 w-6 shrink-0 cursor-grab! touch-none items-center justify-center rounded border-none bg-transparent text-text-muted active:cursor-grabbing! disabled:cursor-not-allowed! disabled:opacity-40 ${
           isAttached ? "" : "pointer-events-none"
         }`}
       >

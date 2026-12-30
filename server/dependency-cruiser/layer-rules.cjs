@@ -24,7 +24,7 @@ const FRAMEWORK =
 	"(^|node_modules/)(fastify|fastify-[^/]+|@fastify/[^/]+)(/|$)";
 
 const SDKS =
-	"(^|node_modules/)(octokit|@octokit/[^/]+|openai|@anthropic-ai/[^/]+|simple-git|@ast-grep/[^/]+|@vscode/ripgrep|js-tiktoken|dependency-cruiser)(/|$)";
+	"(^|node_modules/)(octokit|@octokit/[^/]+|openai|@anthropic-ai/[^/]+|simple-git|@ast-grep/[^/]+|@vscode/ripgrep|js-tiktoken|dependency-cruiser|picomatch)(/|$)";
 
 const IO_BUILTINS = "^(node:)?(fs|fs/promises|child_process|net|dns|http|https)$";
 

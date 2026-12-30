@@ -20,9 +20,9 @@ export function DocumentRowsSkeleton({ className }: IDocumentRowsSkeletonProps) 
   return (
     <div role="status" className={`relative flex flex-col gap-3 ${className}`}>
       <span className="sr-only">{t("list.loading")}</span>
-      {Array.from({ length: ROW_COUNT }, (_, index) => (
-        <Skeleton key={index} height={ROW_HEIGHT} style={{ borderRadius: 7, flexShrink: 0 }} />
-      ))}
+      {Array.from({ length: ROW_COUNT }, (_, index) => {
+        return <Skeleton key={index} height={ROW_HEIGHT} style={{ borderRadius: 7, flexShrink: 0 }} />;
+      })}
     </div>
   );
 }

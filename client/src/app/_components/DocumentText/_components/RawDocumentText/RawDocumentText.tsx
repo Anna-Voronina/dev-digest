@@ -15,16 +15,16 @@ export function RawDocumentText({ text }: IRawDocumentTextProps) {
 
   return (
     <pre className="mono m-0 whitespace-pre-wrap text-xs leading-relaxed text-text-secondary [overflow-wrap:anywhere]">
-      {parts.map((part, index) =>
-        part.isMark ? (
+      {parts.map((part, index) => {
+        return part.isMark ? (
           // The parts of one text never change their order.
           <span key={index} className="rounded bg-warn-bg px-0.5 font-semibold text-warn">
             {part.value}
           </span>
         ) : (
           part.value
-        ),
-      )}
+        );
+      })}
     </pre>
   );
 }

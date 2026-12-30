@@ -16,13 +16,15 @@ export function BreakablePath({ path }: IBreakablePathProps) {
 
   return (
     <span className="[overflow-wrap:anywhere]">
-      {parts.map((part, index) => (
+      {parts.map((part, index) => {
         // The parts of one path never change their order, and a part can repeat.
-        <Fragment key={`${index}:${part}`}>
-          {index > 0 && <wbr />}
-          {part}
-        </Fragment>
-      ))}
+        return (
+          <Fragment key={`${index}:${part}`}>
+            {index > 0 && <wbr />}
+            {part}
+          </Fragment>
+        );
+      })}
     </span>
   );
 }

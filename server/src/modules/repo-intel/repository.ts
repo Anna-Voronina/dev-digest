@@ -13,7 +13,7 @@
  * raw-SQL probes below MUST swallow `undefined_table` (Postgres 42P01) so the
  * facade keeps returning degraded — never throws.
  */
-import { and, asc, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, ne, sql } from 'drizzle-orm';
 import type { Db } from '../../db/client.js';
 import * as t from '../../db/schema.js';
 import { clampIndexedName } from '../../db/schema/context.js';
@@ -337,14 +337,54 @@ export class RepoIntelRepository {
       .where(eq(t.repoIndexState.repoId, repoId));
   }
 
-  /** Update only the `lastIndexedSha` (and bump updated_at) — used by
-   * incremental when the diff intersection is empty: code didn't change in
-   * any indexed extension, but we still want to remember the new sha. */
+  /**
+   * Move the index to a new commit without building it, for a diff with no
+   * supported file. Status and counts stay, and the repo maps of the previous
+   * commit are copied to the new one, unchanged.
+   *
+   * One transaction: a reader never finds a commit without a map that existed
+   * before, and a failure changes nothing. The previous commit's maps stay, as a
+   * running review may still read one. Maps of other commits are deleted.
+   */
   async advanceSha(repoId: string, sha: string): Promise<void> {
-    await this.db
-      .update(t.repoIndexState)
-      .set({ lastIndexedSha: sha, updatedAt: new Date() })
-      .where(eq(t.repoIndexState.repoId, repoId));
+    await this.db.transaction(async (transaction) => {
+      // The lock makes two calls for one repo take turns.
+      const [state] = await transaction
+        .select({ lastIndexedSha: t.repoIndexState.lastIndexedSha })
+        .from(t.repoIndexState)
+        .where(eq(t.repoIndexState.repoId, repoId))
+        .for('update');
+
+      // No commit, such as while a build replaces the index: no map to carry over.
+      const previousSha = state?.lastIndexedSha;
+
+      if (previousSha) {
+        await transaction
+          .delete(t.repoMapCache)
+          .where(and(eq(t.repoMapCache.repoId, repoId), ne(t.repoMapCache.commitSha, previousSha)));
+
+        const maps = await transaction
+          .select()
+          .from(t.repoMapCache)
+          .where(and(eq(t.repoMapCache.repoId, repoId), eq(t.repoMapCache.commitSha, previousSha)));
+
+        if (maps.length > 0) {
+          await transaction
+            .insert(t.repoMapCache)
+            .values(
+              maps.map((map) => {
+                return { ...map, commitSha: sha };
+              }),
+            )
+            .onConflictDoNothing();
+        }
+      }
+
+      await transaction
+        .update(t.repoIndexState)
+        .set({ lastIndexedSha: sha, updatedAt: new Date() })
+        .where(eq(t.repoIndexState.repoId, repoId));
+    });
   }
 
   // -------------------------------------------------------------------------

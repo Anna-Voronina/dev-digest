@@ -227,9 +227,9 @@ export function SkillsTab({ agent }: ISkillsTabProps) {
 
       {isLoading && (
         <div className="flex min-h-0 flex-col gap-1.5 overflow-hidden pb-5">
-          {Array.from({ length: SKELETON_ROW_COUNT }, (_, index) => (
-            <Skeleton key={index} height={44} style={{ flexShrink: 0 }} />
-          ))}
+          {Array.from({ length: SKELETON_ROW_COUNT }, (_, index) => {
+            return <Skeleton key={index} height={44} style={{ flexShrink: 0 }} />;
+          })}
         </div>
       )}
       {isError && <ErrorState body={t("skills.loadError")} onRetry={handleRetry} />}

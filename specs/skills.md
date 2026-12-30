@@ -9,13 +9,13 @@ Reusable review instructions that can be linked to many agents. A skill is text 
 - **A skill reaches an agent's prompt only when both switches are on:** the skill's own Enabled and its link to that agent.
 - **Order:** the agent's skill order sets the order of the skill blocks in the prompt.
 - **Each skill is its own block** inside `## Skills / rules`: `### <name>`, the description, then the body. An agent with no active skills gets the same prompt as before.
-- **Skill blocks aren't wrapped in `<untrusted>`,** because they're meant to be instructions. The injection check decides which skills can be enabled instead.
+- **Skill blocks aren't wrapped in `<untrusted>`,** because they're meant to be instructions. The injection check decides which skills can be enabled instead. The text of a skill's attached documents never goes into its block: it's sent separately, as [untrusted documents](2026-12-29-project-context.md#in-a-review).
 - **Counts aren't stored.** A skill's agent count and an agent's skill count are counted from `agent_skills` when the list is read. Both include disabled links.
 - **Versions:** saving a changed body bumps `version` and keeps the old body in `skill_versions`. Changing the name, description, type or Enabled doesn't.
 - **Version notes:** when the body changes, the user can add a note on what changed (up to 200 characters). A note sent without a body change is ignored. Without a note, the row shows how many lines changed since the version before it ("+3 −1 lines"), "Initial version" for the first one, "Line break at the end" when nothing else changed, or "No note" when too much changed to count: over 1,000 lines in one version, or over 5,000 in the newer versions together.
 - **Restoring a version** saves its body as a new version with the note "Restored from vN". History is never rewritten, and Enabled, name, description and type stay as they are. If the body already equals the current one, nothing is saved.
 - **A skill starts switched off if the user didn't write its text** (imported or extracted from a repo), unless the request says otherwise. No request can switch on a skill that didn't pass the injection check.
-- **Deleting a skill removes it from every agent.** It can be deleted from its card or the Config tab; both ask to confirm first. Deleting the open skill returns to `/skills`.
+- **Deleting a skill removes it from every agent.** Its document attachments are removed too, in every repository, but the files stay. A skill can be deleted from its card or the Config tab; both ask to confirm first. Deleting the open skill returns to `/skills`.
 
 ## Built-in skills
 
@@ -63,7 +63,7 @@ Reusable review instructions that can be linked to many agents. A skill is text 
 
 - `/skills`: card grid with name, type, description, Enabled switch, delete button, agent count and version; Add menu with Create, Import from file and Import from URL.
 - **A flagged skill shows "Injection detected"** on its card, on its page above all tabs (with the reasons), in the import preview and in the agent's Skills tab. An unchecked one shows "Not checked". A clean one shows "No injection found" on its page only, so the others stand out in lists. The Enabled switch is locked in all of these.
-- `/skills/[id]`: skill list plus the Config, Preview and Versions tabs. The version in the header opens Versions.
+- `/skills/[id]`: skill list plus the Config, Preview, Context and Versions tabs. The Context tab shows the project documents attached to the skill; its rules are in [Project Context](2026-12-29-project-context.md). The version in the header opens Versions.
 - Versions tab: every version, newest first, with its note and date. Diff shows what restoring that version would change in the current body, unless more than 2,000 lines differ.
 - Agent editor → Skills tab: every skill in one list with its current version, and a filter.
   - The skills on for this agent come first, in prompt order. The rest follow by name.

@@ -6,7 +6,7 @@
 import { useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import type { DocumentProblem, ProjectDocument, SkillAttachments } from "@devdigest/shared";
-import { Badge, Button, Checkbox, ErrorState, Icon, Modal, Skeleton, BreakablePath } from "@devdigest/ui";
+import { Alert, Badge, Button, Checkbox, ErrorState, Icon, Modal, Skeleton, BreakablePath } from "@devdigest/ui";
 import { DOCUMENT_SOFT_CAP_TOKENS } from "@/domains/project-context/constants";
 import { useChangeAttachments } from "@/domains/project-context/mutations";
 import { useAttachments, useDocuments } from "@/domains/project-context/queries";
@@ -130,6 +130,12 @@ export function AttachDialog({ repoId, document, onClose }: IAttachDialogProps) 
   const skippedReasonKey = document.problem ? SKIPPED_REASON_KEYS[document.problem] : null;
 
   const handleToggle = (row: IAttachTargetRow, isChecked: boolean) => {
+    // A change made with nothing left to save starts over, so the hidden error of an older save
+    // doesn't come back. The checkboxes are disabled while a save runs.
+    if (!hasChanges) {
+      changeAttachments.reset();
+    }
+
     setChoices((current) => {
       const next = { ...current };
 
@@ -209,10 +215,12 @@ export function AttachDialog({ repoId, document, onClose }: IAttachDialogProps) 
       }
     >
       <div className="flex flex-col gap-4 px-6 py-4">
-        {changeAttachments.isError && (
-          <p role="alert" className="m-0 rounded-md bg-crit-bg px-3 py-2 text-[13px] text-crit [overflow-wrap:anywhere]">
-            {t("dialog.saveError", { message: changeAttachments.error.message })}
-          </p>
+        {changeAttachments.isError && hasChanges && (
+          <Alert variant="error">
+            <p className="m-0 [overflow-wrap:anywhere]">
+              {t("dialog.saveError", { message: changeAttachments.error.message })}
+            </p>
+          </Alert>
         )}
         {cannotAttachKey && <p className="m-0 text-[13px] text-text-secondary">{t(cannotAttachKey)}</p>}
 
@@ -279,15 +287,17 @@ export function AttachDialog({ repoId, document, onClose }: IAttachDialogProps) 
               <p className="m-0 text-[12.5px] text-text-secondary">{t("inherits")}</p>
               {skillRows.length === 0 && <p className="m-0 text-[13px] text-text-muted">{t("dialog.noSkills")}</p>}
               <ul className="m-0 flex list-none flex-col gap-2 p-0">
-                {skillRows.map((row, index) => (
-                  <TargetItem
-                    key={row.id}
-                    row={row}
-                    isSaving={isSaving}
-                    change={describeSkillRow(row, index)}
-                    onToggle={handleToggle}
-                  />
-                ))}
+                {skillRows.map((row, index) => {
+                  return (
+                    <TargetItem
+                      key={row.id}
+                      row={row}
+                      isSaving={isSaving}
+                      change={describeSkillRow(row, index)}
+                      onToggle={handleToggle}
+                    />
+                  );
+                })}
               </ul>
             </section>
           </>

@@ -106,9 +106,9 @@ export function DocumentList({
           <div role="status" className="relative">
             <span className="sr-only">{t("list.loading")}</span>
             <div aria-hidden="true" className="flex flex-col gap-3">
-              {Array.from({ length: SKELETON_CARD_COUNT }, (_, index) => (
-                <Skeleton key={index} height={SKELETON_CARD_HEIGHT} style={{ borderRadius: 7 }} />
-              ))}
+              {Array.from({ length: SKELETON_CARD_COUNT }, (_, index) => {
+                return <Skeleton key={index} height={SKELETON_CARD_HEIGHT} style={{ borderRadius: 7 }} />;
+              })}
             </div>
           </div>
         )}

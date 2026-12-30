@@ -208,6 +208,81 @@ describe("Context tab of an agent", () => {
     expect(getSave()).toBeEnabled();
   });
 
+  /** Every save is refused because of one document. */
+  function refuseSaves(request: IApiRequest) {
+    return request.method === "PUT"
+      ? respondError('"docs/b.md" can\'t be attached: it is not in the repository.', 400)
+      : undefined;
+  }
+
+  it("drops the error of a refused save once the refused document is unchecked", async () => {
+    renderTab(AGENT, { override: refuseSaves });
+    await waitForRows();
+    fireEvent.click(getCheckbox("docs/b.md"));
+    fireEvent.click(getSave());
+    expect(await screen.findByRole("alert")).toHaveTextContent('"docs/b.md" can\'t be attached');
+
+    fireEvent.click(getCheckbox("docs/b.md"));
+
+    await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
+    expect(getSave()).toBeDisabled();
+    expect(getDiscard()).toBeDisabled();
+    expect(screen.queryByText("Unsaved changes")).not.toBeInTheDocument();
+
+    // A later change doesn't bring it back.
+    fireEvent.click(getCheckbox("docs/b.md"));
+
+    expect(getSave()).toBeEnabled();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("keeps the error while a change is left, also after another change, until Discard removes both", async () => {
+    renderTab(AGENT, { override: refuseSaves });
+    await waitForRows();
+    fireEvent.click(getCheckbox("docs/b.md"));
+    fireEvent.click(getSave());
+    await screen.findByRole("alert");
+
+    fireEvent.click(getCheckbox("specs/c.md"));
+
+    expect(screen.getByRole("alert")).toHaveTextContent('"docs/b.md" can\'t be attached');
+    expect(getSave()).toBeEnabled();
+
+    fireEvent.click(getDiscard());
+
+    await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
+    expect(getCheckbox("specs/c.md")).toBeChecked();
+    expect(getCheckbox("docs/b.md")).not.toBeChecked();
+    expect(getSave()).toBeDisabled();
+  });
+
+  it("shows the error of a save that fails after the user went back to the saved list", async () => {
+    let failSave: () => void = () => {};
+    const api = renderTab(AGENT, {
+      override: (request: IApiRequest) => {
+        if (request.method !== "PUT") {
+          return undefined;
+        }
+
+        return new Promise<Response>((resolve) => {
+          failSave = () => resolve(respondError("The database is down.", 500));
+        });
+      },
+    });
+    await waitForRows();
+    fireEvent.click(getCheckbox("docs/b.md"));
+    fireEvent.click(getSave());
+    await waitFor(() => expect(api.countRequests("PUT", "/attachments")).toBe(1));
+
+    fireEvent.click(getCheckbox("docs/b.md"));
+    await act(async () => failSave());
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("The database is down.");
+    await waitFor(() => expect(screen.queryByText("Unsaved changes")).not.toBeInTheDocument());
+    expect(getCheckbox("docs/b.md")).not.toBeChecked();
+    expect(getSave()).toBeDisabled();
+  });
+
   it("leaves a change made while saving unsaved", async () => {
     let finishSave: () => void = () => {};
     const api = renderTab(AGENT, {

@@ -8,9 +8,9 @@ export function DocumentTextSkeleton() {
   return (
     <div className="flex flex-col gap-2">
       <Skeleton width="40%" height={24} style={{ marginBottom: 8 }} />
-      {LINE_WIDTHS.map((width, index) => (
-        <Skeleton key={index} width={width} height={13} />
-      ))}
+      {LINE_WIDTHS.map((width, index) => {
+        return <Skeleton key={index} width={width} height={13} />;
+      })}
     </div>
   );
 }

@@ -21,10 +21,10 @@ export function SearchPatternList({ searchPattern, className }: ISearchPatternLi
       aria-label={t("page.searchPatterns")}
       className={`mono m-0 list-none p-0 [overflow-wrap:anywhere] ${className}`}
     >
-      {globs.map((glob, index) => (
+      {globs.map((glob, index) => {
         // The setting can name a glob twice, and the list never changes its order.
-        <li key={`${index}:${glob}`}>{glob}</li>
-      ))}
+        return <li key={`${index}:${glob}`}>{glob}</li>;
+      })}
     </ul>
   );
 }

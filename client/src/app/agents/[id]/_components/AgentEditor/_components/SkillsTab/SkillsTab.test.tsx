@@ -3,11 +3,15 @@ import { screen, cleanup, fireEvent, waitFor, within } from "@testing-library/re
 import { renderWithProviders } from "@/test/render";
 import type { Agent, AgentSkill, Skill, SkillSummary } from "@devdigest/shared";
 import { ToastProvider } from "@/lib/toast";
+import { RepoProvider } from "@/lib/repo-context";
+import { AgentCount } from "@/test/agent-count";
+import { buildDocument, buildOverview, REPO } from "@/test/project-context";
 import { SkillsTab } from "./SkillsTab";
 
 const push = vi.fn();
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push, replace: vi.fn() }),
+  usePathname: () => "/agents/ag1",
 }));
 
 const AGENT: Agent = {
@@ -285,6 +289,55 @@ describe("Agent SkillsTab", () => {
     await waitFor(() => {
       expect(getSaveButton()).toBeDisabled();
     });
+  });
+
+  it("says that no skill matches, repeats the text, and clears the filter with the focus back in the field", async () => {
+    await renderTab();
+
+    filterBy("nothing like this");
+
+    expect(screen.getByText("No skills match “nothing like this”")).toBeInTheDocument();
+    expect(screen.queryByRole("listitem")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Clear filter" }));
+
+    const field = screen.getByRole("textbox", { name: "Filter skills…" });
+    expect(field).toHaveValue("");
+    expect(field).toHaveFocus();
+    expectRowOrder(["uncovered-branches", "over-mocking", "edge-cases", "flaky-tests"]);
+  });
+
+  it("loads “Used by N agents” again after the agent's skills are saved", async () => {
+    let agentCount = 2;
+    const respondNormally = fetchMock.getMockImplementation();
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url.endsWith("/repos")) {
+        return respond([REPO]);
+      }
+
+      if (url.endsWith("/repos/r1/documents")) {
+        return respond(buildOverview([buildDocument("docs/a.md", { agent_count: agentCount })]));
+      }
+
+      return respondNormally?.(url, init);
+    });
+    renderWithProviders(
+      <ToastProvider>
+        <RepoProvider>
+          <SkillsTab agent={AGENT} />
+          <AgentCount />
+        </RepoProvider>
+      </ToastProvider>,
+    );
+    await screen.findByText("Used by 2");
+    await screen.findByText("uncovered-branches");
+    // What the server counts once a skill with the document is on for the agent.
+    agentCount = 3;
+
+    fireEvent.click(getSwitch("flaky-tests"));
+    fireEvent.click(getSaveButton());
+
+    expect(await screen.findByText("Used by 3")).toBeInTheDocument();
   });
 
   it("discards local changes", async () => {

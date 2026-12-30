@@ -31,7 +31,7 @@ export function useSelectedDocument(documents: ProjectDocument[]) {
   );
 
   useEffect(() => {
-    if (selectedPath !== null && requestedPath === null) {
+    if (selectedPath !== null && !requestedPath) {
       selectDocument(selectedPath);
     }
   }, [selectedPath, requestedPath, selectDocument]);

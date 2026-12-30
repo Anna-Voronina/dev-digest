@@ -6,7 +6,8 @@
  *      commit → delegate to runFullIndex.
  *   2. `currentSha === lastIndexedSha`            → touch updated_at, exit.
  *   3. `git diff --name-only base..head` ∩ SUPPORTED_EXT
- *        - 0 files → bump lastIndexedSha, exit (code didn't move in a parsed ext).
+ *        - 0 files → copy the repo map to the new commit, bump lastIndexedSha, exit
+ *          (code didn't move in a parsed ext).
  *        - >INCREMENTAL_FULL_THRESHOLD → delegate to runFullIndex (cheaper than the slice).
  *      Else: reparse the slice and list the clone (a folder that can't be listed
  *      ends the run), mark the index as `failed`, delete the slice's rows and persist.
@@ -142,8 +143,9 @@ async function buildIncrementalIndex(
   const changed = changedAll.filter((p) => SUPPORTED_SET.has(extname(p).toLowerCase()));
 
   if (changed.length === 0) {
-    // Code didn't move in a parsed extension — just bump the sha so the next
-    // diff baseline is current.
+    // Code didn't move in a parsed extension, so the saved index and repo map
+    // hold for the new commit too. Bump the sha so the next diff baseline is
+    // current; the map is copied along with it.
     await repository.advanceSha(repoId, currentSha);
     return {
       status: state.status,

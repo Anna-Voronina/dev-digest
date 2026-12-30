@@ -126,6 +126,12 @@ These change behavior.
 - **Decided:** left for now (2026-12-30).
 - **Spec first:** AC-84 of `specs/2026-12-29-project-context.md` says nothing about damaged clones.
 
+### 32. A review while an index build ends can miss the repo map (S)
+
+- **Problem:** after a code change, `repo-intel/pipeline/incremental.ts` and `full.ts` delete the old commit's map before the index moves to the new commit. Readers look for the old one until then, so a review that starts just before the build ends can miss the repo map. Found by reading the code, not reproduced.
+- **Fix:** delete old maps only after the state is saved.
+- **Decided:** left for now (2026-12-30).
+
 ## Phase 2: structure, cheapest first
 
 These don't change behavior, except where marked. From 59 known violations down to about 24, all in `repo-intel`.
@@ -200,6 +206,7 @@ These don't change behavior, except where marked. From 59 known violations down 
 - The time limits barely work either: the total budget is checked only while files are being queued, and the per-file limit can't interrupt parsing.
 - While a build replaces the index, readers get the state from before it, but the rows are already new. A Blast Radius map that loads then can show the new line numbers with the old commit, so its links open the wrong lines.
 - A slow, older re-sync that ends after a newer one resets the clone to its older commit and indexes that (AC-18 in `specs/blast-radius.md`). Possible fix: number the re-syncs of a clone, and skip the reset when a later one has finished.
+- A re-sync without code changes that overlaps a build can write its commit onto an index that the build has just marked as `failed` with no commit, or move a newer index back to its older commit: `advanceSha` in `repo-intel/repository.ts` doesn't check that the saved commit is still the one its diff started from. Possible fix: pass that commit, and change nothing if the row holds another one.
 
 ### 27. The right count after a build that reached its time budget (S)
 

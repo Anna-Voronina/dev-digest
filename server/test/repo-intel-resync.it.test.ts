@@ -4,7 +4,7 @@
  * database keeps, and what a map shows while the index is replaced. Git is a mock.
  */
 import { describe, it, expect, beforeAll, afterAll, onTestFinished, vi } from 'vitest';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -16,7 +16,7 @@ import { MockGitClient, type MockGitOptions } from '../src/adapters/mocks.js';
 import type { ContainerOverrides } from '../src/platform/container.js';
 import * as t from '../src/db/schema.js';
 import { RepoIntelRepository } from '../src/modules/repo-intel/repository.js';
-import { INDEXER_VERSION } from '../src/modules/repo-intel/constants.js';
+import { DEFAULT_REPO_MAP_TOKEN_BUDGET, INDEXER_VERSION } from '../src/modules/repo-intel/constants.js';
 
 const hasDocker = await dockerAvailable();
 const d = hasDocker ? describe : describe.skip;
@@ -341,5 +341,139 @@ d('re-sync routes (Testcontainers pg)', () => {
     expect(buildEdges).toHaveBeenCalledTimes(1);
     expect(await readMap(second, prId)).toMatchObject({ indexed_sha: 'sha-new' });
     await expect(readSavedState(repoId)).resolves.toMatchObject({ status: 'full' });
+  });
+
+  describe('the repo map when a commit changes no code', () => {
+    const repository = () => new RepoIntelRepository(pg.handle.db);
+
+    async function createRepoAt(lastIndexedSha: string) {
+      const repoId = await createRepo();
+      await repository().upsertIndexState({
+        repoId,
+        lastIndexedSha,
+        indexerVersion: INDEXER_VERSION,
+        status: 'partial',
+        filesIndexed: 7,
+        filesSkipped: 2,
+        stats: {},
+      });
+
+      return repoId;
+    }
+
+    async function putMaps(repoId: string, commitSha: string) {
+      await repository().putRepoMapCache(repoId, commitSha, 500, 'small map', 11);
+      await repository().putRepoMapCache(repoId, commitSha, 1500, 'large map', 33);
+    }
+
+    async function listMaps(repoId: string) {
+      const rows = await pg.handle.db.select().from(t.repoMapCache).where(eq(t.repoMapCache.repoId, repoId));
+
+      return rows
+        .map((row) => {
+          return `${row.commitSha} ${row.tokenBudget} ${row.mapText} ${row.tokenCount}`;
+        })
+        .sort();
+    }
+
+    function expectMaps(...commits: string[]) {
+      return commits
+        .flatMap((commit) => {
+          return [`${commit} 1500 large map 33`, `${commit} 500 small map 11`];
+        })
+        .sort();
+    }
+
+    it('copies every map of the previous commit, and changes only the commit of the index', async () => {
+      const repoId = await createRepoAt('sha-a');
+      await putMaps(repoId, 'sha-a');
+
+      await repository().advanceSha(repoId, 'sha-b');
+
+      await expect(listMaps(repoId)).resolves.toEqual(expectMaps('sha-a', 'sha-b'));
+      await expect(readSavedState(repoId)).resolves.toMatchObject({
+        lastIndexedSha: 'sha-b',
+        status: 'partial',
+        filesIndexed: 7,
+        filesSkipped: 2,
+      });
+    });
+
+    it('keeps the maps of the new and the previous commit only, also on the way back', async () => {
+      const repoId = await createRepoAt('sha-a');
+      await putMaps(repoId, 'sha-a');
+      await repository().advanceSha(repoId, 'sha-b');
+
+      await repository().advanceSha(repoId, 'sha-c');
+
+      await expect(listMaps(repoId)).resolves.toEqual(expectMaps('sha-b', 'sha-c'));
+
+      await repository().advanceSha(repoId, 'sha-b');
+
+      await expect(listMaps(repoId)).resolves.toEqual(expectMaps('sha-b', 'sha-c'));
+      await expect(readSavedState(repoId)).resolves.toMatchObject({ lastIndexedSha: 'sha-b' });
+    });
+
+    it('moves the commit and adds no map when the previous commit has none', async () => {
+      const repoId = await createRepoAt('sha-a');
+
+      await repository().advanceSha(repoId, 'sha-b');
+
+      await expect(readSavedState(repoId)).resolves.toMatchObject({ lastIndexedSha: 'sha-b' });
+      await expect(listMaps(repoId)).resolves.toEqual([]);
+    });
+
+    it('changes neither the maps nor the commit when the write fails', async () => {
+      const repoId = await createRepoAt('sha-a');
+      await putMaps(repoId, 'sha-older');
+      await putMaps(repoId, 'sha-a');
+      // The database refuses the last write, after the maps were deleted and copied.
+      await pg.handle.db.execute(sql`
+        CREATE FUNCTION refuse_state_update() RETURNS trigger LANGUAGE plpgsql
+        AS $$ BEGIN RAISE EXCEPTION 'refused by the test'; END $$`);
+      onTestFinished(async () => {
+        await pg.handle.db.execute(sql`DROP FUNCTION refuse_state_update() CASCADE`);
+      });
+      await pg.handle.db.execute(
+        sql.raw(`
+          CREATE TRIGGER refuse_state_update BEFORE UPDATE ON repo_index_state
+          FOR EACH ROW WHEN (NEW.repo_id = '${repoId}') EXECUTE FUNCTION refuse_state_update()`),
+      );
+
+      // Drizzle keeps the database's own error as the cause.
+      await expect(repository().advanceSha(repoId, 'sha-b')).rejects.toMatchObject({
+        cause: { message: 'refused by the test' },
+      });
+
+      await expect(listMaps(repoId)).resolves.toEqual(expectMaps('sha-a', 'sha-older'));
+      await expect(readSavedState(repoId)).resolves.toMatchObject({ lastIndexedSha: 'sha-a' });
+    });
+
+    it('leaves the maps alone when the index has no commit', async () => {
+      const repoId = await createRepoAt('');
+      await putMaps(repoId, 'sha-a');
+      await putMaps(repoId, 'sha-older');
+
+      await repository().advanceSha(repoId, 'sha-b');
+
+      await expect(listMaps(repoId)).resolves.toEqual(expectMaps('sha-a', 'sha-older'));
+    });
+
+    it('still gives reviews the same repo map after a re-sync with only document changes', async () => {
+      const app = await createApp(createGit({ diffNameOnly: ['docs/rules.md'] }));
+      const { repoId } = await createIndexedRepo('full');
+      await repository().putRepoMapCache(repoId, 'sha-old', DEFAULT_REPO_MAP_TOKEN_BUDGET, 'the skeleton', 42);
+      const before = await app.container.repoIntel.getRepoMap(repoId);
+      expect(before).toMatchObject({ text: 'the skeleton', tokens: 42 });
+
+      await startResync(app, repoId);
+      await app.container.jobs.onIdle();
+
+      // The re-sync moved the index to the new commit without building it.
+      await expect(readSavedState(repoId)).resolves.toMatchObject({ status: 'full', lastIndexedSha: 'sha-new' });
+      const after = await app.container.repoIntel.getRepoMap(repoId);
+      expect(after).toMatchObject({ text: 'the skeleton', tokens: 42 });
+      expect(after.degraded).toBeFalsy();
+    });
   });
 });

@@ -173,6 +173,13 @@ describe("Project Context page — list and preview", () => {
     expect(router.replace).not.toHaveBeenCalled();
   });
 
+  it("writes the first document into an address whose document is empty", async () => {
+    renderPage({}, `${PAGE}?doc=`);
+
+    expect(await screen.findByText("Text of docs/api.md")).toBeInTheDocument();
+    await waitFor(() => expect(getAddress()).toBe(`${PAGE}?doc=docs%2Fapi.md`));
+  });
+
   it("neither asks for nor offers the text of a file that is too large, but links to GitHub", async () => {
     const api = renderPage({
       overview: buildOverview([buildDocument("docs/big.md", { tokens: 30_000, problem: "too_large" })]),

@@ -18,7 +18,7 @@ A review sees the diff, but not the rules the project has written down in its Ma
 - **Non-goal:** choosing documents automatically, chunks, embeddings, and the coverage ring of the design.
 - **Non-goal:** creating, uploading or editing documents in the app, because the next re-sync would overwrite the changes.
 - **Non-goal:** example attachments in the seed, because the demo repository has no local copy.
-- **Non-goal:** fixing re-sync. Item 8 of the [backend refactoring backlog](../server/docs/refactoring-backlog.md) is done first, as a separate task with its own change in [Blast Radius](blast-radius.md). This feature needs four results from it:
+- **Non-goal:** fixing re-sync. This was a separate task, done before this feature, and its rules are in [Blast Radius](blast-radius.md). This feature needs four results from it:
   - the real default branch is saved, also for repositories that were added earlier
   - the app can read that its re-sync failed
   - a failed download leaves the old local copy as it is
