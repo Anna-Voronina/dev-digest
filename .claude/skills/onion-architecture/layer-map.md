@@ -18,6 +18,7 @@ Ports are in `vendor/shared/adapters.ts` unless noted. `wiring.ts` gets them fro
 | OpenAI embeddings | `Embedder` | `adapters/embedder/openai.ts` | `() => container.embedder()` |
 | simple-git | `GitClient` | `adapters/git/simple-git.ts` | `container.git` |
 | ripgrep | `CodeIndex` | `adapters/codeindex/ripgrep.ts` | `container.codeIndex` |
+| Documents of a clone (`node:fs`, picomatch) | `LocalDocumentReader` | `adapters/local-documents/index.ts` | `container.documentReader` |
 | Linear GraphQL API (`fetch`) | `IssueTracker` | `adapters/linear/linear-issue-tracker.ts` | `() => container.issueTracker()` (null without a key) |
 | Secrets file | `SecretsProvider` | `adapters/secrets/local.ts` | `container.secrets` |
 | Files from a user's link (`node:https`) | `RemoteFileFetcher` | `adapters/http/public-file-fetcher.ts` | `container.remoteFiles` |
@@ -28,6 +29,7 @@ Ports are in `vendor/shared/adapters.ts` unless noted. `wiring.ts` gets them fro
 
 - The ones in `() => ...` are async and depend on a key, so inject the function, not the client. They throw `ConfigError` when the key is missing or embeddings are turned off, except `issueTracker()`, which returns null because the tracker is optional.
 - `adapters/git/diff-parser.ts` and `adapters/codeindex/extract.ts` are pure parsers without a port. They do no I/O, so they could move to the domain ring.
+- The document reader gets the symlink check of the git adapter passed in from `container.ts`. Adapters don't import each other, and `check:layers` has no rule for that.
 
 ## Platform services
 
@@ -40,6 +42,7 @@ These are classes, and one function, without a shared port. Declare what you nee
 - `container.pullRepo`: saves a PR refreshed from GitHub. Only this replaces a PR's files and commits
 - `container.prIntent`: the PR's intent, shared by the `intent` routes and the review runs. `container.ts` builds it from the module's service and repository, and must never import its `wiring.ts`
 - `container.readCloneFile`: one file of a repo's clone, read safely (`platform/contained-read.ts`)
+- `container.runDocuments`: the documents attached to an agent and its active skills, as a review sends them. `container.ts` builds it from the service and repository of `project-context`, and must never import its `wiring.ts`
 
 ## Known exceptions
 

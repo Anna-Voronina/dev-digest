@@ -21,6 +21,7 @@ Older screens handle these in different ways, and stay as they are. New code fol
 - **An action the user started**, such as save or generate: no skeleton, and the content stays on screen.
 - **Submit buttons of dialogs and editors** (save, create, delete, import): disabled, and the label says what is happening, such as "Saving…". Copy `app/skills/_components/DeleteSkillModal`.
 - **A retry or rebuild button that must keep keyboard focus:** `LoadingButton` from `@devdigest/ui`. It spins and uses `aria-disabled`, because the kit's `loading` disables the button. `app/repos/[repoId]/conventions/_components/ConventionCard` uses `aria-disabled` for the same reason.
+- **A button that mustn't change width while it works:** both labels in one grid cell, the hidden one `invisible` and `aria-hidden`. Copy `app/_components/ResyncButton`.
 - **Telling screen readers that a long action started:** a `role="status"` element that is always rendered and gets its text when the action starts. Copy `pr/IntentCard` or `blast/IndexedCommit`.
 
 ## Nothing to show
@@ -63,9 +64,10 @@ An editor tab saved with a Save button confirms with a success toast (`useToast`
 | Element | Used for | Copy from |
 |---|---|---|
 | `Modal` | A create form, a delete dialog, a diff, a large view (`size="full"`) | `app/skills/_components/CreateSkillModal`, `blast/BlastGraphModal` |
-| `Drawer` | A two-step import, a run's trace with tabs | `app/skills/_components/ImportSkillDrawer`, `pr/RunTraceDrawer` |
+| `Drawer` | A two-step import, a run's trace with tabs, the preview of a list item | `app/skills/_components/ImportSkillDrawer`, `pr/RunTraceDrawer`, `app/_components/ContextTab/_components/DocumentDrawer` |
 | `Dropdown` | A menu of actions | `app/skills/_components/AddSkillMenu` |
 | Popover | A read-only list opened from counts | `components/findings-summary` |
+| Popover | A short explanation behind an info button next to a title | `app/repos/[repoId]/context/_components/DocumentsView/_components/DocumentList/_components/SearchPatternsInfo` |
 
 - **Footer of a create, delete or diff dialog:** buttons on the right, `ghost` for cancel or close, then the main action.
 - **Asks for confirmation first:** deleting an agent, a skill, a run or a review run, and removing a repository.
@@ -76,6 +78,7 @@ An editor tab saved with a Save button confirms with a success toast (`useToast`
   - `Drawer`: the close button and a click outside.
   - `Dropdown`: choosing an item, a click outside, or a second click on its button.
   - Findings popover: a click outside, a second click on the counts, Escape, scrolling or resizing.
+  - Info button popover: a click outside, a second click on the button, Escape, which returns focus to the button, or tabbing away.
 
 ## Buttons and links
 
@@ -88,6 +91,7 @@ An editor tab saved with a Save button confirms with a success toast (`useToast`
 | `danger` | Delete a skill, cancel a running review, a pressed Reject |
 
 - **Small buttons** (`size="sm"`) go in title rows, cards and toolbars.
+- **A "Preview | Raw" switch** between two views of one text: `app/_components/DocumentViewSwitch`. It uses plain buttons, because the kit's `Button` paints a hover background and both parts would look alike.
 - **Icons:** pass the `icon` prop. An icon-only button gets `aria-label` and `title`, or use `IconBtn` with `label`. `IconBtn` can't be disabled, so use a `Button` for that.
 - **Why a control is disabled:** a switch locked by the injection check says why in its `title`, and an `InjectionBadge` shows nearby. Copy `app/skills/_components/SkillCard`.
 - **A link out of the app:** a new tab, with `rel="noopener noreferrer"`. For a file and line, use `MonoLink` with `href`.
@@ -113,5 +117,8 @@ An editor tab saved with a Save button confirms with a success toast (`useToast`
 - **A count next to a heading or block title:** `Badge`, as in `blast/CollapsibleBlock` and `app/agents/[id]/_components/AgentEditor/_components/SkillsTab`.
 - **A count on a tab:** the `count` of `Tabs`, as in `ConventionTabsList`.
 - **Findings by severity:** `FindingsSummary` from `components/findings-summary`.
+- **A list the user checks, orders and saves in an editor tab:** `app/_components/ContextTab`, one component for the agent and skill editors, with a filter that turns reordering off, Save and Discard, and a preview drawer.
+- **A repository document:** reuse `DocumentText`, `DocumentPathTitle`, `DocumentTypeBadge` and `DocumentProblemBadge` from `app/_components/`.
+- **A long path:** `BreakablePath` from `@devdigest/ui`, which wraps it after `/` and `-`.
 
 Known gaps in keyboard and screen reader support are in [`refactoring-backlog.md`](refactoring-backlog.md), "Forms and accessibility" and "Tailwind and the UI kit".
