@@ -27,7 +27,7 @@ Arguments: `$ARGUMENTS`
 
 **Run deep in a new chat.** Every step in a long build chat costs more, because the whole chat is read again. If this chat ran the build, say so first, and ask whether to go on here.
 
-In quick mode, open no files except the ledger. If the chat was summarized, say that details of earlier steps may be missing.
+In quick mode, open no files except the ledger, and the rules that a recommendation would change. If the chat was summarized, say that details of earlier steps may be missing.
 
 **Never add up `subagent_tokens`.** This number in an agent's completion notice is the size of its context at the end of the run, not what it used. The real total was 7 to 54 times higher in one measured build. Take tokens and cost only from the script. If it fails, write `?` and say why.
 
@@ -86,6 +86,8 @@ Every answer needs evidence: an agent and its task, a number, or a finding. No e
 Reading the numbers:
 
 - **Failed tool calls:** a search without a match also counts, so read the text before you call it a problem.
+- **Cut messages:** the script shortens long ones and says how much is missing. Never say that you read them in full.
+- **Shared findings:** one that two reviewers raised counts for both, so the reviewers' sums can be higher than the run's total. Say so under the table.
 - **Minutes:** include waiting for permissions.
 - **Cache hits:** in one measured build, agents had 94% together. A much lower rate means that text was paid for again, often after a wait of more than 5 minutes or in a very short run.
 - **Cost per fixed finding:** a reviewer that found nothing in clean code still did its job, so never judge it by this number alone.
@@ -96,6 +98,7 @@ Reading the numbers:
 
 - **At most five,** by expected effect. None is a fine result.
 - **Each one names** the file or step to change, the exact change, the evidence, and the expected effect with its risk.
+- **Check it against the rules first:** read the section you want to change, the rules near it, and the decisions in `NEXT-STEPS.md` if that file exists. If the change goes against one, name the conflict, or leave the recommendation out.
 - **Prefer** removing or shortening over adding a rule. Seen only once and cheap: record an insight, not a recommendation.
 - **Never suggest dropping a review** only because it found nothing once.
 - **The user decides.** End the report by offering to apply one. That is a separate task, by "Without a track" in `.claude/agents/README.md`.

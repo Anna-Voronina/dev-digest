@@ -248,6 +248,14 @@ function loadSession(sessionId, countedIds, countedAgents) {
   };
 }
 
+function shortenMessage(text) {
+  if (text.length <= MESSAGE_LENGTH) {
+    return text;
+  }
+
+  return `${text.slice(0, MESSAGE_LENGTH)}\n\n[Cut here: ${text.length - MESSAGE_LENGTH} of ${text.length} characters are missing]`;
+}
+
 function formatTokens(count) {
   return count >= 1_000_000 ? `${(count / 1_000_000).toFixed(1)}M` : `${Math.round(count / 1000)}K`;
 }
@@ -461,24 +469,24 @@ function printAgentMessages(agentId) {
 
   for (const record of records) {
     if (record.type === 'user' && typeof record.message?.content === 'string' && !record.message.content.startsWith('<system-reminder>')) {
-      console.log(`\n### Told, ${formatTime(record.timestamp)}\n\n${record.message.content.slice(0, MESSAGE_LENGTH)}`);
+      console.log(`\n### Told, ${formatTime(record.timestamp)}\n\n${shortenMessage(record.message.content)}`);
     }
 
     for (const call of getToolCalls([record]).filter(({ name }) => name === 'SubagentHandback')) {
-      console.log(`\n### Reported, ${formatTime(record.timestamp)}\n\n${String(call.input.message).slice(0, MESSAGE_LENGTH)}`);
+      console.log(`\n### Reported, ${formatTime(record.timestamp)}\n\n${shortenMessage(String(call.input.message))}`);
     }
   }
 
   const lastText = records.filter((record) => record.type === 'assistant').flatMap(getContentBlocks).findLast((block) => block.type === 'text');
 
   if (lastText) {
-    console.log(`\n### Last text\n\n${lastText.text.slice(0, MESSAGE_LENGTH)}`);
+    console.log(`\n### Last text\n\n${shortenMessage(lastText.text)}`);
   }
 }
 
 function printUserMessages(sessionId) {
   for (const { timestamp, text } of getHumanMessages(readLog(getSessionLogPath(sessionId)))) {
-    console.log(`\n### User, ${formatTime(timestamp)}\n\n${text.slice(0, MESSAGE_LENGTH)}`);
+    console.log(`\n### User, ${formatTime(timestamp)}\n\n${shortenMessage(text)}`);
   }
 }
 

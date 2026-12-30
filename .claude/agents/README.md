@@ -266,10 +266,15 @@ Read .claude/agents/README.md and docs/plans/<YYYY-MM-DD>-<topic>.decisions.md, 
 - **Only a test is missing or wrong:** go to step 7, then 8. If `plan-verifier` already finished and didn't raise it, don't run it again: the checks from step 4 and the file comparison from step 7 are enough.
 - **Before the PR:** after any change since the last `/pr-self-review`, also a tiny or test-only one, the user runs it again.
 - **`security-reviewer`** checks every fix that isn't tiny, unless step 5 says to skip it.
-- **`/code-review`** checks every fix that isn't tiny, only from the last snapshot it finished reviewing. It sees only the fix, so the main session checks in the code that each of its earlier findings is gone.
+- **`/code-review`** checks every fix that isn't tiny, only from the last snapshot it finished reviewing. It sees only the fix, so the main session checks in the code that each of its earlier findings is gone. In the text from step 5, replace "Read the whole spec <path> and plan <path>." with:
+
+  ```text
+  This is a recheck of fixes. In the spec <path> and the plan <path>, read only <the criteria and tasks that the fixes touch>. Read more only if a fix affects another rule.
+  ```
 - **`architecture-reviewer`** checks the first fix round that changes `server/` or `reviewer-core/` and isn't tiny. It checks any other fix only if it raised the finding, or if the fix adds or moves files, or changes imports, contracts, a database query or a migration.
 - **Same reviewer or a new one:** continue the same reviewer if it answered less than about 5 minutes ago. After that, start a new one, because the old one's whole history has to be paid for again. Either way, the package starts from the snapshot that this kind of reviewer last finished reviewing, so nothing that it skipped is lost. An "Incomplete" review doesn't count as finished.
 - **After two fix rounds for the same problem,** stop and ask the user how to go on.
+- **Stop fix chains early:** from the second recheck on, suggest "leave" for a rare case that an earlier fix caused, and say how rare it is. Never for a critical finding or a warning. If the user leaves it, "Findings the user leaves" says where it goes.
 
 ### The review package
 
