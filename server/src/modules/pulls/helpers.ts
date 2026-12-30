@@ -23,7 +23,7 @@ export interface SeverityCounts {
   suggestion: number;
 }
 
-/** Tally finding severities (CRITICAL / WARNING / SUGGESTION) for one review. */
+/** Tally finding severities (CRITICAL / WARNING / SUGGESTION) for one review. Other values are ignored. */
 export function rollupSeverities(rows: { severity: string }[]): SeverityCounts {
   const counts: SeverityCounts = { critical: 0, warning: 0, suggestion: 0 };
   for (const row of rows) {
