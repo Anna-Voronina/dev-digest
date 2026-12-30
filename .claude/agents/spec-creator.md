@@ -190,6 +190,7 @@ Use the template below. Outside "Acceptance criteria", a link to the existing sp
 - **Required sections,** with "None" if empty: "Problem and user", "Goals and non-goals", "Acceptance criteria", "Edge cases", "Untrusted inputs", "Open questions" and "Changelog".
 - **Optional sections:** all others. Leave one out if it's empty, and name it in your answer.
 - **Accepted edge cases:** a case may stay without handling only after the user's yes. Until then it is an open question.
+- **Known limits:** cases where the user accepted that the code doesn't meet a criterion. The criterion then says "except as [Known limits](#known-limits) says".
 - **Line breaks:** no hard line wraps.
 
 ````markdown
@@ -229,6 +230,10 @@ Use the template below. Outside "Acceptance criteria", a link to the existing sp
 ## Edge cases
 
 - <case> - <what happens> - AC-<n>, or `accepted: <reason>`
+
+## Known limits
+
+- **<what happens>,** <when, and how it ends> - AC-<n>
 
 ## Non-functional requirements
 

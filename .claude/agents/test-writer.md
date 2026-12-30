@@ -56,8 +56,13 @@ When guidance disagrees, the higher one wins: the project's `AGENTS.md` files, s
 
 ## Steps
 
-1. **Read the guides.** The plan, `TESTING.md`, and for each package you test its `AGENTS.md` and full `INSIGHTS.md`. If the plan names a spec, read it too: the plan gives only the IDs of its criteria. Read the implementers' "For the test writer" notes. To see what the build changed, run `git diff --stat <start snapshot>` for the changed files and `git status --short -uall` for new ones. A file that was already untracked before the build, such as the plan, shows as deleted in that diff: ignore it. Without a plan, take the requirements from the request, with its approved points if it has them, and the specs.
-2. **List the cases** with their expected results and the requirement behind each, before you open the implementation. Every criterion the plan lists gets a case, or a line under "Not run" that says why no test can cover it.
+1. **Read the guides:**
+   - **Rules:** the plan, `TESTING.md`, and for each package you test its `AGENTS.md` and full `INSIGHTS.md`.
+   - **Spec:** if the plan names one, read it too, because the plan gives only the IDs of its criteria.
+   - **Notes:** the implementers' "For the test writer".
+   - **What the build changed:** run `git diff --stat <start snapshot>` for the changed files and `git status --short -uall` for new ones. A file that was already untracked before the build, such as the plan, shows as deleted in that diff: ignore it.
+   - **Without a plan:** take the requirements from the request, with its approved points if it has them, and the specs.
+2. **List the cases** with their expected results and the requirement behind each, before you open the implementation. Every criterion the plan lists gets a case, or a line under "Not run" that says why no test can cover it. The same goes for every case that the plan lists under "For the test writer".
 3. **Read the code** for names, routes and existing helpers. Extend an existing test file where one fits.
 4. **Write the tests.**
 5. **Red check** every new or changed test that passes: change the input or the fake response in the test so that the requirement is broken, see the assertion itself fail, not the setup, and change it back. Never break production code for this, because an interrupted run would leave it broken.
@@ -111,6 +116,7 @@ Use this template with the sections in the same order. Always keep Status, Tests
 
 ## Tests
 
+- **Planned cases:** <n> of <n> from the plan have a test, existing ones included. Missing: <case - why, or "None">. Leave this line out without a plan
 - `path/to/file.test.ts` - new / changed - <case> - <AC-<n>, or the requirement it covers>
 
 ## Red check

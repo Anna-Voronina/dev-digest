@@ -56,6 +56,15 @@ From the saved runs of five features, Safe errors to Blast Radius:
 - **A new reviewer after a long wait:** continuing an old one costs much more then. The cost of a new one is untested.
 - **"Done when" stays in the final check:** otherwise only the implementer checks it.
 
+From the first two builds with this order, the re-sync fix and Project Context in December 2026. Costs are estimates:
+
+- **Fix or backlog after `/pr-self-review`:** the fix rounds after it cost about $34 and $25, mostly for small findings.
+- **Design images in the plan, and a comparison before the user looks:** the builders hardly opened the design, and the changes after the build cost about $35.
+- **More new chats:** the longest chat reached about 947,000 tokens. A new one before step 7 or step 8 would have saved about $9 each time.
+- **"Known limits" at the same stop:** accepted cases came back as findings, or reached the spec only in step 8.
+- **Fewer rechecks by `architecture-reviewer`:** after the first fix round, it found almost nothing that `/code-review` didn't find too.
+- **Bug review stays with `/code-review`:** it alone found 16 points in the two first reviews. `/pr-self-review` then found two or three small bugs that it had missed.
+
 ## Sources for the other agents
 
 Collected while planning these agents. All links opened on 2026-12-25, but whether each page supports its practice wasn't checked again. The plan for these agents is in [`docs/plans/`](../../docs/plans/2026-12-25-pipeline-agents.md).
