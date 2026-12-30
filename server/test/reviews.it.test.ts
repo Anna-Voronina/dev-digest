@@ -11,6 +11,9 @@ import {
 } from '../src/adapters/mocks.js';
 import * as t from '../src/db/schema.js';
 import { eq } from 'drizzle-orm';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { SmartDiffResponse, type Review } from '@devdigest/shared';
 
 const hasDocker = await dockerAvailable();
@@ -1073,5 +1076,184 @@ describeIfDocker('A2 reviews + agents (Testcontainers pg)', () => {
     expect(deleted.statusCode).toBeLessThan(300);
     expect(after.statusCode).toBe(200);
     expect(after.json().agent_name).toBeNull();
+  });
+
+  // ---- project documents ---------------------------------------------------
+
+  const RULE_TEXT = 'RULE-MARKER: the `api/` module must not import `db/` directly.';
+
+  /** A repository with a local copy, a PR, an agent, and a skill that is on for it. */
+  async function setupDocumentReview() {
+    const clone = await mkdtemp(join(tmpdir(), 'devdigest-run-'));
+    await mkdir(join(clone, 'docs'));
+    await writeFile(join(clone, 'docs', 'rules.md'), RULE_TEXT);
+    await writeFile(join(clone, 'docs', 'skill.md'), 'SKILL-DOCUMENT');
+    await writeFile(join(clone, 'docs', 'other-repo.md'), 'OTHER-REPO-DOCUMENT');
+    const llm = new MockLLMProvider('openai', { structured: REVIEW_FIXTURE });
+    const app = await buildTestApp({
+      db: pg.handle.db,
+      overrides: { embedder: new MockEmbedder(), git: new MockGitClient({ diff: DIFF }), llm: { openai: llm } },
+    });
+    onTestFinished(async () => {
+      await app.close();
+      await rm(clone, { recursive: true, force: true });
+    });
+    const { repo, pr } = await setupRepoAndPr(pg.handle.db, workspaceId);
+    await pg.handle.db.update(t.repos).set({ clonePath: clone }).where(eq(t.repos.id, repo.id));
+    const agent = (
+      await app.inject({
+        method: 'POST',
+        url: '/agents',
+        payload: {
+          name: `Documents ${repoSeq}`,
+          provider: 'openai',
+          model: 'gpt-4.1',
+          system_prompt: 'sec',
+          repo_intel: false,
+        },
+      })
+    ).json<{ id: string; repo_intel: boolean }>();
+    expect(agent.repo_intel).toBe(false);
+    const skillName = `layering-${repoSeq}`;
+    const [skill] = await pg.handle.db
+      .insert(t.skills)
+      .values({
+        workspaceId,
+        name: skillName,
+        description: 'd',
+        type: 'rubric',
+        source: 'manual',
+        body: 'SKILL-BODY',
+        enabled: true,
+        injectionStatus: 'clean',
+      })
+      .returning();
+    await pg.handle.db.insert(t.agentSkills).values({ agentId: agent.id, skillId: skill!.id, order: 0, enabled: true });
+
+    async function review() {
+      const callsBefore = llm.calls.length;
+      const response = await app.inject({ method: 'POST', url: `/pulls/${pr.id}/review`, payload: { agentId: agent.id } });
+      const runId = response.json<{ runs: { run_id: string }[] }>().runs[0]!.run_id;
+      const trace = await waitForRunTrace(app, runId);
+      const calls = llm.calls.slice(callsBefore).map((call) => {
+        return (call.req as { messages: { role: string; content: string }[] }).messages;
+      });
+      const lines = trace.log.map((line) => line.msg);
+
+      return { runId, trace, calls, lines };
+    }
+
+    return { app, llm, repo, pr, agentId: agent.id, skillId: skill!.id, skillName, review };
+  }
+
+  it('sends the documents of the agent and its skill for the PR repository, also with repo intel off, and records them', async () => {
+    const setup = await setupDocumentReview();
+    const { repo: otherRepo } = await setupRepoAndPr(pg.handle.db, workspaceId);
+    const without = await setup.review();
+    await pg.handle.db.insert(t.agentDocuments).values([
+      { agentId: setup.agentId, repoId: setup.repo.id, path: 'docs/rules.md', order: 0 },
+      { agentId: setup.agentId, repoId: otherRepo.id, path: 'docs/other-repo.md', order: 1 },
+    ]);
+    await pg.handle.db.insert(t.skillDocuments).values([
+      { skillId: setup.skillId, repoId: setup.repo.id, path: 'docs/skill.md', order: 0 },
+      { skillId: setup.skillId, repoId: setup.repo.id, path: 'docs/rules.md', order: 1 },
+    ]);
+
+    const { trace, calls, lines } = await setup.review();
+
+    expect(without.calls).toHaveLength(1);
+    expect(calls).toHaveLength(1);
+    const user = calls[0]![1]!.content;
+    expect(user).toContain('## Project context');
+    expect(user).toContain(RULE_TEXT);
+    expect(user.indexOf('docs/rules.md')).toBeLessThan(user.indexOf('docs/skill.md'));
+    expect(user.split('RULE-MARKER')).toHaveLength(2);
+    expect(user).not.toContain('OTHER-REPO-DOCUMENT');
+    expect(trace.specs_read).toEqual(['docs/rules.md', 'docs/skill.md']);
+    expect(trace.documents_sent).toEqual([
+      { path: 'docs/rules.md', tokens: Math.ceil(RULE_TEXT.length / 4), from_agent: true, skills: [setup.skillName] },
+      { path: 'docs/skill.md', tokens: 4, from_agent: false, skills: [setup.skillName] },
+    ]);
+    expect(trace.documents_skipped).toEqual([]);
+    expect(trace.prompt_assembly.document_blocks?.map((block) => block.path)).toEqual([
+      'docs/rules.md',
+      'docs/skill.md',
+    ]);
+    expect(user).toContain(`<untrusted source="spec-0">\n${trace.prompt_assembly.document_blocks![0]!.text}\n</untrusted>`);
+    expect(trace.prompt_assembly.skills).not.toContain('RULE-MARKER');
+    const documentLines = lines.filter((line) => /docs\/(rules|skill)\.md/.test(line));
+    expect(documentLines).toHaveLength(2);
+    expect(documentLines[0]).toContain(`~${Math.ceil(RULE_TEXT.length / 4)} tokens`);
+    expect(documentLines[1]).toContain('~4 tokens');
+    expect(lines.join('\n')).not.toContain('RULE-MARKER');
+  });
+
+  it('skips unusable documents with their reason, keeps the prompt as without documents and still ends as done', async () => {
+    const setup = await setupDocumentReview();
+    const without = await setup.review();
+    await pg.handle.db.insert(t.agentDocuments).values([
+      { agentId: setup.agentId, repoId: setup.repo.id, path: 'docs/gone.md', order: 0 },
+      { agentId: setup.agentId, repoId: setup.repo.id, path: 'docs/two\nlines.md', order: 1 },
+    ]);
+
+    const { runId, trace, calls, lines } = await setup.review();
+
+    expect(calls).toEqual(without.calls);
+    expect(trace.specs_read).toEqual([]);
+    expect(trace.documents_sent).toEqual([]);
+    expect(trace.documents_skipped).toEqual([
+      { path: 'docs/gone.md', reason: 'missing' },
+      { path: 'docs/two\nlines.md', reason: 'missing' },
+    ]);
+    expect(trace.prompt_assembly.document_blocks ?? null).toBeNull();
+    expect(lines.filter((line) => line.includes('docs/gone.md'))).toEqual(['Skipped document docs/gone.md: missing']);
+    expect(lines.filter((line) => line.includes('lines.md'))).toEqual([
+      'Skipped document docs/two\\u{a}lines.md: missing',
+    ]);
+    const [run] = await pg.handle.db.select().from(t.agentRuns).where(eq(t.agentRuns.id, runId));
+    expect(run!.status).toBe('done');
+  });
+
+  it('lists the documents of a failed run and logs them, without their texts', async () => {
+    const setup = await setupDocumentReview();
+    await pg.handle.db.insert(t.agentDocuments).values([
+      { agentId: setup.agentId, repoId: setup.repo.id, path: 'docs/rules.md', order: 0 },
+      { agentId: setup.agentId, repoId: setup.repo.id, path: 'docs/gone.md', order: 1 },
+    ]);
+    const failingCall = vi.spyOn(setup.llm, 'completeStructured').mockRejectedValue(new Error('model is down'));
+
+    const { runId, trace, lines } = await setup.review();
+
+    expect(failingCall).toHaveBeenCalled();
+    const [run] = await pg.handle.db.select().from(t.agentRuns).where(eq(t.agentRuns.id, runId));
+    expect(run!.status).toBe('failed');
+    expect(trace.specs_read).toEqual(['docs/rules.md']);
+    expect(trace.documents_sent).toMatchObject([{ path: 'docs/rules.md', from_agent: true, skills: [] }]);
+    expect(trace.documents_skipped).toEqual([{ path: 'docs/gone.md', reason: 'missing' }]);
+    expect(trace.prompt_assembly.document_blocks ?? null).toBeNull();
+    expect(JSON.stringify(trace)).not.toContain('RULE-MARKER');
+    expect(lines.filter((line) => /docs\/(rules|gone)\.md/.test(line))).toHaveLength(2);
+  });
+
+  it('GET /runs/:id/trace answers 404 for a run of another workspace', async () => {
+    const app = await appWith(REVIEW_FIXTURE);
+    onTestFinished(async () => {
+      await app.close();
+    });
+    const [other] = await pg.handle.db.insert(t.workspaces).values({ name: 'trace-other' }).returning();
+    const foreign = await createRun({ status: 'done', workspaceId: other!.id });
+    const own = await createRun({ status: 'done' });
+    const trace = { log: [], specs_read: ['docs/SECRET.md'] };
+    await pg.handle.db.insert(t.runTraces).values([
+      { runId: foreign.id, trace },
+      { runId: own.id, trace },
+    ]);
+
+    const hidden = await app.inject({ method: 'GET', url: `/runs/${foreign.id}/trace` });
+    const shown = await app.inject({ method: 'GET', url: `/runs/${own.id}/trace` });
+
+    expect(shown.statusCode).toBe(200);
+    expect(hidden.statusCode).toBe(404);
+    expect(hidden.body).not.toContain('SECRET');
   });
 });

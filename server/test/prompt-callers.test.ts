@@ -13,14 +13,14 @@ import { assemblePrompt } from '@devdigest/reviewer-core';
  * No I/O. The function is pure; we assert text exactly.
  */
 
-const COMMON = {
+const COMMON: Parameters<typeof assemblePrompt>[0] = {
   system: 'You are a reviewer.',
   skills: ['## skill\nDetect X'],
   memory: ['Do not flag try/catch around JSON.parse'],
-  specs: ['# Security baseline\nNo secrets in code.'],
+  specs: [{ path: 'specs/security.md', text: '# Security baseline\nNo secrets in code.' }],
   diff: '@@ -1 +1 @@\n+stripeKey',
   task: "Review PR #482 'rate limit'",
-} as const;
+};
 
 describe('assemblePrompt + callers digest', () => {
   it('inserts ## Callers of changed symbols AFTER Project context and BEFORE Diff to review', () => {

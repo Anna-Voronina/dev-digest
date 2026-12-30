@@ -30,6 +30,9 @@ Paths are relative to `client/src/`. `[number]/` means `app/repos/[repoId]/pulls
   - A review would be sent at once and fail, instead of starting later by itself.
   - Open pages would no longer reload old data when the network is back, unless `refetchOnReconnect: true` is also set.
 - [ ] **Invisible characters in file and folder names have no mark** (`BreakablePath` in the kit, the label in `[number]/RunTraceDrawer/_components/TraceBody/TraceBody.tsx`, `escapePathForLog` in the server). The path is part of the prompt, but only "Raw" marks such characters, and only in a document's text. Left for now, decided on 2026-12-30.
+- [ ] **A failed reload of the documents shows no message** (`app/repos/[repoId]/context/_components/DocumentsView`, `app/_components/ContextTab`). If the list can't be loaded again after a re-sync that worked, the page and the tabs keep the old list and commit, so it looks as if nothing changed. Keep the list, and show an error line with a retry. Left for now, decided on 2026-12-30.
+- [ ] **The shown document can switch by itself** (`domains/project-context/hooks/useSelectedDocument.ts`). If `?doc=` names a document that isn't in the list, the first one is shown, and a reload that brings the named one back replaces it. An open "Attach to…" dialog then closes and loses its choices. A fix changes AC-18 and AC-23 of `specs/2026-12-29-project-context.md`. Left for now, decided on 2026-12-30.
+- [ ] **Links to GitHub can stay on the wrong branch** (`domains/project-context/queries.ts`). After the first answer for a cloned repository, the repository list is reloaded once. If that fails, "Edit on GitHub" and relative links keep `main` until something else reloads it. Try again until it worked. Left for now, decided on 2026-12-30.
 
 ## 2. Safety net
 

@@ -4,6 +4,9 @@ import { renderWithProviders } from "@/test/render";
 import type { SkillSummary } from "@devdigest/shared";
 import { ToastProvider } from "@/lib/toast";
 import { SkillCard } from "./SkillCard";
+import { AgentCount } from "@/test/agent-count";
+import { buildDocument, buildOverview, respondJson, stubProjectApi } from "@/test/project-context";
+import { RepoProvider } from "@/lib/repo-context";
 
 const SKILL: SkillSummary = {
   id: "sk1",
@@ -210,5 +213,44 @@ describe("SkillCard", () => {
     expect(url).toMatch(/\/skills\/sk1\/injection-check$/);
     expect(init.method).toBe("POST");
     expect(onOpen).not.toHaveBeenCalled();
+  });
+});
+
+describe("SkillCard — Used by N agents", () => {
+  async function renderWithCount() {
+    const api = stubProjectApi({
+      overview: buildOverview([buildDocument("docs/a.md", { agent_count: 2 })]),
+      override: (request) => {
+        return request.path === "/skills/sk1" ? respondJson({ ...SKILL, enabled: false }) : undefined;
+      },
+    });
+    renderWithProviders(
+      <ToastProvider>
+        <RepoProvider>
+          <SkillCard skill={SKILL} onOpen={() => {}} />
+          <AgentCount />
+        </RepoProvider>
+      </ToastProvider>,
+    );
+    await screen.findByText("Used by 2");
+    // What the server counts once the skill no longer gives the document to an agent.
+    api.overview = buildOverview([buildDocument("docs/a.md", { agent_count: 1 })]);
+  }
+
+  it("is loaded again after the skill is switched", async () => {
+    await renderWithCount();
+
+    fireEvent.click(screen.getByRole("switch", { name: "Enable uncovered-branches" }));
+
+    expect(await screen.findByText("Used by 1")).toBeInTheDocument();
+  });
+
+  it("is loaded again after the skill is deleted", async () => {
+    await renderWithCount();
+
+    fireEvent.click(screen.getByRole("button", { name: "Delete uncovered-branches" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete skill" }));
+
+    expect(await screen.findByText("Used by 1")).toBeInTheDocument();
   });
 });

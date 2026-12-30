@@ -1,0 +1,12 @@
+{
+  "name": "Project Context opens from the sidebar and says the seeded repository isn't cloned",
+  "description": "From the PR list, clicks 'Project Context' in the sidebar. The seeded repository has no local copy, so the page says that it isn't cloned yet. Read-only: no re-sync, no attachments, no model call.",
+  "steps": [
+    { "cmd": ["open", "{BASE}/"], "label": "load the app root" },
+    { "cmd": ["wait", "--url", "/pulls"], "label": "root redirects to the seeded repository's PRs" },
+    { "cmd": ["wait", "--text", "#482"], "label": "the seeded PR list is rendered" },
+    { "cmd": ["find", "text", "Project Context", "click"], "label": "open Project Context from the sidebar" },
+    { "cmd": ["wait", "--url", "/context"], "label": "Project Context route reached" },
+    { "cmd": ["wait", "--text", "This repository isn't cloned yet"], "label": "the not-cloned notice is shown" }
+  ]
+}

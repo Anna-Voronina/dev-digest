@@ -258,6 +258,25 @@ describe('reviewPullRequest — intent and scope filter', () => {
     },
   );
 
+  it('sends the same documents with every call of one file each, and makes no extra call for them', async () => {
+    const specs = [{ path: 'specs/layers.md', text: 'RULE-MARKER' }];
+    const without = createModel();
+    await reviewPullRequest({ systemPrompt: 's', model: 'm', diff, llm: without.llm, strategy: 'map-reduce' });
+    const given = createModel();
+    await reviewPullRequest({ systemPrompt: 's', model: 'm', diff, llm: given.llm, strategy: 'map-reduce', specs });
+
+    const readContext = (user: string) => {
+      return user.slice(user.indexOf('## Project context'), user.indexOf('## Diff to review'));
+    };
+    const contexts = given.requests.map((request) => readContext(request.messages[1]!.content));
+
+    expect(given.requests).toHaveLength(2);
+    expect(without.requests).toHaveLength(2);
+    expect(contexts[0]).toContain('RULE-MARKER');
+    expect(contexts[0]).toContain('specs/layers.md');
+    expect(contexts[1]).toBe(contexts[0]);
+  });
+
   it.each<[string, ReviewIntent | undefined, string]>([
     ['low confidence', { ...intent, confidence: 'low' }, 'Scope filter off: low confidence'],
     ['no intent', undefined, 'Scope filter off: no intent'],

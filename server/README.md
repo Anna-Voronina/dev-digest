@@ -109,7 +109,7 @@ flowchart TB
 | `EMBEDDINGS_ENABLED` | `false` | memory/RAG embeddings (OpenAI); off → **zero** OpenAI calls |
 | `REPO_INTEL_ENABLED` | `true` | repo skeleton + callers in the prompt; `false` → ripgrep-only |
 | `DEVDIGEST_CLONE_DIR` | `./clones` | imported-repo checkouts (git-ignored) |
-| `PROJECT_DOCS_PATTERN` | `**/{specs,docs,insights}/**/*.md **/INSIGHTS.md` | which files of a clone are its project documents: one or more globs, separated by a space. A glob that starts with `!` leaves out what the rest of it matches, in any order, so `!(a\|b)/**` leaves out the top folders `a` and `b`; with only such globs no document is found. Only `.md` files count, hidden folders included, and never one in `node_modules`, `dist`, `build`, `coverage`, `.next`, `out`, `vendor` or `.git`, or one that git stores as a symlink. Read at the start of the server |
+| `PROJECT_DOCS_PATTERN` | `**/{specs,docs,insights}/**/*.md **/INSIGHTS.md` | which files of a clone are its project documents: one or more globs, separated by a space. A glob that starts with `!` leaves out what the rest of it matches, in any order, so `!(a\|b)/**` leaves out the top folders `a` and `b`; with only such globs no document is found. Write `**` outside parentheses, with one glob per folder, such as `!docs/archive/** !docs/drafts/**`: inside them it doesn't match every depth. Only `.md` files count, hidden folders included, and never one in `node_modules`, `dist`, `build`, `coverage`, `.next`, `out`, `vendor` or `.git`, or one that git stores as a symlink. Read at the start of the server |
 | `LOG_LEVEL` | `info` (`silent` in test) | pino level |
 | `NODE_ENV` | `development` | `test` → silent logs + global rate-limit disabled |
 

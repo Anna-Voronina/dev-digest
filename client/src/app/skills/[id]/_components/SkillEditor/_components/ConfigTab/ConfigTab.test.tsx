@@ -6,10 +6,14 @@ import type { Skill } from "@devdigest/shared";
 import { useSkill } from "@/domains/skills/queries";
 import { ToastProvider } from "@/lib/toast";
 import { ConfigTab } from "./ConfigTab";
+import { AgentCount } from "@/test/agent-count";
+import { buildDocument, buildOverview, respondJson, stubProjectApi } from "@/test/project-context";
+import { RepoProvider } from "@/lib/repo-context";
 
 const push = vi.fn();
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push, replace: vi.fn() }),
+  usePathname: () => "/skills/sk1",
 }));
 
 const SKILL: Skill = {
@@ -31,6 +35,7 @@ afterEach(() => {
   push.mockClear();
   fetchMock.mockReset();
   vi.unstubAllGlobals();
+  localStorage.clear();
 });
 
 function renderTab(skill: Skill = SKILL) {
@@ -222,5 +227,30 @@ describe("Skill ConfigTab", () => {
     });
     expect(screen.getByLabelText("Description")).toHaveValue("My edit.");
     expect(getSaveButton()).toBeEnabled();
+  });
+});
+
+describe("Skill ConfigTab — Used by N agents", () => {
+  it("is loaded again after the skill is switched", async () => {
+    const api = stubProjectApi({
+      overview: buildOverview([buildDocument("docs/a.md", { agent_count: 2 })]),
+      override: (request) => {
+        return request.path === "/skills/sk1" ? respondJson({ ...SKILL, enabled: false }) : undefined;
+      },
+    });
+    renderWithProviders(
+      <ToastProvider>
+        <RepoProvider>
+          <ConfigTab skill={SKILL} />
+          <AgentCount />
+        </RepoProvider>
+      </ToastProvider>,
+    );
+    await screen.findByText("Used by 2");
+    api.overview = buildOverview([buildDocument("docs/a.md", { agent_count: 1 })]);
+
+    fireEvent.click(screen.getByRole("switch"));
+
+    expect(await screen.findByText("Used by 1")).toBeInTheDocument();
   });
 });
