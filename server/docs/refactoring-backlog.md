@@ -237,3 +237,6 @@ Do these when you touch the file:
 - `listNotIndexedFiles` in `repo-intel/service.ts` also lists changed files in `EXCLUDED_DIRS`, such as `vendor/`, and files over `MAX_FILE_SIZE`. They are never indexed, so the Blast Radius card offers a rebuild that can't help.
 - `AgentsService.listModels` returns an empty list for any error and logs nothing.
 - `db/seed.ts` creates agents without a first version, so their original prompt is missing from the history.
+- `readDocument` in `adapters/local-documents/index.ts` drops the error when git can't check for symlinks. A review then skips every attached document as "missing", and nothing logs why. Keep skipping them, but log the cause, for example through a callback set in `container.ts`.
+- `loadRunDocuments` in `project-context/run-documents.ts` reads the attached documents one by one, and each read starts git twice for the same symlink check. Check once per review. This needs a new method in the port `LocalDocumentReader`, in both copies of `@devdigest/shared`.
+- `POST /repos/:id/attachments/changes` answers 500 instead of 422 for a path with a NUL character that is only detached, because Postgres refuses the character. The app never sends such a path. Refuse it in `contracts/project-context.ts`, in both copies.
