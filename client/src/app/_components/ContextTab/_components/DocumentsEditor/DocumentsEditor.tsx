@@ -19,12 +19,14 @@ import {
   type UniqueIdentifier,
 } from "@dnd-kit/core";
 import { SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy } from "@dnd-kit/sortable";
-import type { ReviewStrategy } from "@devdigest/shared";
-import { Alert, Badge, Button, ErrorState, Icon } from "@devdigest/ui";
+import { Alert, Badge, Button, ErrorState, Icon, NoMatches } from "@devdigest/ui";
 import { DocumentsNotice } from "@/app/_components/DocumentsNotice";
-import { NoMatches } from "@/app/_components/NoMatches";
 import { ResyncError } from "@/app/_components/ResyncError";
-import { DOCUMENT_SOFT_CAP_TOKENS, SEND_NOTE_KEYS } from "@/domains/project-context/constants";
+import {
+  DOCUMENT_SOFT_CAP_TOKENS,
+  SEND_NOTE_KEYS,
+  type DocumentViewType,
+} from "@/domains/project-context/constants";
 import { useSetAgentAttachments, useSetSkillAttachments } from "@/domains/project-context/mutations";
 import { useAttachments, useDocuments } from "@/domains/project-context/queries";
 import {
@@ -36,9 +38,10 @@ import {
   listSkillGroups,
   listSkillsWithDocument,
   movePath,
+  resolveDraft,
   toggleAttachedPath,
 } from "@/domains/project-context/utils";
-import type { DocumentViewType } from "@/domains/project-context/types";
+import type { DocumentsOwnerType } from "@/domains/project-context/types";
 import { formatTokenCount } from "@/lib/format-cost";
 import { useToast } from "@/lib/toast";
 import type { Repo } from "@/lib/types";
@@ -46,14 +49,11 @@ import { DocumentDrawer } from "../DocumentDrawer";
 import { DocumentRow } from "../DocumentRow";
 import { DocumentRowsSkeleton } from "../DocumentRowsSkeleton";
 
-/** Whose documents the tab shows. */
-export type DocumentsOwnerType =
-  | { kind: "agent"; id: string; strategy: ReviewStrategy }
-  | { kind: "skill"; id: string };
-
 interface IDocumentsEditorProps {
   repo: Repo;
   owner: DocumentsOwnerType;
+  /** False while the tab is hidden. */
+  isActive: boolean;
 }
 
 /** From this many rows on, the list is higher than its minimum of 200px. */
@@ -67,11 +67,11 @@ const restrictToVerticalAxis: Modifier = ({ transform }) => {
   return { ...transform, x: 0 };
 };
 
-export function DocumentsEditor({ repo, owner }: IDocumentsEditorProps) {
+export function DocumentsEditor({ repo, owner, isActive }: IDocumentsEditorProps) {
   const t = useTranslations("context");
   const toast = useToast();
   const dndId = useId();
-  const documentsQuery = useDocuments(repo.id);
+  const documentsQuery = useDocuments(repo.id, { isShown: isActive });
   const attachmentsQuery = useAttachments(repo.id);
   const setAgentAttachments = useSetAgentAttachments(repo.id);
   const setSkillAttachments = useSetSkillAttachments(repo.id);
@@ -137,8 +137,8 @@ export function DocumentsEditor({ repo, owner }: IDocumentsEditorProps) {
   const hasNoDocuments = isReady && documentList.documents.length === 0;
   const hasContent = rows.length > 0;
   const hasNoMatches = hasContent && visibleRows.length === 0;
-  // Unchecking the last missing document leaves no rows, but the change still has to be saved.
-  const isFooterVisible = isReady && (hasContent || hasChanges);
+  // A saved document keeps its row until the save, so a change always has rows.
+  const isFooterVisible = isReady && hasContent;
 
   const saveMutation = owner.kind === "agent" ? setAgentAttachments : setSkillAttachments;
   const previewedDocument = documents.find((document) => {
@@ -191,8 +191,13 @@ export function DocumentsEditor({ repo, owner }: IDocumentsEditorProps) {
     filterRef.current?.focus();
   };
 
+  // While a save runs, the saved list is about to change, so even a list equal to it is a change.
+  const changeDraft = (paths: string[]) => {
+    setDraft(saveMutation.isPending ? paths : resolveDraft(paths, savedPaths));
+  };
+
   const handleToggle = (path: string, isAttached: boolean) => {
-    setDraft(toggleAttachedPath(attachedPaths, path, isAttached));
+    changeDraft(toggleAttachedPath(attachedPaths, path, isAttached));
   };
 
   const handleDragEnd = ({ active, over }: DragEndEvent) => {
@@ -200,19 +205,24 @@ export function DocumentsEditor({ repo, owner }: IDocumentsEditorProps) {
       return;
     }
 
-    setDraft(movePath(attachedPaths, String(active.id), String(over.id)));
+    changeDraft(movePath(attachedPaths, String(active.id), String(over.id)));
   };
 
   const handleSave = () => {
-    const sentDraft = draft;
     const paths = attachedPaths;
     const callbacks = {
       onSuccess: () => {
         // Changes made while it was saving stay unsaved.
         setDraft((currentDraft) => {
-          return currentDraft === sentDraft ? null : currentDraft;
+          return currentDraft && resolveDraft(currentDraft, paths);
         });
         toast.success(t("tab.savedToast"));
+      },
+      onError: () => {
+        // The server kept the old list.
+        setDraft((currentDraft) => {
+          return currentDraft && resolveDraft(currentDraft, savedPaths);
+        });
       },
     };
 
@@ -373,6 +383,7 @@ export function DocumentsEditor({ repo, owner }: IDocumentsEditorProps) {
           repo={repo}
           document={previewedDocument}
           isAttached={attachedPaths.includes(previewedDocument.path)}
+          isSaved={savedPaths.includes(previewedDocument.path)}
           onToggle={handleToggle}
           view={documentView}
           onViewChange={setDocumentView}

@@ -2,8 +2,11 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { DOCUMENT_VIEW_LABEL_KEYS, DOCUMENT_VIEWS } from "@/domains/project-context/constants";
-import type { DocumentViewType } from "@/domains/project-context/types";
+import {
+  DOCUMENT_VIEW_LABEL_KEYS,
+  DOCUMENT_VIEWS,
+  type DocumentViewType,
+} from "@/domains/project-context/constants";
 
 interface IDocumentViewSwitchProps {
   view: DocumentViewType;

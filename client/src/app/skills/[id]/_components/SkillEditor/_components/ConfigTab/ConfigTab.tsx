@@ -19,11 +19,11 @@ import {
   isSkillFormValid,
   toSkillFormValues,
 } from "@/domains/skills/utils";
-import { useInvalidateAgentSkills } from "@/domains/agents/queries";
 import { useToast } from "@/lib/toast";
 import { SkillFormFields } from "@/app/_components/SkillFormFields";
 import { CheckSkillButton } from "@/app/skills/_components/CheckSkillButton";
 import { DeleteSkillModal } from "@/app/skills/_components/DeleteSkillModal";
+import { useInvalidateSkillUsers } from "@/app/skills/_components/useInvalidateSkillUsers";
 
 interface IConfigTabProps {
   skill: Skill;
@@ -33,9 +33,9 @@ export function ConfigTab({ skill }: IConfigTabProps) {
   const t = useTranslations("skills");
   const router = useRouter();
   const toast = useToast();
-  const invalidateAgentSkills = useInvalidateAgentSkills();
-  const saveSkill = useUpdateSkill({ onChanged: invalidateAgentSkills });
-  const toggleSkill = useUpdateSkill({ onChanged: invalidateAgentSkills });
+  const invalidateSkillUsers = useInvalidateSkillUsers();
+  const saveSkill = useUpdateSkill({ onChanged: invalidateSkillUsers });
+  const toggleSkill = useUpdateSkill({ onChanged: invalidateSkillUsers });
   const [values, setValues] = useState<SkillFormValues>(() => {
     return toSkillFormValues(skill);
   });

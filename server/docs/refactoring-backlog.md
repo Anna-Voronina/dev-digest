@@ -50,6 +50,7 @@ These change behavior.
 ### 8. Refresh moves the index forward (S)
 
 - **Problem:** `POST /repos/:id/refresh` only fetches, so the clone stays at its old commit and the index doesn't move forward.
+- **Also:** the project documents come from the same files, so reviews get the old ones until a re-sync (`specs/2026-12-29-project-context.md`).
 - **Fix:** make refresh advance the clone, as re-sync does.
 
 ### 21. A rebuild while a deleted clone is cloned again (S)
@@ -60,7 +61,8 @@ These change behavior.
 ### 22. A removed repository keeps its clone (S)
 
 - **Problem:** removing a repository keeps its clone folder. After it is added again, the "first" clone is only a fetch with the old branch. If the default branch was renamed in between, the fetch fails and the repository stays "Not cloned", or the index is built from the old branch.
-- **Fix:** delete the clone folder when the repository is removed, or update the branch of an existing clone as re-sync does.
+- **Also:** without a rename too, the clone keeps the files of its old commit, so reviews get old project documents until a re-sync.
+- **Fix:** delete the clone folder when the repository is removed, or update the branch and the files of an existing clone as re-sync does.
 
 ### 23. A leftover git lock file (S)
 
@@ -108,6 +110,14 @@ These change behavior.
 - **Cause:** Octokit's throttling plugin holds the request until the reset and retries it once, also with `request: { retries: 0 }`. Our `HISTORY_TIMEOUT` ends the wait first (`findPullsTouchingFiles` in `adapters/github/octokit.ts`).
 - **Also:** the held retry is probably still sent after the reset, although nobody waits for it.
 - **Possible fix, not tried:** stop the plugin from retrying this one request.
+
+### 30. A limit for attached documents over all model calls (S)
+
+- **Problem:** with one call per file, all attached documents are sent again for every changed file (the loop over `chunks` in `reviewer-core/src/review/run.ts`). The PR's author controls the number of files, and the total of the documents has only a warning in the UI, so a large PR can cost far more than expected.
+- **Fix:** a hard limit for the document tokens × the number of model calls.
+- **Decided:** left for now (2026-12-30).
+- **Decide first:** the limit, and what a run does above it.
+- **Spec first:** `specs/2026-12-29-project-context.md` says that the total has no limit, so `spec-creator` updates it before the code.
 
 ## Phase 2: structure, cheapest first
 

@@ -1,10 +1,9 @@
 /* LoadingButton — a small refresh button that stays focusable while its action runs.
    The kit's `loading` disables the button, and a disabled button can lose the focus,
    so this gives the same look with `aria-disabled`. */
-"use client";
-
 import type { ReactNode } from "react";
-import { Button, type ButtonProps } from "@devdigest/ui";
+import { Button } from "./Button";
+import type { ButtonProps } from "./tokens";
 
 /** As the kit styles a loading button. Inline, because the global `button` cursor wins over a class. */
 const LOADING_STYLE = { opacity: 0.6, cursor: "not-allowed" } as const;

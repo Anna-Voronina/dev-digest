@@ -3,9 +3,9 @@
  * their arguments — no DB / network / `this`).
  */
 import { wrapUntrusted } from '@devdigest/reviewer-core';
-import type { Finding, ScopedFinding } from '@devdigest/shared';
+import type { Finding, RunTrace, ScopedFinding } from '@devdigest/shared';
 import type { FindingRow, PullRow, ReviewRow } from './repository.js';
-import type { ActiveSkill } from './types.js';
+import type { ActiveSkill, RunDocuments } from './types.js';
 
 // reduceReviews + sliceDiff live in @devdigest/reviewer-core (pure engine logic
 // shared with the CI runner); re-exported here for backward-compatible imports.
@@ -118,4 +118,40 @@ export function formatSkillBlock(skill: ActiveSkill): string {
   }
 
   return `${heading}\n${description}\n\n${body}`;
+}
+
+/** What would break a log line or reorder it on screen. */
+const LINE_BREAKING_CHARACTERS = /[\p{Cc}\p{Zl}\p{Zp}\p{Bidi_Control}]/gu;
+
+/** How a skipped document's reason reads in the log. */
+export const SKIP_REASONS: Record<RunDocuments['skipped'][number]['reason'], string> = {
+  missing: 'missing',
+  too_large: 'too large',
+  empty: 'empty',
+};
+
+/**
+ * A document's path as part of one log line. The repository chooses the name and git allows
+ * line breaks in it, so those and other control characters are written as `\u{…}`.
+ */
+export function escapePathForLog(path: string): string {
+  return path.replace(LINE_BREAKING_CHARACTERS, (character) => {
+    return `\\u{${character.codePointAt(0)!.toString(16)}}`;
+  });
+}
+
+/** The document lists of a run's trace. */
+export function toTraceDocuments({
+  sent,
+  skipped,
+}: RunDocuments): Pick<RunTrace, 'specs_read' | 'documents_sent' | 'documents_skipped'> {
+  return {
+    specs_read: sent.map((document) => {
+      return document.path;
+    }),
+    documents_sent: sent.map(({ path, tokens, fromAgent, skillNames }) => {
+      return { path, tokens, from_agent: fromAgent, skills: skillNames };
+    }),
+    documents_skipped: skipped,
+  };
 }

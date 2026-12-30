@@ -1,8 +1,7 @@
 /* DocumentPathTitle — a document's path as a title, after an icon in the color of its type.
    The icon says nothing to a screen reader: the type badge says the type as text. */
 import type { DocumentType } from "@devdigest/shared";
-import { Icon } from "@devdigest/ui";
-import { BreakablePath } from "@/app/_components/BreakablePath";
+import { Icon, BreakablePath } from "@devdigest/ui";
 import { DOCUMENT_TYPE_COLORS } from "@/domains/project-context/constants";
 
 interface IDocumentPathTitleProps {

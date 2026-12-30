@@ -29,6 +29,7 @@ export function DocumentsNotice({ repoId, isCloned, searchPattern }: IDocumentsN
         <div className="flex flex-col items-center gap-3">
           <span>{t("list.empty.body")}</span>
           <SearchPatternList searchPattern={searchPattern} className="text-[12px]" />
+          <span>{t("page.searchPatternsSetting")}</span>
           <ResyncButton repoId={repoId} />
         </div>
       }

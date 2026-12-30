@@ -1,8 +1,7 @@
 /* NoMatches — stands in the place of a list when its filter or search matches nothing. */
-"use client";
-
 import type { CSSProperties } from "react";
-import { Button, CardEmptyState } from "@devdigest/ui";
+import { Button } from "./Button";
+import { CardEmptyState } from "./CardEmptyState";
 
 interface INoMatchesProps {
   isShown: boolean;

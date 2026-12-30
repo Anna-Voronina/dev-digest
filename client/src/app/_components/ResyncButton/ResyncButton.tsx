@@ -3,8 +3,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { Button, Icon } from "@devdigest/ui";
-import { LoadingButton } from "@/app/repos/[repoId]/pulls/[number]/_components/BlastRadiusCard/_components/LoadingButton";
+import { Button, Icon, LoadingButton } from "@devdigest/ui";
 import { useInvalidateBlastRadius } from "@/domains/blast/queries";
 import { useResyncDocuments } from "@/domains/project-context/mutations";
 import { RebuildFailedError, RebuildTimeoutError } from "@/lib/hooks/repo-intel";

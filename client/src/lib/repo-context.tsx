@@ -1,5 +1,6 @@
 /* repo-context.tsx — tracks the active repo for the shell + :repoId routing.
    Priority: repoId in the URL path > localStorage > first repo from the API.
+   A repository of the list that is opened by its URL is stored, like a choice in the switcher.
    A stored id of a removed repository is ignored once the list has loaded. */
 "use client";
 
@@ -50,6 +51,15 @@ export function RepoProvider({ children }: { children: React.ReactNode }) {
   const isStoredRemoved = repos !== undefined && !repos.some((r) => r.id === stored);
   const repoId = fromPath ?? (isStoredRemoved ? null : stored) ?? list[0]?.id ?? null;
   const activeRepo = list.find((r) => r.id === repoId) ?? null;
+
+  // A repository opened by its address stays active on pages without one. Never an unknown id.
+  const openedRepoId = list.some((r) => r.id === fromPath) ? fromPath : null;
+
+  React.useEffect(() => {
+    if (openedRepoId) {
+      setRepoId(openedRepoId);
+    }
+  }, [openedRepoId, setRepoId]);
 
   return (
     <RepoCtx.Provider value={{ repoId, setRepoId, repos: list, activeRepo, reposLoaded }}>

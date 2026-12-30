@@ -8,9 +8,10 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { EmptyState, ErrorState } from "@devdigest/ui";
 import { useRepos } from "@/lib/hooks/core";
+import type { DocumentsOwnerType } from "@/domains/project-context/types";
 import { useActiveRepo } from "@/lib/repo-context";
 import { DocumentRowsSkeleton } from "./_components/DocumentRowsSkeleton";
-import { DocumentsEditor, type DocumentsOwnerType } from "./_components/DocumentsEditor";
+import { DocumentsEditor } from "./_components/DocumentsEditor";
 
 interface IContextTabProps {
   isActive: boolean;
@@ -31,20 +32,20 @@ export function ContextTab({ isActive, owner }: IContextTabProps) {
   return (
     // The classes only when shown: a `flex` class would win over `hidden`.
     <div hidden={!isActive} className={isActive ? "flex h-full min-h-0 flex-1 flex-col" : undefined}>
-      <RepositoryDocuments owner={owner} />
+      <RepositoryDocuments owner={owner} isActive={isActive} />
     </div>
   );
 }
 
 /** Picks the repository. Separate, so nothing is requested before the first visit. */
-function RepositoryDocuments({ owner }: { owner: DocumentsOwnerType }) {
+function RepositoryDocuments({ owner, isActive }: IContextTabProps) {
   const t = useTranslations("context");
   const router = useRouter();
   const { activeRepo, reposLoaded } = useActiveRepo();
   const { isError: hasReposError, refetch: refetchRepos } = useRepos();
 
   if (activeRepo) {
-    return <DocumentsEditor key={activeRepo.id} repo={activeRepo} owner={owner} />;
+    return <DocumentsEditor key={activeRepo.id} repo={activeRepo} owner={owner} isActive={isActive} />;
   }
 
   const handleAddRepository = () => {

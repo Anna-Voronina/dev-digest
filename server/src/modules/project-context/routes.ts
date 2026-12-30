@@ -78,7 +78,7 @@ export default async function projectContextRoutes(appBase: FastifyInstance) {
       const { workspaceId } = await getContext(app.container, req);
       const owner = { kind: 'agent', id: req.params.agentId } as const;
 
-      return service.setAttachments(workspaceId, req.params.id, owner, req.body.paths);
+      return service.setAttachments(workspaceId, req.params.id, owner, req.body.paths, req.log);
     },
   );
 
@@ -95,7 +95,7 @@ export default async function projectContextRoutes(appBase: FastifyInstance) {
       const { workspaceId } = await getContext(app.container, req);
       const owner = { kind: 'skill', id: req.params.skillId } as const;
 
-      return service.setAttachments(workspaceId, req.params.id, owner, req.body.paths);
+      return service.setAttachments(workspaceId, req.params.id, owner, req.body.paths, req.log);
     },
   );
 
@@ -111,7 +111,7 @@ export default async function projectContextRoutes(appBase: FastifyInstance) {
     async (req) => {
       const { workspaceId } = await getContext(app.container, req);
 
-      return service.changeAttachments(workspaceId, req.params.id, req.body);
+      return service.changeAttachments(workspaceId, req.params.id, req.body, req.log);
     },
   );
 }

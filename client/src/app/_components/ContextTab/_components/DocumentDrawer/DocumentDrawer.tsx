@@ -9,7 +9,8 @@ import { DocumentPathTitle } from "@/app/_components/DocumentPathTitle";
 import { DocumentText } from "@/app/_components/DocumentText";
 import { DocumentTypeBadge } from "@/app/_components/DocumentTypeBadge";
 import { DocumentViewSwitch } from "@/app/_components/DocumentViewSwitch";
-import type { DocumentViewType } from "@/domains/project-context/types";
+import type { DocumentViewType } from "@/domains/project-context/constants";
+import { checkIsAttachLocked } from "@/domains/project-context/utils";
 import { formatTokenCount } from "@/lib/format-cost";
 import { githubEditUrl } from "@/lib/github-urls";
 import type { Repo } from "@/lib/types";
@@ -18,6 +19,8 @@ interface IDocumentDrawerProps {
   repo: Repo;
   document: ProjectDocument;
   isAttached: boolean;
+  /** Saved for the agent or skill, so it can be attached again until the save. */
+  isSaved: boolean;
   view: DocumentViewType;
   onViewChange: (nextView: DocumentViewType) => void;
   onToggle: (path: string, isAttached: boolean) => void;
@@ -28,6 +31,7 @@ export function DocumentDrawer({
   repo,
   document,
   isAttached,
+  isSaved,
   view,
   onViewChange,
   onToggle,
@@ -64,8 +68,7 @@ export function DocumentDrawer({
             size="sm"
             icon={isAttached ? "Check" : "Plus"}
             onClick={handleToggle}
-            // An unusable document can't be attached, only detached.
-            disabled={!isAttached && document.problem !== null}
+            disabled={checkIsAttachLocked(document.problem, isAttached || isSaved)}
           >
             {isAttached ? t("tab.isAttached") : t("tab.attach")}
           </Button>

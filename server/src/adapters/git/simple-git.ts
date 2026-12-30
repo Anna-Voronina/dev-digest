@@ -85,6 +85,9 @@ const ALLOWED_GIT_CONFIG = ['core.symlinks'];
 /** What every git folder has. Without one of them git doesn't take it as a repository. */
 const GIT_FOLDER_ENTRIES = ['HEAD', 'objects', 'refs'] as const;
 
+/** The mode under which git's index stores a symlink. */
+const SYMLINK_MODE = '120000';
+
 /**
  * simple-git takes a git process that a signal ended as a success, because it has no
  * exit code then. A `reset` that stopped halfway would count as done.
@@ -107,6 +110,75 @@ function gitAt(baseDir: string): SimpleGit {
     allowConfig: ALLOWED_GIT_CONFIG,
     errors: findGitError,
   });
+}
+
+async function hasGitFolder(folder: string): Promise<boolean> {
+  try {
+    for (const entry of GIT_FOLDER_ENTRIES) {
+      await stat(join(folder, '.git', entry));
+    }
+  } catch (error) {
+    const { code } = error as NodeJS.ErrnoException;
+    if (code === 'ENOENT' || code === 'ENOTDIR') {
+      return false;
+    }
+    throw error;
+  }
+
+  return true;
+}
+
+/**
+ * For a folder that has a `.git`. `.git` as the answer only for the folder's own
+ * repository: a folder that looks like a bare one gives `.`, and a parent repository
+ * gives its full path.
+ */
+async function isOwnRepository(folder: string): Promise<boolean> {
+  const gitDir = await gitAt(folder).raw(['rev-parse', '--git-dir']);
+
+  return gitDir.trim() === '.git';
+}
+
+/**
+ * The paths that git stores as symlinks in the clone at `folder`, relative to it. With
+ * `core.symlinks=false` such a link is a small regular file, so only the index tells.
+ * A folder without a `.git` of its own tracks nothing. Every failure is thrown, so
+ * that it never reads as "no symlinks".
+ */
+export async function listSymlinkPaths(folder: string): Promise<Set<string>> {
+  try {
+    if (!(await hasGitFolder(folder))) {
+      return new Set();
+    }
+
+    // Otherwise git would answer for a parent repository.
+    if (!(await isOwnRepository(folder))) {
+      throw new Error("git doesn't take its .git folder as a repository");
+    }
+
+    // The whole index, so no path is ever given to git. `-z` keeps paths as they are.
+    const output = await gitAt(folder).raw(['ls-files', '-s', '-z']);
+
+    return parseSymlinkPaths(output);
+  } catch (error) {
+    throw new Error(
+      `Couldn't check the local copy for symlinks: ${(error as Error).message.trim()}`,
+      { cause: error },
+    );
+  }
+}
+
+/** Entries of `ls-files -s -z`: `<mode> <object> <stage><TAB><path>`, each ended by a NUL. */
+function parseSymlinkPaths(lsFilesOutput: string): Set<string> {
+  const paths = new Set<string>();
+
+  for (const entry of lsFilesOutput.split('\0')) {
+    if (entry.startsWith(`${SYMLINK_MODE} `)) {
+      paths.add(entry.slice(entry.indexOf('\t') + 1));
+    }
+  }
+
+  return paths;
 }
 
 function isPlainSegment(s: string): boolean {
@@ -167,31 +239,11 @@ export class SimpleGitClient implements GitClient {
 
     // Looked up on disk, because git's messages depend on its language. It also keeps
     // git out of a folder that could only be a repository by the look of its files.
-    if (!(await this.hasGitFolder(dest))) {
+    if (!(await hasGitFolder(dest))) {
       return false;
     }
 
-    // `.git` only for the folder's own repository: a folder that looks like a bare
-    // one gives `.`, and a parent repository gives its full path.
-    const gitDir = await gitAt(dest).raw(['rev-parse', '--git-dir']);
-
-    return gitDir.trim() === '.git';
-  }
-
-  private async hasGitFolder(folder: string): Promise<boolean> {
-    try {
-      for (const entry of GIT_FOLDER_ENTRIES) {
-        await stat(join(folder, '.git', entry));
-      }
-    } catch (error) {
-      const { code } = error as NodeJS.ErrnoException;
-      if (code === 'ENOENT' || code === 'ENOTDIR') {
-        return false;
-      }
-      throw error;
-    }
-
-    return true;
+    return isOwnRepository(dest);
   }
 
   /** The clone's folder, checked: every git command in a clone starts from here. */
@@ -273,7 +325,7 @@ export class SimpleGitClient implements GitClient {
     const dest = this.clonePathFor(repo);
     await mkdir(join(this.root, repo.owner), { recursive: true });
     // The same check as in `hasClone`. It throws when it can't look, so nothing is deleted.
-    if (await this.hasGitFolder(dest)) {
+    if (await hasGitFolder(dest)) {
       // already cloned → fetch latest
       const folder = await this.findCheckedFolder(repo);
       await this.scrubRemote(folder, repo);

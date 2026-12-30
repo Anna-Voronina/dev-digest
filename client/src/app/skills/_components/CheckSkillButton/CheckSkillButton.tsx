@@ -6,9 +6,9 @@
 import { useTranslations } from "next-intl";
 import { Button } from "@devdigest/ui";
 import type { Skill } from "@devdigest/shared";
-import { useInvalidateAgentSkills } from "@/domains/agents/queries";
 import { useCheckSkillInjection, useIsCheckingSkill } from "@/domains/skills/mutations";
 import { useToast } from "@/lib/toast";
+import { useInvalidateSkillUsers } from "../useInvalidateSkillUsers";
 
 interface ICheckSkillButtonProps {
   skill: Skill;
@@ -19,8 +19,8 @@ interface ICheckSkillButtonProps {
 export function CheckSkillButton({ skill, kind = "secondary" }: ICheckSkillButtonProps) {
   const t = useTranslations("skills");
   const toast = useToast();
-  const invalidateAgentSkills = useInvalidateAgentSkills();
-  const checkSkill = useCheckSkillInjection(skill.id, { onChanged: invalidateAgentSkills });
+  const invalidateSkillUsers = useInvalidateSkillUsers();
+  const checkSkill = useCheckSkillInjection(skill.id, { onChanged: invalidateSkillUsers });
   const isChecking = useIsCheckingSkill(skill.id);
   const label = skill.injection_check.status === "unchecked" ? t("injection.checkNow") : t("injection.checkAgain");
 

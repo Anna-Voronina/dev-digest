@@ -4,24 +4,54 @@ import { isAbsolute, join } from 'node:path';
 import picomatch from 'picomatch';
 import type { LocalDocument, LocalDocumentReader, LocalDocumentText } from '@devdigest/shared';
 import { EXCLUDED_DIRS } from '../../platform/clone-folders.js';
+import { ExternalServiceError } from '../../platform/errors.js';
+
+/** The paths that git stores as symlinks in a folder. Rejects when git can't tell. */
+type ListSymlinkPathsFn = (folder: string) => Promise<Set<string>>;
+
+/** The client gets this text. Git's own message stays in the error's `cause`, for the log. */
+const SYMLINK_CHECK_FAILED_MESSAGE =
+  "Git couldn't read the local copy of this repository, so its documents can't be listed. The API log says why.";
 
 const EXCLUDED_FOLDERS: ReadonlySet<string> = new Set(EXCLUDED_DIRS);
+
+/** What a globstar doesn't match. No glob can hold one, because globs are split at them. */
+const LINE_BREAKS = /[\n\r\u2028\u2029]/g;
+
+/** A private-use character: wildcards match it, and it is unlikely to be written in a glob. */
+const LINE_BREAK_STAND_IN = '\uE000';
+
+/** A fixed locale, so the order is the same on every computer. Ignores case. */
+const PATH_COLLATOR = new Intl.Collator('en', { sensitivity: 'accent' });
 
 /**
  * Finds and reads the Markdown documents of a clone. The clone is untrusted: a
  * stranger chooses its paths, symlinks and contents. So a document is always a
- * regular file that is reached without any symlink.
+ * regular file that is reached without any symlink, and that git doesn't store as one.
  */
 export class FileSystemDocumentReader implements LocalDocumentReader {
   private readonly matchesPattern: (path: string) => boolean;
   private readonly maxBytes: number;
+  private readonly listSymlinkPaths: ListSymlinkPathsFn;
 
-  /** `pattern` holds one or more globs, separated by spaces. */
-  constructor({ pattern, maxBytes }: { pattern: string; maxBytes: number }) {
+  /**
+   * `pattern` holds one or more globs, separated by spaces. One that starts with `!`,
+   * `!(` too, leaves out what the rest of it matches, wherever it stands.
+   */
+  constructor({
+    pattern,
+    maxBytes,
+    listSymlinkPaths,
+  }: {
+    pattern: string;
+    maxBytes: number;
+    listSymlinkPaths: ListSymlinkPathsFn;
+  }) {
     const globs = pattern.split(/\s+/).filter((glob) => glob !== '');
 
-    this.matchesPattern = picomatch(globs, { dot: true });
+    this.matchesPattern = createPathMatcher(globs);
     this.maxBytes = maxBytes;
+    this.listSymlinkPaths = listSymlinkPaths;
   }
 
   async listDocuments(root: string): Promise<LocalDocument[] | null> {
@@ -40,7 +70,18 @@ export class FileSystemDocumentReader implements LocalDocumentReader {
     const documents: LocalDocument[] = [];
     await this.collectDocuments(root, '', entries, documents);
 
-    return documents.sort(comparePaths);
+    if (documents.length === 0) {
+      return documents;
+    }
+
+    // Asked once per list, and after the files were read.
+    const symlinks = await this.findSymlinks(root);
+
+    return documents
+      .filter((document) => {
+        return !symlinks.has(document.path);
+      })
+      .sort(comparePaths);
   }
 
   async readDocument(root: string, path: string): Promise<LocalDocumentText | null> {
@@ -56,9 +97,30 @@ export class FileSystemDocumentReader implements LocalDocumentReader {
         return null;
       }
 
-      return await this.readRegularFile(expected, path);
+      const document = await this.readRegularFile(expected, path);
+
+      if (!document) {
+        return null;
+      }
+
+      // Inside the `try`: when git can't tell, the file may be a symlink, so it isn't used.
+      const symlinks = await this.listSymlinkPaths(root);
+
+      return symlinks.has(path) ? null : document;
     } catch {
       return null;
+    }
+  }
+
+  /** For the list: a failed check is an error with a text of our own. */
+  private async findSymlinks(root: string): Promise<Set<string>> {
+    try {
+      return await this.listSymlinkPaths(root);
+    } catch (error) {
+      const failure = new ExternalServiceError(SYMLINK_CHECK_FAILED_MESSAGE);
+      failure.cause = error;
+
+      throw failure;
     }
   }
 
@@ -138,6 +200,29 @@ export class FileSystemDocumentReader implements LocalDocumentReader {
   }
 }
 
+/** A test for the paths that one of the globs matches and no `!` glob leaves out. */
+function createPathMatcher(globs: string[]): (path: string) => boolean {
+  const included: string[] = [];
+  const excluded: string[] = [];
+
+  for (const glob of globs) {
+    if (!glob.startsWith('!')) {
+      included.push(glob);
+    } else if (glob !== '!') {
+      excluded.push(glob.slice(1));
+    }
+  }
+
+  const isIncluded = picomatch(included, { dot: true });
+  const isExcluded = picomatch(excluded, { dot: true });
+
+  return (path) => {
+    const matched = path.replace(LINE_BREAKS, LINE_BREAK_STAND_IN);
+
+    return isIncluded(matched) && !isExcluded(matched);
+  };
+}
+
 /** False for an absolute path and for one that could step out of its folder. */
 function isPlainRelativePath(path: string): boolean {
   if (isAbsolute(path) || path.includes('\0')) {
@@ -151,8 +236,14 @@ function isMissingEntry(error: unknown): boolean {
   return (error as NodeJS.ErrnoException).code === 'ENOENT';
 }
 
-/** Plain string order, so the list is the same on every computer. */
+/** Alphabetical order, ignoring case. Paths that differ only in case are in plain order. */
 function comparePaths(first: LocalDocument, second: LocalDocument): number {
+  const order = PATH_COLLATOR.compare(first.path, second.path);
+
+  if (order !== 0) {
+    return order;
+  }
+
   if (first.path === second.path) {
     return 0;
   }

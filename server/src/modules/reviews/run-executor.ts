@@ -6,7 +6,14 @@ import * as schema from '../../db/schema.js';
 import type { AgentRow } from '../../db/rows.js';
 import type { ReviewRepository, FindingRow, PullRow, ReviewRow } from './repository.js';
 import { REVIEW_STRATEGY } from './constants.js';
-import { estimateTokens, formatSkillBlock, taskLine } from './helpers.js';
+import {
+  SKIP_REASONS,
+  escapePathForLog,
+  estimateTokens,
+  formatSkillBlock,
+  taskLine,
+  toTraceDocuments,
+} from './helpers.js';
 import type { ActiveSkillReader, PrIntentReader, RunDocumentReader } from './ports.js';
 import type { RunDocuments } from './types.js';
 import { loadDiff } from './diff-loader.js';
@@ -17,42 +24,6 @@ export class RunCancelledError extends Error {
     super('Run cancelled');
     this.name = 'RunCancelledError';
   }
-}
-
-/** What would break a log line or reorder it on screen. */
-const LINE_BREAKING_CHARACTERS = /[\p{Cc}\p{Zl}\p{Zp}\p{Bidi_Control}]/gu;
-
-/** How a skipped document's reason reads in the log. */
-const SKIP_REASONS: Record<RunDocuments['skipped'][number]['reason'], string> = {
-  missing: 'missing',
-  too_large: 'too large',
-  empty: 'empty',
-};
-
-/**
- * A document's path as part of one log line. The repository chooses the name and git allows
- * line breaks in it, so those and other control characters are written as `\u{…}`.
- */
-function escapePathForLog(path: string): string {
-  return path.replace(LINE_BREAKING_CHARACTERS, (character) => {
-    return `\\u{${character.codePointAt(0)!.toString(16)}}`;
-  });
-}
-
-/** The document lists of a run's trace. */
-function toTraceDocuments({
-  sent,
-  skipped,
-}: RunDocuments): Pick<RunTrace, 'specs_read' | 'documents_sent' | 'documents_skipped'> {
-  return {
-    specs_read: sent.map((document) => {
-      return document.path;
-    }),
-    documents_sent: sent.map(({ path, tokens, fromAgent, skillNames }) => {
-      return { path, tokens, from_agent: fromAgent, skills: skillNames };
-    }),
-    documents_skipped: skipped,
-  };
 }
 
 /** Minimal structured logger (pino-compatible: (obj, msg)) for runtime logs. */

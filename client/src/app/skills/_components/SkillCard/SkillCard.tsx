@@ -16,9 +16,9 @@ import { SkillTypeBadge } from "@/app/_components/SkillTypeBadge";
 import { SKILL_SOURCE_LABEL_KEYS, SKILL_TYPE_COLORS } from "@/domains/skills/constants";
 import { useUpdateSkill } from "@/domains/skills/mutations";
 import { canEnableSkill, isUntrustedSource } from "@/domains/skills/utils";
-import { useInvalidateAgentSkills } from "@/domains/agents/queries";
 import { CheckSkillButton } from "../CheckSkillButton";
 import { DeleteSkillModal } from "../DeleteSkillModal";
+import { useInvalidateSkillUsers } from "../useInvalidateSkillUsers";
 
 const SOURCE_ICONS: Record<SkillSource, IconName> = {
   manual: "Edit",
@@ -41,8 +41,8 @@ interface ISkillCardProps {
 
 export function SkillCard({ skill, isActive = false, isCompact = false, onOpen, onDeleted }: ISkillCardProps) {
   const t = useTranslations("skills");
-  const invalidateAgentSkills = useInvalidateAgentSkills();
-  const updateSkill = useUpdateSkill({ onChanged: invalidateAgentSkills });
+  const invalidateSkillUsers = useInvalidateSkillUsers();
+  const updateSkill = useUpdateSkill({ onChanged: invalidateSkillUsers });
 
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
 

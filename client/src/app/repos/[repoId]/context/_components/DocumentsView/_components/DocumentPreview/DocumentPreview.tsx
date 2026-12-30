@@ -11,7 +11,7 @@ import { DocumentPathTitle } from "@/app/_components/DocumentPathTitle";
 import { DocumentText } from "@/app/_components/DocumentText";
 import { DocumentTypeBadge } from "@/app/_components/DocumentTypeBadge";
 import { DocumentViewSwitch } from "@/app/_components/DocumentViewSwitch";
-import type { DocumentViewType } from "@/domains/project-context/types";
+import type { DocumentViewType } from "@/domains/project-context/constants";
 import { formatTokenCount } from "@/lib/format-cost";
 import { githubEditUrl } from "@/lib/github-urls";
 import { useActiveRepo } from "@/lib/repo-context";

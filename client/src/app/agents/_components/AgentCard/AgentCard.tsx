@@ -7,6 +7,8 @@ import { useTranslations } from "next-intl";
 import { Icon, Badge, Toggle } from "@devdigest/ui";
 import type { Agent } from "@devdigest/shared";
 import { useDeleteAgent } from "../../../../lib/hooks/agents";
+import { useInvalidateProjectContext } from "@/domains/project-context/queries";
+import { useActiveRepo } from "@/lib/repo-context";
 import { modelColor } from "./helpers";
 import { s } from "./styles";
 
@@ -27,7 +29,11 @@ export function AgentCard({
   onDeleted?: () => void;
 }) {
   const t = useTranslations("agents");
-  const del = useDeleteAgent();
+  const { activeRepo } = useActiveRepo();
+  // The documents count the agents that have them.
+  const invalidateProjectContext = useInvalidateProjectContext(activeRepo?.id ?? null);
+  const del = useDeleteAgent({ onChanged: () => void invalidateProjectContext() });
+
   const color = modelColor(ag.model);
   return (
     <div onClick={onClick} style={s.card(!!active, ag.enabled)}>
@@ -45,7 +51,7 @@ export function AgentCard({
           onClick={(e) => {
             e.stopPropagation();
             if (window.confirm(`Delete agent "${ag.name}"? This cannot be undone.`)) {
-              del.mutate(ag.id, { onSuccess: onDeleted });
+              del.mutate(ag.id, { onSuccess: () => onDeleted?.() });
             }
           }}
           disabled={del.isPending}

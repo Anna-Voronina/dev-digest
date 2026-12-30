@@ -4,14 +4,13 @@
 
 import type { RefObject } from "react";
 import { useTranslations } from "next-intl";
-import { Alert } from "@devdigest/ui";
+import { Alert, LoadingButton } from "@devdigest/ui";
 import type { BlastRadiusResponse } from "@devdigest/shared";
 import { BLAST_REASON_KEYS, REBUILD_FAILURE_KEYS } from "@/domains/blast/constants";
 import type { IRebuildAlertKeys, IRebuildIndex } from "@/domains/blast/types";
 import { checkCanRebuildHelp, checkIsMapIncomplete } from "@/domains/blast/utils";
 import { RebuildFailedError, RebuildTimeoutError } from "@/lib/hooks/repo-intel";
 import { FocusHandover } from "../FocusHandover";
-import { LoadingButton } from "../LoadingButton";
 
 interface IIndexAlertsProps {
   rebuildIndex: IRebuildIndex;

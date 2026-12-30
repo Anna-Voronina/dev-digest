@@ -1,6 +1,7 @@
 import type {
   AgentAttachments,
   AttachedDocument,
+  ChangeAttachmentsInput,
   DocumentProblem,
   DocumentType,
   ProjectAttachments,
@@ -8,7 +9,19 @@ import type {
   SkillAttachments,
 } from "@devdigest/shared";
 import { encPath, githubBlobUrl } from "@/lib/github-urls";
-import type { CountedDocumentType, IDocumentLinkInput, IRawTextPart, SearchableDocumentType } from "./types";
+import type {
+  CountedDocumentType,
+  IAttachableDocumentRow,
+  IAttachTargetRow,
+  IDocumentLinkInput,
+  IDocumentRow,
+  IRawTextPart,
+  ITokenChange,
+  SearchableDocumentType,
+} from "./types";
+
+/** The server's collator, with its fixed locale. */
+const PATH_COLLATOR = new Intl.Collator("en", { sensitivity: "accent" });
 
 /** A made-up host, so a relative link can be resolved like a web address. */
 const LINK_BASE_ORIGIN = "https://document.invalid";
@@ -27,33 +40,61 @@ const TAG_FLAG =
 const JOINING_LETTER =
   /(?=[\p{L}\p{M}])[\p{Script=Arabic}\p{Script=Syriac}\p{Script=Nko}\p{Script=Devanagari}\p{Script=Bengali}\p{Script=Gurmukhi}\p{Script=Gujarati}\p{Script=Oriya}\p{Script=Tamil}\p{Script=Telugu}\p{Script=Kannada}\p{Script=Malayalam}\p{Script=Sinhala}\p{Script=Myanmar}\p{Script=Khmer}\p{Script=Mongolian}]/u;
 
-/** Whether an invisible character changes how its neighbors are drawn, so it belongs to the text. */
-function checkIsNeededCharacter(character: string, previous: string, next: string): boolean {
-  const isAfterEmoji = /[\p{Extended_Pictographic}\p{Emoji_Modifier}\uFE0F]/u.test(previous);
+/** A mark that takes the script of its letter, such as an Arabic vowel sign. Invisible ones don't count. */
+const INHERITED_MARK = /(?!\p{Default_Ignorable_Code_Point})(?=\p{M})\p{Script=Inherited}/u;
 
-  if (character === "\u200D" && isAfterEmoji && /\p{Extended_Pictographic}/u.test(next)) {
-    return true;
+/**
+ * Whether a letter of a joining script ends at this place. The marks that take their script
+ * from it are passed over, so they can't answer for a letter of another script.
+ */
+function checkEndsWithJoiningLetter(characters: string[], endIndex: number): boolean {
+  let letterIndex = endIndex;
+
+  while (INHERITED_MARK.test(characters[letterIndex] ?? "")) {
+    letterIndex -= 1;
+  }
+
+  return JOINING_LETTER.test(characters[letterIndex] ?? "");
+}
+
+/**
+ * Whether a real emoji ends at this place: a pictograph, or one that takes a skin tone with
+ * that tone. Digits, "#" and "*" aren't pictographs.
+ */
+function checkEndsWithEmoji(characters: string[], endIndex: number): boolean {
+  const character = characters[endIndex] ?? "";
+
+  if (/\p{Emoji_Modifier}/u.test(character)) {
+    return /\p{Emoji_Modifier_Base}/u.test(characters[endIndex - 1] ?? "");
+  }
+
+  return /\p{Extended_Pictographic}/u.test(character);
+}
+
+/** Whether an invisible character changes how its neighbors are drawn, so it belongs to the text. */
+function checkIsNeededCharacter(characters: string[], index: number): boolean {
+  const character = characters[index]!;
+  const previous = characters[index - 1] ?? "";
+  const next = characters[index + 1] ?? "";
+
+  // Between the emoji of one sequence, the first of which can have a presentation selector.
+  if (character === "\u200D" && /\p{Extended_Pictographic}/u.test(next)) {
+    const emojiEndIndex = previous === "\uFE0F" ? index - 2 : index - 1;
+
+    if (checkEndsWithEmoji(characters, emojiEndIndex)) {
+      return true;
+    }
   }
 
   if (character === "\u200C" || character === "\u200D") {
-    return JOINING_LETTER.test(previous) && JOINING_LETTER.test(next);
+    return checkEndsWithJoiningLetter(characters, index - 1) && JOINING_LETTER.test(next);
   }
 
-  // Variation selectors: each only after a character that it can change.
+  // The other variation selectors change nothing about an emoji, so they always get a mark.
   if (character === "\uFE0E" || character === "\uFE0F") {
-    return /\p{Emoji}/u.test(previous);
-  }
+    const isInKeycap = character === "\uFE0F" && /^[0-9#*]$/.test(previous) && next === "\u20E3";
 
-  if (/[\uFE00-\uFE0D]/u.test(character)) {
-    return /[\p{Script=Han}\p{Script=Myanmar}\p{Sm}]/u.test(previous);
-  }
-
-  if (/[\u{E0100}-\u{E01EF}]/u.test(character)) {
-    return /\p{Script=Han}/u.test(previous);
-  }
-
-  if (/[\u180B-\u180D\u180F]/u.test(character)) {
-    return /(?=\p{L})\p{Script=Mongolian}/u.test(previous);
+    return isInKeycap || checkEndsWithEmoji(characters, index - 1);
   }
 
   return false;
@@ -121,7 +162,7 @@ export function splitByInvisibleCharacters(text: string): IRawTextPart[] {
       const isShown =
         !INVISIBLE_CHARACTER.test(character) ||
         SHOWN_CHARACTER.test(character) ||
-        checkIsNeededCharacter(character, characters[index - 1] ?? "", characters[index + 1] ?? "");
+        checkIsNeededCharacter(characters, index);
 
       if (isShown) {
         addShownText(character);
@@ -160,11 +201,6 @@ export function filterDocuments<TDocument extends SearchableDocumentType>(
 /** The globs of the search pattern, split like the server does. */
 export function splitSearchPattern(searchPattern: string): string[] {
   return searchPattern.split(/\s+/).filter((glob) => glob !== "");
-}
-
-/** The parts of a path between which a line may break: after each "/" and "-". */
-export function splitPathAtBreaks(path: string): string[] {
-  return path.split(/(?<=[/-])/);
 }
 
 /** Why a review can't use this path, or null when it can. */
@@ -285,42 +321,52 @@ export function resolveDocumentLink({ repoFullName, branch, path, href }: IDocum
   return `${rootUrl}${target.pathname.slice(1)}${target.search}${target.hash}`;
 }
 
-/** One document of a Context tab. A missing one has no size, so no token count. */
-export interface IDocumentRow {
-  path: string;
-  /** Null for a missing document that was never saved. */
-  type: DocumentType | null;
-  problem: DocumentProblem | null;
-  tokens: number | null;
-}
-
-export interface IAttachableDocumentRow extends IDocumentRow {
-  isAttached: boolean;
-}
-
-/** The row of an attached path, whether or not the repository still has the document. */
+/** The row of an attached path, whether or not the repository still has the `document`. */
 function describeAttachedDocument(
   path: string,
   savedType: DocumentType | null,
-  documents: ProjectDocument[],
+  document: ProjectDocument | undefined,
 ): IDocumentRow {
-  const document = documents.find((candidate) => {
-    return candidate.path === path;
-  });
-
   return {
     path,
     type: document?.type ?? savedType,
-    problem: getDocumentProblem(path, documents),
+    problem: getDocumentProblem(path, document ? [document] : []),
     tokens: document?.tokens ?? null,
   };
 }
 
+/** The order of the list of documents, as the server sorts it: alphabetical, ignoring case. */
+function comparePaths(first: string, second: string): number {
+  const order = PATH_COLLATOR.compare(first, second);
+
+  if (order !== 0 || first === second) {
+    return order;
+  }
+
+  return first < second ? -1 : 1;
+}
+
+/** Puts rows that the list of documents doesn't have at their places by path. */
+function insertByPath(rows: IAttachableDocumentRow[], missingRows: IAttachableDocumentRow[]): IAttachableDocumentRow[] {
+  const merged = [...rows];
+
+  missingRows.forEach((missingRow) => {
+    const nextIndex = merged.findIndex((row) => {
+      return comparePaths(row.path, missingRow.path) > 0;
+    });
+
+    merged.splice(nextIndex === -1 ? merged.length : nextIndex, 0, missingRow);
+  });
+
+  return merged;
+}
+
 /**
  * The rows of a Context tab, each document once: the attached paths in their order, then on
- * an agent's tab the other documents of its active skills, then the rest in the order of the
- * list, which is by path. `saved` and `skillDocuments` give the type of a missing document.
- * `skillDocuments` are those of the active skills, in the order a review takes them.
+ * an agent's tab the other documents of its active skills, then the rest by path. A saved
+ * document keeps a row until the save, also when it is unchecked and missing. `saved` and
+ * `skillDocuments` give the type of a missing document. `skillDocuments` are those of the
+ * active skills, in the order a review takes them.
  */
 export function listDocumentRows(
   attachedPaths: string[],
@@ -328,13 +374,16 @@ export function listDocumentRows(
   saved: AttachedDocument[],
   skillDocuments: AttachedDocument[] = [],
 ): IAttachableDocumentRow[] {
-  const knownDocuments = [...saved, ...skillDocuments];
-  const describeKnownDocument = (path: string) => {
-    const knownDocument = knownDocuments.find((candidate) => {
-      return candidate.path === path;
-    });
+  // A map keeps the last entry of a path, so the list is reversed: `saved` wins.
+  const knownTypes = new Map(
+    [...saved, ...skillDocuments].reverse().map((document) => [document.path, document.type]),
+  );
+  const documentsByPath = new Map(documents.map((document) => [document.path, document]));
+  const savedSet = new Set(saved.map((document) => document.path));
+  const describeRow = (path: string, isAttached: boolean) => {
+    const row = describeAttachedDocument(path, knownTypes.get(path) ?? null, documentsByPath.get(path));
 
-    return describeAttachedDocument(path, knownDocument?.type ?? null, documents);
+    return { ...row, isAttached, isSaved: savedSet.has(path) };
   };
   const attachedSet = new Set(attachedPaths);
   const skillPaths = [...new Set(skillDocuments.map((document) => document.path))].filter((path) => {
@@ -343,20 +392,50 @@ export function listDocumentRows(
   const listedSet = new Set([...attachedPaths, ...skillPaths]);
 
   const attachedRows = attachedPaths.map((path) => {
-    return { ...describeKnownDocument(path), isAttached: true };
+    return describeRow(path, true);
   });
   const skillRows = skillPaths.map((path) => {
-    return { ...describeKnownDocument(path), isAttached: false };
+    return describeRow(path, false);
   });
   const otherRows = documents
     .filter((document) => {
       return !listedSet.has(document.path);
     })
-    .map(({ path, type, problem, tokens }) => {
-      return { path, type, problem, tokens, isAttached: false };
+    .map(({ path }) => {
+      return describeRow(path, false);
+    });
+  const uncheckedMissingRows = [...savedSet]
+    .filter((path) => {
+      return !listedSet.has(path) && !documentsByPath.has(path);
+    })
+    .map((path) => {
+      return describeRow(path, false);
     });
 
-  return [...attachedRows, ...skillRows, ...otherRows];
+  return [...attachedRows, ...skillRows, ...insertByPath(otherRows, uncheckedMissingRows)];
+}
+
+/** An unusable document can't be newly attached, only detached. One that is held can be. */
+export function checkIsAttachLocked(problem: DocumentProblem | null, isHeld: boolean): boolean {
+  return problem !== null && !isHeld;
+}
+
+/** Whether the row's document is attached, or an active skill sends it to a review. */
+export function checkIsAttachedOrSent(
+  { isAttached, problem }: IAttachableDocumentRow,
+  hasSkill: boolean,
+): boolean {
+  return isAttached || (hasSkill && problem === null);
+}
+
+/** The draft to keep after a change. A list that equals the saved one is no draft. */
+export function resolveDraft(paths: string[], savedPaths: string[]): string[] | null {
+  return hasPathsChanged(paths, savedPaths) ? paths : null;
+}
+
+/** The token total of every document found, also of those that are too large to attach. */
+export function sumDocumentTokens(documents: Pick<ProjectDocument, "tokens">[]): number {
+  return documents.reduce((total, document) => total + document.tokens, 0);
 }
 
 /** A newly attached path goes last; a detached one leaves the list. */
@@ -405,6 +484,103 @@ export function countReviewTokens(
   });
 
   return countTokens([...ownPaths, ...skillPaths], documents);
+}
+
+/** One agent or skill of the dialog. `choice` is what the user changed, if anything. */
+export function describeAttachTarget(
+  target: SkillAttachments,
+  document: Pick<ProjectDocument, "path" | "problem">,
+  choice: boolean | undefined,
+): IAttachTargetRow {
+  const isSaved = target.documents.some((attached) => {
+    return attached.path === document.path;
+  });
+  const isLocked = checkIsAttachLocked(document.problem, isSaved);
+  const isChecked = !isLocked && (choice ?? isSaved);
+
+  return { id: target.id, name: target.name, isSaved, isChecked, isLocked };
+}
+
+export function listTargetIds(rows: IAttachTargetRow[], isListed: (row: IAttachTargetRow) => boolean): string[] {
+  return rows.filter(isListed).map((row) => {
+    return row.id;
+  });
+}
+
+/** What saving the dialog attaches and detaches: only what differs from the saved state. */
+export function listAttachmentChanges(
+  agentRows: IAttachTargetRow[],
+  skillRows: IAttachTargetRow[],
+): Pick<ChangeAttachmentsInput, "attach" | "detach"> {
+  const checkIsNew = (row: IAttachTargetRow) => row.isChecked && !row.isSaved;
+  const checkIsRemoved = (row: IAttachTargetRow) => !row.isChecked && row.isSaved;
+
+  return {
+    attach: { agent_ids: listTargetIds(agentRows, checkIsNew), skill_ids: listTargetIds(skillRows, checkIsNew) },
+    detach: {
+      agent_ids: listTargetIds(agentRows, checkIsRemoved),
+      skill_ids: listTargetIds(skillRows, checkIsRemoved),
+    },
+  };
+}
+
+export function hasAttachmentChanges({ attach, detach }: Pick<ChangeAttachmentsInput, "attach" | "detach">): boolean {
+  return [attach, detach].some((targets) => {
+    return targets.agent_ids.length > 0 || targets.skill_ids.length > 0;
+  });
+}
+
+interface IAgentChangeInput {
+  row: IAttachTargetRow;
+  path: string;
+  documents: CountedDocumentType[];
+  /** The agent and all skills, as saved and as they would be after saving the dialog. */
+  agent: AgentAttachments;
+  skills: SkillAttachments[];
+  agentAfter: AgentAttachments;
+  skillsAfter: SkillAttachments[];
+}
+
+/** The agent's total, when its row shows it, and the skills that give an unchecked agent the document. */
+export function describeAgentChange({
+  row,
+  path,
+  documents,
+  agent,
+  skills,
+  agentAfter,
+  skillsAfter,
+}: IAgentChangeInput): { change: ITokenChange | null; skillNames: string[] } {
+  const before = countTokens(listAgentPaths(agent, skills), documents);
+  const after = countTokens(listAgentPaths(agentAfter, skillsAfter), documents);
+  const skillNames = row.isChecked
+    ? []
+    : listSkillsWithDocument(agentAfter, skillsAfter, path).map((skill) => skill.name);
+  // A saved agent that isn't checked was just unchecked.
+  const isShown = row.isChecked || row.isSaved || before !== after || skillNames.length > 0;
+
+  return { change: isShown ? { before, after } : null, skillNames };
+}
+
+/** The total of the skill's own documents, when the skill has a part in the change. */
+export function describeSkillChange(
+  row: IAttachTargetRow,
+  skill: SkillAttachments,
+  skillAfter: SkillAttachments,
+  documents: CountedDocumentType[],
+): ITokenChange | null {
+  if (!row.isChecked && !row.isSaved) {
+    return null;
+  }
+
+  const countSkillTokens = (source: SkillAttachments) => {
+    return countTokens(
+      source.documents.map((attached) => attached.path),
+      documents,
+    );
+  };
+
+  return { before: countSkillTokens(skill), after: countSkillTokens(skillAfter) };
 }
 
 function setDocumentAttached<TAttachments extends SkillAttachments>(

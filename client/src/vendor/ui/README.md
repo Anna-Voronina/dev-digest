@@ -26,7 +26,7 @@ components live as flat files at the root.
 | Layer | Folder | What's in it |
 |-------|--------|--------------|
 | **Tokens** | `primitives/tokens.ts` | `Severity`/`Category` unions, the `SEV` & `CAT` maps (color + icon + label), `ButtonProps` |
-| **Primitives** | `primitives/` | `Alert` (an info, warning or critical card; compact without a `title`), `Button`, `IconBtn`, `Badge`/`SeverityBadge`/`CategoryTag`, `Chip`, `Avatar`, `ConfidenceNum`, `MonoLink`, `ProgressBar`/`PercentProgress`, `CircularScore`, `Toggle`, `Kbd`, `SectionLabel`, `Card`, `EmptyState` (a whole page or tab), `CardEmptyState` (inside a `Card` that keeps its title), `Skeleton`, `ErrorState`, `Markdown` |
+| **Primitives** | `primitives/` | `Alert` (an info, warning or critical card; compact without a `title`), `Button`, `IconBtn`, `Badge`/`SeverityBadge`/`CategoryTag`, `Chip`, `Avatar`, `ConfidenceNum`, `MonoLink`, `ProgressBar`/`PercentProgress`, `CircularScore`, `Toggle`, `Kbd`, `SectionLabel`, `Card`, `EmptyState` (a whole page or tab), `CardEmptyState` (inside a `Card` that keeps its title), `Skeleton`, `ErrorState`, `Markdown`, `LoadingButton` (a refresh button that keeps the focus while it runs), `NoMatches` (in the place of a list whose filter matches nothing), `BreakablePath` (a path that wraps after `/` and `-`) |
 | **Kit** | `kit/` | `Drawer`, `Modal`, `Tabs`, `Dropdown`, `FormField`, `TextInput`, `SelectInput`, `SearchableSelect`, `Textarea`, `Checkbox` |
 | **Charts** | `charts/` | `Sparkline`, `LineChart`, `Donut`, `BarRow`, `MetricCard` (Recharts + lightweight inline SVG) |
 | **Shell** | `shell/` | `AppFrame`, `Sidebar`, `Topbar`, `NavItem`, `RepoSwitcher` — the app frame |

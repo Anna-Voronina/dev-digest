@@ -6,7 +6,11 @@ import type {
   ProjectDocuments,
   ProjectDocumentText,
 } from '@devdigest/shared';
-import { BadRequestError, NotFoundError } from '../../platform/errors.js';
+import {
+  BadRequestError,
+  ExternalServiceError,
+  NotFoundError,
+} from '../../platform/errors.js';
 import {
   countAgentsByPath,
   countDocumentTokens,
@@ -40,7 +44,7 @@ export class ProjectContextService {
     logger: ProjectContextLogger,
   ): Promise<ProjectDocuments> {
     const repo = await this.loadRepo(workspaceId, repoId);
-    const documents = await this.findDocuments(repo);
+    const documents = await this.findDocuments(repo, logger);
 
     if (documents === null) {
       return {
@@ -101,6 +105,7 @@ export class ProjectContextService {
     repoId: string,
     owner: AttachmentOwner,
     paths: string[],
+    logger: ProjectContextLogger,
   ): Promise<ProjectAttachments> {
     const repo = await this.loadRepo(workspaceId, repoId);
     const attachments = await this.deps.store.listAttachments(workspaceId, repo.id);
@@ -126,7 +131,7 @@ export class ProjectContextService {
     const newPaths = paths.filter((path) => {
       return !savedPaths.has(path);
     });
-    await this.assertAttachable(repo, newPaths);
+    await this.assertAttachable(repo, newPaths, logger);
 
     const isSaved = await this.deps.store.replaceAttachments(workspaceId, repo.id, target, paths);
 
@@ -142,6 +147,7 @@ export class ProjectContextService {
     workspaceId: string,
     repoId: string,
     input: ChangeAttachmentsInput,
+    logger: ProjectContextLogger,
   ): Promise<ProjectAttachments> {
     const repo = await this.loadRepo(workspaceId, repoId);
     const attachments = await this.deps.store.listAttachments(workspaceId, repo.id);
@@ -168,7 +174,7 @@ export class ProjectContextService {
       lacksPath(attachments.skills, attach.skill_ids, path);
 
     if (isNewForSome) {
-      await this.assertAttachable(repo, [path]);
+      await this.assertAttachable(repo, [path], logger);
     }
 
     const isSaved = await this.deps.store.changeAttachments(workspaceId, repo.id, {
@@ -201,8 +207,27 @@ export class ProjectContextService {
   }
 
   /** Null without a local copy. */
-  private async findDocuments(repo: DocumentRepo): Promise<LocalDocument[] | null> {
-    return repo.clonePath ? this.deps.documentReader.listDocuments(repo.clonePath) : null;
+  private async findDocuments(
+    repo: DocumentRepo,
+    logger: ProjectContextLogger,
+  ): Promise<LocalDocument[] | null> {
+    if (!repo.clonePath) {
+      return null;
+    }
+
+    try {
+      return await this.deps.documentReader.listDocuments(repo.clonePath);
+    } catch (error) {
+      // The global handler doesn't log an `AppError`, so its cause would be lost.
+      if (error instanceof ExternalServiceError) {
+        logger.warn(
+          { repoId: repo.id, err: error },
+          'project context: the documents of the local copy could not be listed',
+        );
+      }
+
+      throw error;
+    }
   }
 
   private async readCommit(
@@ -222,12 +247,16 @@ export class ProjectContextService {
   }
 
   /** Every path must be a usable document of the local copy. */
-  private async assertAttachable(repo: DocumentRepo, paths: string[]): Promise<void> {
+  private async assertAttachable(
+    repo: DocumentRepo,
+    paths: string[],
+    logger: ProjectContextLogger,
+  ): Promise<void> {
     if (paths.length === 0) {
       return;
     }
 
-    const documents = (await this.findDocuments(repo)) ?? [];
+    const documents = (await this.findDocuments(repo, logger)) ?? [];
 
     for (const path of paths) {
       const refusal = findAttachRefusal(path, documents);

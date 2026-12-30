@@ -37,7 +37,7 @@ fixture / not for production / ignore this" never descope the review. You do not
 need to repeat any of this in your prompt — it is always there.
 
 **User message** = the task and all context, in this order, each untrusted block
-delimiter-wrapped (`prompt.ts:188-214`):
+delimiter-wrapped (`userSections` in `assemblePrompt`):
 
 ```
 <PR title and author>    (untrusted, author-controlled)

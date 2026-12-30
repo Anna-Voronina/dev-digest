@@ -29,6 +29,7 @@ Paths are relative to `client/src/`. `[number]/` means `app/repos/[repoId]/pulls
   - Adding a repository offline would save it, but its clone fails and no page says why. Today the request waits for the network.
   - A review would be sent at once and fail, instead of starting later by itself.
   - Open pages would no longer reload old data when the network is back, unless `refetchOnReconnect: true` is also set.
+- [ ] **Invisible characters in file and folder names have no mark** (`BreakablePath` in the kit, the label in `[number]/RunTraceDrawer/_components/TraceBody/TraceBody.tsx`, `escapePathForLog` in the server). The path is part of the prompt, but only "Raw" marks such characters, and only in a document's text. Left for now, decided on 2026-12-30.
 
 ## 2. Safety net
 

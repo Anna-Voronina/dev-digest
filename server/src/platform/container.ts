@@ -18,7 +18,7 @@ import { LocalSecretsProvider } from '../adapters/secrets/local.js';
 import { LocalNoAuthProvider } from '../adapters/auth/local.js';
 import { OctokitGitHubClient } from '../adapters/github/octokit.js';
 import { LinearIssueTracker } from '../adapters/linear/linear-issue-tracker.js';
-import { SimpleGitClient } from '../adapters/git/simple-git.js';
+import { SimpleGitClient, listSymlinkPaths } from '../adapters/git/simple-git.js';
 import { RipgrepCodeIndex } from '../adapters/codeindex/ripgrep.js';
 import { OpenAIProvider } from '../adapters/llm/openai.js';
 import { AnthropicProvider } from '../adapters/llm/anthropic.js';
@@ -184,6 +184,7 @@ export class Container {
     this._documentReader ??= new FileSystemDocumentReader({
       pattern: this.config.documentPattern,
       maxBytes: MAX_DOCUMENT_BYTES,
+      listSymlinkPaths,
     });
 
     return this._documentReader;

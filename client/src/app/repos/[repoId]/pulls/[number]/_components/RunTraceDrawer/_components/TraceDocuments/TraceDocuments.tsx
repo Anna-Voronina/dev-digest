@@ -4,8 +4,8 @@
 
 import React from "react";
 import { useTranslations } from "next-intl";
+import { BreakablePath } from "@devdigest/ui";
 import type { SentDocument, SkippedDocument } from "@devdigest/shared";
-import { BreakablePath } from "@/app/_components/BreakablePath";
 import { Row } from "../atoms";
 
 interface ITraceDocumentsProps {

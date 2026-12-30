@@ -1,11 +1,13 @@
 import type { DocumentProblem, DocumentType, ReviewStrategy } from "@devdigest/shared";
-import type { DocumentViewType } from "./types";
 
 /** An agent's documents above this total are worth a warning. Saving stays possible. */
 export const DOCUMENT_SOFT_CAP_TOKENS = 4_000;
 
 /** The two ways to show a document's text, in the order of the switch. */
 export const DOCUMENT_VIEWS = ["preview", "raw"] as const;
+
+/** How a document's text is shown: formatted, or exactly as a review sends it. */
+export type DocumentViewType = (typeof DOCUMENT_VIEWS)[number];
 
 /** Message keys in the `context` namespace. */
 export const DOCUMENT_VIEW_LABEL_KEYS: Record<DocumentViewType, string> = {

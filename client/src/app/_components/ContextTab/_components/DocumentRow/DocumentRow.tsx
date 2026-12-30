@@ -6,11 +6,16 @@
 import { useTranslations } from "next-intl";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { Button, Checkbox, Icon } from "@devdigest/ui";
-import { BreakablePath } from "@/app/_components/BreakablePath";
+import { Button, Checkbox, Icon, BreakablePath } from "@devdigest/ui";
 import { DocumentProblemBadge } from "@/app/_components/DocumentProblemBadge";
 import { DocumentTypeBadge } from "@/app/_components/DocumentTypeBadge";
-import { getFileName, getFolder, type IAttachableDocumentRow } from "@/domains/project-context/utils";
+import type { IAttachableDocumentRow } from "@/domains/project-context/types";
+import {
+  checkIsAttachedOrSent,
+  checkIsAttachLocked,
+  getFileName,
+  getFolder,
+} from "@/domains/project-context/utils";
 import { formatTokenCount, NO_VALUE } from "@/lib/format-cost";
 
 interface IDocumentRowProps {
@@ -25,7 +30,7 @@ interface IDocumentRowProps {
 
 export function DocumentRow({ row, canReorder, skillNames = [], onToggle, onPreview }: IDocumentRowProps) {
   const t = useTranslations("context");
-  const { path, type, problem, tokens, isAttached } = row;
+  const { path, type, problem, tokens, isAttached, isSaved } = row;
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
     id: path,
     // `disabled: true` would stop only dragging; other rows could still be dropped on this one.
@@ -33,11 +38,10 @@ export function DocumentRow({ row, canReorder, skillNames = [], onToggle, onPrev
     attributes: { roleDescription: t("tab.drag.role") },
   });
   const folder = getFolder(path);
-  // An unusable document can't be attached, only detached.
-  const isLocked = !isAttached && problem !== null;
+  // A saved document can be checked again until the save.
+  const isLocked = checkIsAttachLocked(problem, isAttached || isSaved);
   const hasSkillNote = skillNames.length > 0;
-  // A review sends it: it is attached, or a skill has it and it can be used.
-  const isSent = isAttached || (hasSkillNote && problem === null);
+  const isSent = checkIsAttachedOrSent(row, hasSkillNote);
   // A review skips an unusable document, so then the note says that instead.
   let noteKey = isAttached ? "tab.alsoFromSkills" : "tab.sentThroughSkills";
 

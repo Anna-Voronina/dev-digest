@@ -1,1 +1,1 @@
-export { DocumentsEditor, type DocumentsOwnerType } from "./DocumentsEditor";
+export { DocumentsEditor } from "./DocumentsEditor";

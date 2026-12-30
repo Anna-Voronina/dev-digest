@@ -4,12 +4,11 @@
 
 import type { RefObject } from "react";
 import { useTranslations } from "next-intl";
-import { Icon } from "@devdigest/ui";
+import { Icon, LoadingButton } from "@devdigest/ui";
 import type { BlastRadiusResponse } from "@devdigest/shared";
 import type { IRebuildIndex } from "@/domains/blast/types";
 import { checkCanRebuild, checkCanRebuildHelp } from "@/domains/blast/utils";
 import { FocusHandover } from "../FocusHandover";
-import { LoadingButton } from "../LoadingButton";
 
 const SHORT_SHA_LENGTH = 7;
 

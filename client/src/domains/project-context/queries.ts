@@ -1,7 +1,12 @@
 import { useCallback } from "react";
 import { queryOptions, useQuery, useQueryClient, type InvalidateOptions } from "@tanstack/react-query";
-import { SHOWS_OWN_ERROR_META } from "@/lib/mutation-errors";
+import type { ProjectDocuments } from "@devdigest/shared";
+import { REPOS_QUERY_KEY } from "@/lib/hooks/core";
+import { SHOWS_OWN_ERROR_META, SILENT_RELOAD_OPTIONS } from "@/lib/mutation-errors";
 import { fetchAttachments, fetchDocuments, fetchDocumentText } from "./service";
+
+/** How often the list is asked for again while the repository isn't cloned. */
+const CLONE_CHECK_INTERVAL_MS = 5_000;
 
 /** The shared start of every key of one repository. */
 export function getProjectContextKey(repoId: string | null) {
@@ -16,8 +21,17 @@ export function getProjectContextKey(repoId: string | null) {
 export function getDocumentsQueryOptions(repoId: string) {
   return queryOptions({
     queryKey: [...getProjectContextKey(repoId), "documents"],
-    queryFn: () => {
-      return fetchDocuments(repoId);
+    queryFn: async ({ client, queryKey }) => {
+      const previous = client.getQueryData<ProjectDocuments>(queryKey);
+      const documents = await fetchDocuments(repoId);
+
+      // The server saves the real default branch together with the clone, and links use it.
+      // Also on the first answer: the clone can have finished while another page was open.
+      if (previous?.is_cloned !== true && documents.is_cloned) {
+        void client.invalidateQueries({ queryKey: REPOS_QUERY_KEY }, SILENT_RELOAD_OPTIONS);
+      }
+
+      return documents;
     },
     enabled: Boolean(repoId),
     staleTime: 0,
@@ -49,8 +63,17 @@ export function getAttachmentsQueryOptions(repoId: string) {
   });
 }
 
-export function useDocuments(repoId: string) {
-  return useQuery(getDocumentsQueryOptions(repoId));
+/**
+ * While the repository isn't cloned, the list is asked for again until it is. Pass
+ * `isShown: false` while nothing of it is on screen, such as for a hidden tab.
+ */
+export function useDocuments(repoId: string, { isShown = true }: { isShown?: boolean } = {}) {
+  return useQuery({
+    ...getDocumentsQueryOptions(repoId),
+    refetchInterval: ({ state }) => {
+      return isShown && state.data?.is_cloned === false ? CLONE_CHECK_INTERVAL_MS : false;
+    },
+  });
 }
 
 /** Pass `isEnabled: false` for a document whose text isn't asked for. */

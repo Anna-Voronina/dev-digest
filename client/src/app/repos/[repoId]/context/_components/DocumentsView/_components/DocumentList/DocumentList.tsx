@@ -6,14 +6,12 @@
 import { useRef, useState, type ChangeEvent } from "react";
 import { useTranslations } from "next-intl";
 import type { ProjectDocuments } from "@devdigest/shared";
-import { ErrorState, Icon, Skeleton } from "@devdigest/ui";
-import { BreakablePath } from "@/app/_components/BreakablePath";
+import { ErrorState, Icon, Skeleton, BreakablePath, NoMatches } from "@devdigest/ui";
 import { DocumentProblemBadge } from "@/app/_components/DocumentProblemBadge";
 import { DocumentTypeBadge } from "@/app/_components/DocumentTypeBadge";
-import { NoMatches } from "@/app/_components/NoMatches";
 import { ResyncButton } from "@/app/_components/ResyncButton";
 import { ResyncError } from "@/app/_components/ResyncError";
-import { filterDocuments } from "@/domains/project-context/utils";
+import { filterDocuments, sumDocumentTokens } from "@/domains/project-context/utils";
 import { formatTokenCount } from "@/lib/format-cost";
 import { useIsResyncingRepoIntel } from "@/lib/hooks/repo-intel";
 import { CommitLabel } from "../CommitLabel";
@@ -53,8 +51,7 @@ export function DocumentList({
   const isLoading = !overview && !hasLoadError;
   const listedDocuments = filterDocuments(documents, searchText);
   const hasNoMatches = documents.length > 0 && listedDocuments.length === 0;
-  // The footer counts every document found, also one that is too large to attach.
-  const totalTokens = documents.reduce((total, document) => total + document.tokens, 0);
+  const totalTokens = sumDocumentTokens(documents);
 
   const handleClearSearch = () => {
     setSearchText("");

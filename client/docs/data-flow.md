@@ -32,7 +32,7 @@ Requests with a new query key use `src/domains/<domain>/` instead of `src/lib/ho
 | `["agent-skills", agentId]` | an agent's skills, in prompt order | no |
 | `["conventions", repoId]` | convention candidates and the last scan | no |
 | `["pr-intent", prId]` | the PR's intent, and whether it is outdated or being prepared | every 4 seconds while `is_generating` is true |
-| `["project-context", repoId, "documents"]` | the repository's documents with their tokens and agent counts, the commit of the local copy and the search pattern | no, but it is stale at once, so it reloads when a component that reads it mounts |
+| `["project-context", repoId, "documents"]` | the repository's documents with their tokens and agent counts, the commit of the local copy and the search pattern | every 5 seconds while `is_cloned` is false and the page or an open Context tab shows it. Also stale at once, so it reloads when a component that reads it mounts |
 | `["project-context", repoId, "text", path]` | one document's text | no, stale at once |
 | `["project-context", repoId, "attachments"]` | the documents of every agent and skill in this repository | no, stale at once |
 
@@ -47,11 +47,13 @@ Requests with a new query key use `src/domains/<domain>/` instead of `src/lib/ho
 | Delete a run | `pr-runs`, `reviews` |
 | Delete a review | `reviews` |
 | Refresh a repo | `repos`, `pulls` |
+| The documents list first says that the repository is cloned, or turns from not cloned to cloned | `repos`, because the server saves the real default branch together with the clone. A failed reload shows no toast |
 | Rebuild the index | `repo-intel-state`, and depending on how it ends `repos` and every loaded `blast` map: see [Rebuild the index](#rebuild-the-index) |
 | Create a skill | `skills` |
-| Update, check or delete a skill, or restore a version | `skills`, the skill's `skill-versions`, every `agent-skills`, `agents`; `skill` is set from the response. On delete, `skill` and `skill-versions` are removed, or only marked stale while a page shows them (`forgetDeletedData` in `src/lib/query-cache.ts`) |
+| Update, check or delete a skill, or restore a version | `skills`, the skill's `skill-versions`, every `agent-skills`, `agents`, and everything under `["project-context", repoId]` of the active repository; `skill` is set from the response. On delete, `skill` and `skill-versions` are removed, or only marked stale while a page shows them (`forgetDeletedData` in `src/lib/query-cache.ts`) |
 | Scan conventions, or change one | `conventions` (set from the response; reloaded when it fails) |
 | Save an agent's skills | `agent-skills` (set from the response), `agents`, `skills`, and everything under `["project-context", repoId]` of the active repository, because the agent's documents include those of its active skills |
+| Delete an agent | `agents`, and everything under `["project-context", repoId]` of the active repository, because the documents count the agents that have them |
 | Save the documents of an agent or a skill, or the "Attach to…" dialog | the repository's `attachments` (set from the response) and `documents`, because the agent counts change |
 | Re-sync from the Project Context page or a Context tab | everything under `["project-context", repoId]`, however it ends. `repo-intel-state`, `repos` and the `blast` maps reload as after [Rebuild the index](#rebuild-the-index), but `repos` also after the time limit |
 
@@ -77,6 +79,8 @@ The rebuild doesn't wait for `repo-intel-state` and `repos` to reload, only for 
 
 "Re-sync" on the Project Context page and the Context tabs starts the same job with the same time limit. It is the same mutation, so every button of one repository shows the same run. It reloads the documents however the run ends, also when it couldn't be started.
 
+A repository opened by its address (`/repos/:repoId/...`) becomes the active one, once it is in the loaded list. It is stored in `localStorage` under `dd-repo`, as a choice in the repository switcher is, and pages without a repository in their address use it.
+
 ## Live log
 
 1. `usePrActiveRuns` finds the active runs. They come from the server, so the live log survives a page reload.
@@ -100,5 +104,5 @@ The rebuild doesn't wait for `repo-intel-state` and `repos` to reload, only for 
 | PR details | `?order` | order of the files on Files changed; Smart order (by role) by default, or `original` |
 | Agent editor | `?tab` | editor tab; `config` by default, `skills` or `context` |
 | Skill editor | `?tab` | `config` (default), `preview`, `context` or `versions` |
-| Project Context | `?doc` | path of the open document; the first one without it, or if it isn't in the list |
+| Project Context | `?doc` | path of the open document. Without it, the first document is shown and written here (`router.replace`), so a re-sync keeps it. If it isn't in the list, the first document is shown and the address stays, so the named one opens again when a later reload has it |
 | Conventions | `?tab` | `pending` (default), `accepted` or `rejected` |

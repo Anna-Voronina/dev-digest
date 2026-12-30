@@ -20,7 +20,7 @@ Older screens handle these in different ways, and stay as they are. New code fol
 - **Content that hasn't loaded yet:** `Skeleton` blocks in the place of the content. Copy a list from `app/repos/[repoId]/conventions/_components/ConventionsView`, a card from `pr/IntentCard`.
 - **An action the user started**, such as save or generate: no skeleton, and the content stays on screen.
 - **Submit buttons of dialogs and editors** (save, create, delete, import): disabled, and the label says what is happening, such as "Saving…". Copy `app/skills/_components/DeleteSkillModal`.
-- **A retry or rebuild button that must keep keyboard focus:** `blast/LoadingButton`. It spins and uses `aria-disabled`, because the kit's `loading` disables the button. `app/repos/[repoId]/conventions/_components/ConventionCard` uses `aria-disabled` for the same reason.
+- **A retry or rebuild button that must keep keyboard focus:** `LoadingButton` from `@devdigest/ui`. It spins and uses `aria-disabled`, because the kit's `loading` disables the button. `app/repos/[repoId]/conventions/_components/ConventionCard` uses `aria-disabled` for the same reason.
 - **Telling screen readers that a long action started:** a `role="status"` element that is always rendered and gets its text when the action starts. Copy `pr/IntentCard` or `blast/IndexedCommit`.
 
 ## Nothing to show
@@ -30,6 +30,7 @@ Older screens handle these in different ways, and stay as they are. New code fol
 | A whole page, tab or list has no data | `EmptyState`, with `cta` if the user can add something | `app/repos/[repoId]/conventions/_components/ConventionsView` |
 | A `Card` that keeps its title has no content | `CardEmptyState`, with a small button as `action` if the user can create the content | `pr/IntentCard`, `pr/OverviewTab` |
 | One part of a card, or one tab of a list inside a page | One line of secondary text | `blast/PriorPulls`, `app/repos/[repoId]/conventions/_components/ConventionTabsList` |
+| A search or filter matches nothing | `NoMatches`, which repeats the text and clears it | `app/agents/[id]/_components/AgentEditor/_components/SkillsTab` |
 | The repository in the URL is unknown | `RepoNotFound` | `components/repo-not-found` |
 
 ## Failures
@@ -100,7 +101,7 @@ An editor tab saved with a Save button confirms with a success toast (`useToast`
 - **Closing the findings popover with Escape** returns focus to the counts.
 - **An item leaves a list** (deleted or moved) and focus was lost with it: `lib/hooks/useFocusAfterRemoval.ts` moves it to the next item. Copy `SkillsListView`.
 - **A focused button moves to another place:** `blast/FocusHandover` gives focus to the new one.
-- **A retry that keeps its message and button on screen:** `lib/hooks/useRetryableError.ts` with `blast/LoadingButton`, as in `blast/PriorPulls`.
+- **A retry that keeps its message and button on screen:** `lib/hooks/useRetryableError.ts` with `LoadingButton`, as in `blast/PriorPulls`.
 
 ## Lists and cards
 

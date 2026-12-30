@@ -1,10 +1,14 @@
 /* BreakablePath — a path or folder that wraps after a "/" or "-", and inside a part
    only when that part is wider than its box. <wbr> adds no characters to the text. */
 import { Fragment } from "react";
-import { splitPathAtBreaks } from "@/domains/project-context/utils";
 
 interface IBreakablePathProps {
   path: string;
+}
+
+/** The parts of a path between which a line may break: after each "/" and "-". */
+function splitPathAtBreaks(path: string): string[] {
+  return path.split(/(?<=[/-])/);
 }
 
 export function BreakablePath({ path }: IBreakablePathProps) {

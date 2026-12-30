@@ -6,9 +6,9 @@
 import { useTranslations } from "next-intl";
 import { Button, Modal } from "@devdigest/ui";
 import type { Skill } from "@devdigest/shared";
-import { useInvalidateAgentSkills } from "@/domains/agents/queries";
 import { useDeleteSkill } from "@/domains/skills/mutations";
 import { useToast } from "@/lib/toast";
+import { useInvalidateSkillUsers } from "../useInvalidateSkillUsers";
 
 interface IDeleteSkillModalProps {
   skill: Skill;
@@ -20,8 +20,8 @@ interface IDeleteSkillModalProps {
 export function DeleteSkillModal({ skill, onClose, onDeleted }: IDeleteSkillModalProps) {
   const t = useTranslations("skills");
   const toast = useToast();
-  const invalidateAgentSkills = useInvalidateAgentSkills();
-  const deleteSkill = useDeleteSkill({ onChanged: invalidateAgentSkills });
+  const invalidateSkillUsers = useInvalidateSkillUsers();
+  const deleteSkill = useDeleteSkill({ onChanged: invalidateSkillUsers });
 
   const handleConfirm = () => {
     deleteSkill.mutate(skill.id, {

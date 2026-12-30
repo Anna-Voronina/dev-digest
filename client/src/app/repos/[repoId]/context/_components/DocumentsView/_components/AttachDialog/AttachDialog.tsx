@@ -5,23 +5,20 @@
 
 import { useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
-import type {
-  AgentAttachments,
-  DocumentProblem,
-  ProjectAttachments,
-  ProjectDocument,
-  SkillAttachments,
-} from "@devdigest/shared";
-import { Badge, Button, Checkbox, ErrorState, Icon, Modal, Skeleton } from "@devdigest/ui";
-import { BreakablePath } from "@/app/_components/BreakablePath";
+import type { DocumentProblem, ProjectDocument, SkillAttachments } from "@devdigest/shared";
+import { Badge, Button, Checkbox, ErrorState, Icon, Modal, Skeleton, BreakablePath } from "@devdigest/ui";
 import { DOCUMENT_SOFT_CAP_TOKENS } from "@/domains/project-context/constants";
 import { useChangeAttachments } from "@/domains/project-context/mutations";
 import { useAttachments, useDocuments } from "@/domains/project-context/queries";
+import type { IAttachTargetRow, ITokenChange } from "@/domains/project-context/types";
 import {
   applyAttachmentChanges,
-  countTokens,
-  listAgentPaths,
-  listSkillsWithDocument,
+  describeAgentChange,
+  describeAttachTarget,
+  describeSkillChange,
+  hasAttachmentChanges,
+  listAttachmentChanges,
+  listTargetIds,
 } from "@/domains/project-context/utils";
 import { formatTokenCount } from "@/lib/format-cost";
 import { useToast } from "@/lib/toast";
@@ -46,26 +43,6 @@ interface IAttachDialogProps {
   onClose: () => void;
 }
 
-/** One agent or skill, as its row shows it. */
-interface ITargetRow {
-  id: string;
-  name: string;
-  isSaved: boolean;
-  isChecked: boolean;
-  isLocked: boolean;
-}
-
-function listIds(rows: ITargetRow[], isListed: (row: ITargetRow) => boolean): string[] {
-  return rows.filter(isListed).map((row) => {
-    return row.id;
-  });
-}
-
-interface ITokenChange {
-  before: number;
-  after: number;
-}
-
 function TokenChange({ before, after }: ITokenChange) {
   const t = useTranslations("context");
 
@@ -77,12 +54,12 @@ function TokenChange({ before, after }: ITokenChange) {
 }
 
 interface ITargetItemProps {
-  row: ITargetRow;
+  row: IAttachTargetRow;
   isSaving: boolean;
   /** Missing when the row has no part in the change. */
   change: ITokenChange | null;
   isOverCap?: boolean;
-  onToggle: (row: ITargetRow, isChecked: boolean) => void;
+  onToggle: (row: IAttachTargetRow, isChecked: boolean) => void;
   /** Notes under the name. */
   children?: ReactNode;
 }
@@ -130,37 +107,21 @@ export function AttachDialog({ repoId, document, onClose }: IAttachDialogProps) 
   // also when a reload replaces them.
   const [choices, setChoices] = useState<Record<string, boolean>>({});
 
-  const describeTarget = (target: SkillAttachments): ITargetRow => {
-    const isSaved = target.documents.some((attached) => {
-      return attached.path === document.path;
-    });
-    // An unusable document can only be detached.
-    const isLocked = document.problem !== null && !isSaved;
-    const isChecked = !isLocked && (choices[target.id] ?? isSaved);
-
-    return { id: target.id, name: target.name, isSaved, isChecked, isLocked };
+  const describeTarget = (target: SkillAttachments) => {
+    return describeAttachTarget(target, document, choices[target.id]);
   };
 
   const agentRows = attachments?.agents.map(describeTarget) ?? [];
   const skillRows = attachments?.skills.map(describeTarget) ?? [];
-  const attach = {
-    agent_ids: listIds(agentRows, (row) => row.isChecked && !row.isSaved),
-    skill_ids: listIds(skillRows, (row) => row.isChecked && !row.isSaved),
-  };
-  const detach = {
-    agent_ids: listIds(agentRows, (row) => !row.isChecked && row.isSaved),
-    skill_ids: listIds(skillRows, (row) => !row.isChecked && row.isSaved),
-  };
-  const hasChanges = [attach, detach].some((targets) => {
-    return targets.agent_ids.length > 0 || targets.skill_ids.length > 0;
-  });
+  const { attach, detach } = listAttachmentChanges(agentRows, skillRows);
+  const hasChanges = hasAttachmentChanges({ attach, detach });
 
   const attachmentsAfter = attachments
     ? applyAttachmentChanges(
         attachments,
         document,
-        listIds(agentRows, (row) => row.isChecked),
-        listIds(skillRows, (row) => row.isChecked),
+        listTargetIds(agentRows, (row) => row.isChecked),
+        listTargetIds(skillRows, (row) => row.isChecked),
       )
     : undefined;
   const isSaving = changeAttachments.isPending;
@@ -168,11 +129,7 @@ export function AttachDialog({ repoId, document, onClose }: IAttachDialogProps) 
 
   const skippedReasonKey = document.problem ? SKIPPED_REASON_KEYS[document.problem] : null;
 
-  const countAgentTokens = (agent: AgentAttachments, source: ProjectAttachments) => {
-    return countTokens(listAgentPaths(agent, source.skills), overview?.documents ?? []);
-  };
-
-  const handleToggle = (row: ITargetRow, isChecked: boolean) => {
+  const handleToggle = (row: IAttachTargetRow, isChecked: boolean) => {
     setChoices((current) => {
       const next = { ...current };
 
@@ -199,8 +156,7 @@ export function AttachDialog({ repoId, document, onClose }: IAttachDialogProps) 
     );
   };
 
-  /** The agent's total, when the row shows it, and the skills that give an unchecked agent the document. */
-  const describeAgent = (row: ITargetRow, index: number) => {
+  const describeAgentRow = (row: IAttachTargetRow, index: number) => {
     const agent = attachments?.agents[index];
     const agentAfter = attachmentsAfter?.agents[index];
 
@@ -208,34 +164,26 @@ export function AttachDialog({ repoId, document, onClose }: IAttachDialogProps) 
       return { change: null, skillNames: [] };
     }
 
-    const before = countAgentTokens(agent, attachments);
-    const after = countAgentTokens(agentAfter, attachmentsAfter);
-    const skillNames = row.isChecked
-      ? []
-      : listSkillsWithDocument(agentAfter, attachmentsAfter.skills, document.path).map((skill) => skill.name);
-    // A saved agent that isn't checked was just unchecked.
-    const isShown = row.isChecked || row.isSaved || before !== after || skillNames.length > 0;
-
-    return { change: isShown ? { before, after } : null, skillNames };
+    return describeAgentChange({
+      row,
+      path: document.path,
+      documents: overview.documents,
+      agent,
+      skills: attachments.skills,
+      agentAfter,
+      skillsAfter: attachmentsAfter.skills,
+    });
   };
 
-  /** The total of the skill's own documents, when the skill has a part in this change. */
-  const describeSkillChange = (row: ITargetRow, index: number): ITokenChange | null => {
+  const describeSkillRow = (row: IAttachTargetRow, index: number) => {
     const skill = attachments?.skills[index];
     const skillAfter = attachmentsAfter?.skills[index];
 
-    if (!overview || !skill || !skillAfter || !(row.isChecked || row.isSaved)) {
+    if (!overview || !skill || !skillAfter) {
       return null;
     }
 
-    const countSkillTokens = (source: SkillAttachments) => {
-      return countTokens(
-        source.documents.map((attached) => attached.path),
-        overview.documents,
-      );
-    };
-
-    return { before: countSkillTokens(skill), after: countSkillTokens(skillAfter) };
+    return describeSkillChange(row, skill, skillAfter, overview.documents);
   };
 
   return (
@@ -294,7 +242,7 @@ export function AttachDialog({ repoId, document, onClose }: IAttachDialogProps) 
               {agentRows.length === 0 && <p className="m-0 text-[13px] text-text-muted">{t("dialog.noAgents")}</p>}
               <ul className="m-0 flex list-none flex-col gap-2 p-0">
                 {agentRows.map((row, index) => {
-                  const { change, skillNames } = describeAgent(row, index);
+                  const { change, skillNames } = describeAgentRow(row, index);
                   const skillValues = { count: skillNames.length, names: skillNames.join(", ") };
 
                   return (
@@ -336,7 +284,7 @@ export function AttachDialog({ repoId, document, onClose }: IAttachDialogProps) 
                     key={row.id}
                     row={row}
                     isSaving={isSaving}
-                    change={describeSkillChange(row, index)}
+                    change={describeSkillRow(row, index)}
                     onToggle={handleToggle}
                   />
                 ))}

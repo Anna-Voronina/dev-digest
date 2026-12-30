@@ -5,7 +5,7 @@
 
 import React from "react";
 import { useTranslations } from "next-intl";
-import { Button, Card, SectionLabel, Skeleton } from "@devdigest/ui";
+import { Button, Card, SectionLabel, Skeleton, LoadingButton } from "@devdigest/ui";
 import type { BlastRadiusResponse } from "@devdigest/shared";
 import { useRetryableError } from "@/lib/hooks/useRetryableError";
 import { useBlastRadius } from "@/domains/blast/queries";
@@ -24,7 +24,6 @@ import { BlastTotals } from "./_components/BlastTotals";
 import { IndexAlerts } from "./_components/IndexAlerts";
 import { IndexedCommit } from "./_components/IndexedCommit";
 import { PriorPulls } from "./_components/PriorPulls";
-import { LoadingButton } from "./_components/LoadingButton";
 import { UncalledSymbols } from "./_components/UncalledSymbols";
 
 /**

@@ -20,7 +20,7 @@ import {
   type UniqueIdentifier,
 } from "@dnd-kit/core";
 import { SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy } from "@dnd-kit/sortable";
-import { Alert, Badge, Button, EmptyState, ErrorState, Icon, Skeleton } from "@devdigest/ui";
+import { Alert, Badge, Button, EmptyState, ErrorState, Icon, Skeleton, NoMatches } from "@devdigest/ui";
 import type { Agent, AgentSkill, Skill } from "@devdigest/shared";
 import { useSetAgentSkills } from "@/domains/agents/mutations";
 import { useAgentSkills } from "@/domains/agents/queries";
@@ -35,7 +35,6 @@ import {
 } from "@/domains/agents/utils";
 import { useInvalidateProjectContext } from "@/domains/project-context/queries";
 import { useInvalidateSkills, useSkills } from "@/domains/skills/queries";
-import { NoMatches } from "@/app/_components/NoMatches";
 import { filterSkills } from "@/domains/skills/utils";
 import { useActiveRepo } from "@/lib/repo-context";
 import { useToast } from "@/lib/toast";

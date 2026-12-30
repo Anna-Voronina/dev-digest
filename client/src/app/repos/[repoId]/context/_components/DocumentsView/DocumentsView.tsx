@@ -11,7 +11,7 @@ import { AppShell } from "@/components/app-shell";
 import { RepoNotFound } from "@/components/repo-not-found";
 import { useSelectedDocument } from "@/domains/project-context/hooks/useSelectedDocument";
 import { useDocuments } from "@/domains/project-context/queries";
-import type { DocumentViewType } from "@/domains/project-context/types";
+import type { DocumentViewType } from "@/domains/project-context/constants";
 import { useActiveRepo, useRepoNotFound } from "@/lib/repo-context";
 import { CommitLabel } from "./_components/CommitLabel";
 import { DocumentList } from "./_components/DocumentList";

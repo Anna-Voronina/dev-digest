@@ -6,11 +6,11 @@ import { useTranslations } from "next-intl";
 import type { ProjectDocument } from "@devdigest/shared";
 import { ErrorState, Markdown } from "@devdigest/ui";
 import { DocumentTextSkeleton } from "@/app/_components/DocumentTextSkeleton";
-import { RawDocumentText } from "@/app/_components/RawDocumentText";
 import { useDocumentText } from "@/domains/project-context/queries";
-import type { DocumentViewType } from "@/domains/project-context/types";
+import type { DocumentViewType } from "@/domains/project-context/constants";
 import { resolveDocumentLink } from "@/domains/project-context/utils";
 import { useActiveRepo } from "@/lib/repo-context";
+import { RawDocumentText } from "./_components/RawDocumentText";
 
 interface IDocumentTextProps {
   repoId: string;
