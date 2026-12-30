@@ -2,9 +2,10 @@ import { z } from 'zod';
 import {
   IntentConfidence,
   type IntentMissingReason,
-  type IntentSourceKind,
   type PrIntentRecord,
 } from '@devdigest/shared';
+
+export type { ParsedReference } from '../_shared/references/types.js';
 
 /**
  * What the model must return. Every field is required, because strict structured
@@ -41,17 +42,6 @@ export interface IntentPr {
 
 /** The saved intent, with the hash of the PR version it was generated from. */
 export type SavedIntent = PrIntentRecord & { inputHash: string };
-
-/** One thing the PR points at. */
-export interface ParsedReference {
-  kind: Extract<IntentSourceKind, 'issue' | 'document' | 'ticket' | 'link'>;
-  /** Shown to the user: "#471", "docs/plan.md", "ENG-12" or a link's host and path. */
-  label: string;
-  /** What a reader needs: the issue number, the file path or the ticket ID. */
-  target: string;
-  /** Why it won't be read; null when it will be. */
-  reason: IntentMissingReason | null;
-}
 
 /** The outcome of reading one reference. */
 export type SourceRead =

@@ -11,9 +11,7 @@ import { Skeleton, ErrorState } from "@devdigest/ui";
 import { AppShell } from "../../../../../components/app-shell";
 import { RepoNotFound } from "@/components/repo-not-found";
 import { PrDetailHeader } from "./_components/PrDetailHeader";
-import { OverviewTab } from "./_components/OverviewTab";
-import { IntentCard } from "./_components/IntentCard";
-import { BlastRadiusCard } from "./_components/BlastRadiusCard";
+import { PrOverview } from "./_components/PrOverview";
 import { useRebuildIndex } from "./_components/BlastRadiusCard/useRebuildIndex";
 import { FindingsTab } from "./_components/FindingsTab";
 import { DiffTab } from "./_components/DiffTab";
@@ -33,6 +31,8 @@ import { ApiError } from "../../../../../lib/api";
 import { githubPrUrl } from "../../../../../lib/github-urls";
 import { useElementHeight } from "@/lib/hooks/useElementHeight";
 import { useInvalidatePrIntent } from "@/domains/intent/queries";
+import { useBriefGeneration } from "@/domains/brief/mutations";
+import { useDiffJump } from "@/domains/reviews/hooks/useDiffJump";
 import type { FindingRecord } from "@devdigest/shared";
 
 export default function PRDetailPage() {
@@ -69,6 +69,14 @@ export default function PRDetailPage() {
   const invalidateActiveRuns = () => {
     if (prId) qc.invalidateQueries({ queryKey: ["pr-active-runs", prId] });
   };
+  // Owned here for the same reason as the rebuild: its error has to stay on every tab.
+  const briefGeneration = useBriefGeneration(prId, {
+    // The server refreshed the PR too.
+    onGenerated: () => {
+      void invalidatePullDetail();
+    },
+  });
+  const { jump, openFile, clearJump } = useDiffJump();
   // When a run settles (done OR failed) refresh the full run history too, so a
   // just-failed run shows up in "Run history" immediately — no page reload.
   const invalidateRunHistory = () => {
@@ -91,7 +99,11 @@ export default function PRDetailPage() {
     else sp.set(key, val);
     router.replace(`/repos/${repoId}/pulls/${number}${sp.toString() ? `?${sp.toString()}` : ""}`);
   };
-  const setTab = (t: string) => setParam("tab", t);
+  const setTab = (t: string) => {
+    // A jump that is still waiting, such as for the groups, ends with the user's own choice.
+    clearJump();
+    setParam("tab", t);
+  };
 
   // Reviews come newest-first; each is its own run (grouped into accordions).
   const runs = reviews ?? [];
@@ -166,21 +178,16 @@ export default function PRDetailPage() {
 
       <div style={{ padding: "24px 32px 44px", display: "flex", flexDirection: "column", gap: 24, maxWidth: 1080, margin: "0 auto" }}>
         {tab === "overview" && (
-          <>
-            <IntentCard prId={prId} />
-            {/* Keyed, so another PR starts with its own open and closed symbols. */}
-            <BlastRadiusCard
-              key={prId}
-              prId={prId}
-              repoFullName={repoFullName}
-              headSha={pr.head_sha}
-              paths={pr.files.map((file) => {
-                return file.path;
-              })}
-              rebuildIndex={rebuildIndex}
-            />
-            <OverviewTab prBody={pr.body} />
-          </>
+          // Keyed, so another PR starts with its own open and closed rows.
+          <PrOverview
+            key={prId}
+            prId={prId}
+            pr={pr}
+            repoFullName={repoFullName}
+            rebuildIndex={rebuildIndex}
+            generation={briefGeneration}
+            onOpenFile={openFile}
+          />
         )}
 
         {tab === "findings" && (
@@ -216,6 +223,8 @@ export default function PRDetailPage() {
             files={pr.files}
             canComment={pr.status === "open"}
             stickyTop={headerHeight}
+            jump={jump}
+            onJumpDone={clearJump}
           />
         )}
       </div>

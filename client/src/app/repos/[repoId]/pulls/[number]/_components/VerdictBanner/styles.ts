@@ -1,11 +1,13 @@
 import type { CSSProperties } from "react";
 
 /** Co-located styles for VerdictBanner (extracted from inline styles). */
+/** The banner's layout; `wrap` adds its own box. */
+const LAYOUT = { display: "flex", gap: 18, alignItems: "flex-start" } satisfies CSSProperties;
+
 export const s = {
+  plain: LAYOUT,
   wrap: {
-    display: "flex",
-    gap: 18,
-    alignItems: "flex-start",
+    ...LAYOUT,
     padding: 18,
     borderRadius: 10,
     border: "1px solid var(--border)",
@@ -28,12 +30,26 @@ export const s = {
     gap: 12,
     flexWrap: "wrap",
   } satisfies CSSProperties,
-  label: (color: string): CSSProperties => ({ fontSize: 18, fontWeight: 700, color }),
+  /** In a card the verdict is smaller, with the line height of the badges beside it. */
+  label: (color: string, isPlain?: boolean): CSSProperties => ({
+    fontSize: isPlain ? 16 : 18,
+    lineHeight: isPlain ? 1.4 : undefined,
+    fontWeight: 700,
+    color,
+  }),
   summary: {
     fontSize: 14,
     lineHeight: 1.55,
     color: "var(--text-secondary)",
     marginTop: 8,
+  } satisfies CSSProperties,
+  /** The summary in a card, where it is the model's text and can have a long word. */
+  plainSummary: {
+    fontSize: 14,
+    lineHeight: 1.55,
+    color: "var(--text-secondary)",
+    marginTop: 8,
+    overflowWrap: "anywhere",
   } satisfies CSSProperties,
   costRow: {
     display: "flex",

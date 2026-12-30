@@ -1,18 +1,9 @@
 import type { SmartDiff, SmartDiffFile, SmartDiffRole } from '@devdigest/shared';
-import { findLatestRoundReviewIds } from '../../_shared/helpers.js';
-import { CLASSIFICATION_RULES, ROLE_ORDER } from './constants.js';
+import { classifyFile, findLatestRoundReviewIds } from '../../_shared/helpers.js';
+import { ROLE_ORDER } from './constants.js';
 import type { SmartDiffPrFile, SmartDiffReview } from './types.js';
 
-/** The role of a changed file, decided by its path alone. */
-export function classifyFile(path: string): SmartDiffRole {
-  const matchingRule = CLASSIFICATION_RULES.find((rule) => {
-    return rule.patterns.some((pattern) => {
-      return pattern.test(path);
-    });
-  });
-
-  return matchingRule?.role ?? 'core';
-}
+export { classifyFile };
 
 /**
  * Start lines of the findings that still count, by file path: those of the

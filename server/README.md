@@ -56,7 +56,7 @@ flowchart LR
 - **Rate limiting:** a global 120/min limit (disabled under `NODE_ENV=test`), with
   tighter per-route caps on expensive endpoints (e.g. `POST /pulls/:id/review`,
   `POST /repos/:id/conventions/extract`, `POST /pulls/:id/intent`,
-  `GET /pulls/:id/history`);
+  `POST /pulls/:id/brief`, `GET /pulls/:id/history`);
   SSE and `/health*` are exempt.
 - Modules are registered statically in `src/modules/index.ts` (one import + one
   `app.register` each); the engine reaps orphaned `running` runs on boot.
@@ -72,6 +72,7 @@ flowchart TB
     pulls["pulls<br/>/pulls/:id · /pulls/:id/comments"]
     polling["polling<br/>/repos/:id/poll"]
     intent["intent<br/>GET and POST /pulls/:id/intent"]
+    brief["brief<br/>GET and POST /pulls/:id/brief"]
   end
   subgraph Review["Review & runs"]
     reviews["reviews<br/>/pulls/:id/review · /reviews · /smart-diff · /findings/:id/(accept|dismiss)<br/>/runs/:id · /runs/:id/(events|trace)"]

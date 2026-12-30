@@ -1,6 +1,6 @@
 /* CodeLine — one rendered diff line: gutter number, +/- sign, text, plus the
    hover "+" affordance, the mark of a noted line, any anchored notes and comment
-   threads, and an inline composer. */
+   threads, and an inline composer. The line of a jump can be scrolled to and marked. */
 "use client";
 
 import React from "react";
@@ -25,6 +25,8 @@ export function CodeLine({
   commenting,
   notes,
   isNoteContentVisible,
+  rowRef,
+  isMarked,
 }: {
   ln: Line;
   path: string;
@@ -32,6 +34,9 @@ export function CodeLine({
   commenting?: DiffCommentApi;
   notes?: IDiffNote[];
   isNoteContentVisible?: boolean;
+  /** On the row of code itself, without its notes and threads. */
+  rowRef?: React.Ref<HTMLDivElement>;
+  isMarked?: boolean;
 }) {
   const [hover, setHover] = React.useState(false);
   // A line with an unsent comment starts with its composer open.
@@ -67,7 +72,7 @@ export function CodeLine({
       onMouseEnter={() => setHover(true)}
       onMouseLeave={() => setHover(false)}
     >
-      <div style={lineRowFor(ln.kind, mark?.color)}>
+      <div ref={rowRef} style={lineRowFor(ln.kind, mark?.color, isMarked)}>
         <span className="mono tnum" style={{ ...s.lineNo, position: "relative" }}>
           {showAdd && target && (
             <button

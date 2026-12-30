@@ -1,13 +1,7 @@
 import type { Container } from '../../platform/container.js';
-import { BlastRepository } from './repository.js';
-import { BlastService } from './service.js';
+import type { BlastService } from './service.js';
 
+/** The container's one instance, which the PR brief reads too. */
 export function createBlastService(container: Container): BlastService {
-  return new BlastService({
-    prStore: new BlastRepository(container.db),
-    indexReader: container.repoIntel,
-    getGitHub: () => {
-      return container.github();
-    },
-  });
+  return container.blast;
 }

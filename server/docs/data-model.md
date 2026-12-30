@@ -12,6 +12,7 @@ flowchart LR
   RUN -. "run_id, no foreign key" .-> REVIEW
   REVIEW --> FINDING["findings"]
   PR --> INTENT["pr_intent<br/>why the PR was opened and its scope"]
+  PR --> BRIEF["pr_brief<br/>what the PR does, its risks and where to start"]
 ```
 
 ## Run or review?
@@ -25,6 +26,11 @@ flowchart LR
 - `pr_intent` holds one intent per PR (`pr_id` is its key). The `intent` module owns it, and it goes away with the PR.
 - `findings.scope` is the label against that intent: `in_scope`, `out_of_scope` or `unclear`. It is empty when the review didn't ask for labels.
 
+## PR brief
+
+- `pr_brief` holds one brief per PR (`pr_id` is its key), as one JSON value with the hash of the PR version it was generated from. The `brief` module owns it, a new brief replaces the old one, and it goes away with the PR.
+- A value that doesn't match the module's schema (`SavedBrief`) is read as "no brief".
+
 ## What a delete removes
 
 | Deleted | Also removed | Kept |
@@ -33,7 +39,7 @@ flowchart LR
 | Review (`DELETE /reviews/:id`) | its findings | the run, with its trace and cost |
 | Agent | its versions, skill links and document attachments | its runs, with `agent_id` empty; its reviews, with the old `agent_id` |
 | Skill (`DELETE /skills/:id`) | its versions, its links to agents and its document attachments | runs and traces that used it |
-| Repo | its pull requests, with their reviews and intents; the document attachments for it | the runs, with `pr_id` empty |
+| Repo | its pull requests, with their reviews, intents and briefs; the document attachments for it | the runs, with `pr_id` empty |
 
 - `reviews.run_id` and `reviews.agent_id` have no foreign key, so the database doesn't update or clean them. That's why `deleteAgentRun` deletes the review itself, and why reviews keep the id of a deleted agent.
 - Deleting a review or run doesn't clear `last_reviewed_sha`, so the PR can still show as reviewed.
@@ -63,4 +69,4 @@ flowchart LR
 
 ## Empty tables
 
-The schema already contains tables for later milestones. Among the ones near reviews, `pr_brief`, `multi_agent_runs`, `ci_runs` and `memory` are empty on purpose. Don't delete them.
+The schema already contains tables for later milestones. Among the ones near reviews, `multi_agent_runs`, `ci_runs` and `memory` are empty on purpose. Don't delete them.

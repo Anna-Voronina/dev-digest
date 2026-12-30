@@ -91,6 +91,18 @@ export class ProjectContextRepository implements AttachmentStore, AgentAttachmen
     };
   }
 
+  async listEnabledAgentIds(workspaceId: string): Promise<string[]> {
+    const rows = await this.db
+      .select({ id: t.agents.id })
+      .from(t.agents)
+      .where(and(eq(t.agents.workspaceId, workspaceId), eq(t.agents.enabled, true)))
+      .orderBy(asc(t.agents.name), asc(t.agents.id));
+
+    return rows.map((row) => {
+      return row.id;
+    });
+  }
+
   async listAgentAttachments(
     workspaceId: string,
     repoId: string,

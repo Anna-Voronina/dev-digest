@@ -30,6 +30,8 @@ export interface AttachmentStore {
 
 /** The attachments a review run reads. */
 export interface AgentAttachmentReader {
+  /** The switched-on agents of the workspace, by name, then id. */
+  listEnabledAgentIds(workspaceId: string): Promise<string[]>;
   /** Empty lists when the workspace has no such agent. */
   listAgentAttachments(
     workspaceId: string,

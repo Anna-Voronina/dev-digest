@@ -8,6 +8,7 @@
 import React from "react";
 import { useTranslations } from "next-intl";
 import type { PrFile } from "@/lib/types";
+import type { IDiffJump } from "@/domains/reviews/types";
 import { type DiffCommentApi } from "../comments";
 import type { IDiffNotes } from "../notes";
 import { s } from "../styles";
@@ -20,6 +21,8 @@ export function DiffViewer({
   notes,
   isExpandedByDefault,
   openFiles,
+  jump,
+  onJumpDone,
 }: {
   files: PrFile[];
   commenting?: DiffCommentApi;
@@ -28,9 +31,13 @@ export function DiffViewer({
   isExpandedByDefault?: boolean;
   /** From `useOpenFiles`, to control the files from outside. Without it the viewer keeps them itself. */
   openFiles?: IOpenFiles;
+  /** A file to open, scroll to and mark. With `openFiles`, its owner opens the file. */
+  jump?: IDiffJump | null;
+  /** Called once the jump's file is shown, so that it isn't repeated. */
+  onJumpDone?: () => void;
 }) {
   const t = useTranslations("shell");
-  const ownOpenFiles = useOpenFiles(isExpandedByDefault);
+  const ownOpenFiles = useOpenFiles(isExpandedByDefault, jump);
   const { isFileOpen, toggleFile } = openFiles ?? ownOpenFiles;
 
   if (!files || files.length === 0) {
@@ -47,6 +54,8 @@ export function DiffViewer({
             notes={notes}
             isOpen={isFileOpen(file)}
             onToggle={() => toggleFile(file)}
+            jump={jump?.path === file.path ? jump : null}
+            onJumpDone={onJumpDone}
           />
         );
       })}

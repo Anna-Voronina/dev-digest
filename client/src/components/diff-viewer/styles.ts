@@ -17,6 +17,8 @@ export const s = {
     gap: 10,
     padding: "10px 12px",
     cursor: "pointer",
+    // Inwards, or the card's `overflow: hidden` cuts the focus ring off.
+    outlineOffset: -2,
   } satisfies CSSProperties,
   fileIcon: { color: "var(--text-muted)", flexShrink: 0 } satisfies CSSProperties,
   filePath: {
@@ -90,6 +92,16 @@ export const s = {
   } satisfies CSSProperties,
 } as const;
 
+/** The card of a jump's file has an accent border for a moment. */
+export function fileCardFor(isMarked: boolean): CSSProperties {
+  // The whole `border`, because React warns when a `borderColor` next to it is removed again.
+  if (isMarked) {
+    return { ...s.fileCard, border: "1px solid var(--accent)" };
+  }
+
+  return s.fileCard;
+}
+
 /** Chevron rotates 90deg when the file card is open. */
 export function chevronFor(open: boolean): CSSProperties {
   return {
@@ -100,10 +112,19 @@ export function chevronFor(open: boolean): CSSProperties {
   };
 }
 
-/** Row background per line kind (add/del tinted, others transparent), with a left bar on a marked line. */
-export function lineRowFor(kind: Line["kind"], markColor?: string): CSSProperties {
+/**
+ * Row background per line kind (add/del tinted, others transparent), with a left bar on a marked line
+ * and a frame on the line of a jump.
+ */
+export function lineRowFor(kind: Line["kind"], markColor?: string, isJumpTarget?: boolean): CSSProperties {
   const background = kind === "add" ? "var(--code-add)" : kind === "del" ? "var(--code-del)" : "transparent";
   const row: CSSProperties = { display: "flex", alignItems: "stretch", fontSize: 13, lineHeight: "20px", background };
+
+  // An outline takes no space either.
+  if (isJumpTarget) {
+    row.outline = "2px solid var(--accent)";
+    row.outlineOffset = -2;
+  }
 
   // An inset shadow takes no space, so the gutter and the code don't move.
   if (markColor) {
