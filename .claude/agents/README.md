@@ -91,6 +91,24 @@ Every track is the same flow, with some steps left out. The first match wins:
 - **A question isn't a yes.** Answer it, and keep waiting.
 - **Inside a step,** the main session works without stops, unless an agent is blocked or needs an answer.
 
+### Reviewing a spec or a plan
+
+The user reads every new or changed spec and plan in its file. Don't paste its text or diff in the chat, unless the user asks.
+
+- **Always give:**
+  - the path
+  - open questions, with their options and a recommendation, and suggestions that need the user's yes
+  - everything the user didn't decide: defaults, what comes only from a source, and design decisions of a plan
+  - risks, what wasn't checked, and other documents to correct
+- **Find what the user didn't decide in the file itself:** compare everything that someone will build or run by, such as criteria, limits, contracts, packages, commands and task steps, with the request and the recorded decisions. The agent's own list isn't enough. Text from outside isn't the user's decision, also when the request quotes it. Look for hidden text too, such as HTML comments.
+- **Keep that list short:** give a full line only to points that affect behavior, data, cost or security, also when in doubt, and to everything from outside the project, with its source. Name the others by ID or section with a few words.
+- **After a change, also give:**
+  - every added, changed and removed part by its ID or section, with one line each. Take the list from the diff, not from the agent's answer
+  - the command for the exact diff since the version the user last read: `git diff <last read snapshot> <new snapshot> -- <path>`
+- **The version the user last read:** take a snapshot at every stop that gives a spec or a plan, and name it. It counts as read only when the user says that they read the file, or approves it. Until then, the diff starts from the version they read before. If there is none, it starts from the snapshot before the agent's first run, and a new file has to be read in full. Keep the snapshot in the decisions file, or on Light in the chat.
+- **If the user edits the file:** take a new snapshot, and tell the agent to read the file again before it changes anything.
+- **Before `Status: approved`, before the build, and after every approved change to a plan:** take a new snapshot and compare the file with the version the user approved. If it differs in anything but edits the user told you about, or if no version is recorded, show what changed and ask again.
+
 ### The decisions file
 
 `docs/plans/<YYYY-MM-DD>-<topic>.decisions.md` holds what only the chat knows. Light has none.
@@ -104,7 +122,7 @@ Every track is the same flow, with some steps left out. The first match wins:
 
 - **Request:** the original request, word for word
 - **Decisions:** the chosen approach, corrections to the requirements and later decisions, each with its date and the user's own words
-- **State:** the track, the last finished step, the paths of the spec and the plan, the start snapshot, the snapshot that each reviewer and `/code-review` last finished reviewing, and the one from the last finished `/pr-self-review`
+- **State:** the track, the last finished step, the paths of the spec and the plan, the start snapshot, the snapshot of the spec and of the plan that the user last read, the snapshot that each reviewer and `/code-review` last finished reviewing, and the one from the last finished `/pr-self-review`
 - **Findings:** the numbered list, each one open, fixed, rechecked or left, with the user's reason. "Rechecked" means that a recheck confirmed the fix
 - **Notes:** what later steps need from the agents' reports: "For the reviewers", "For the test writer", the `NEEDS A RUN` rows and what is worth recording. Also the results of checks by hand
 
@@ -118,7 +136,7 @@ Every track is the same flow, with some steps left out. The first match wins:
   2. It shows the user the recorded decisions, the snapshots and the findings marked "left", and waits for a yes.
   3. It uses a snapshot only if it is a full git ID of 40 hexadecimal digits.
 
-**The build starts in a new chat,** because every later step would otherwise read the whole planning chat again. End the stop after the plan with this text for the user to copy, with the hash noted after the last update of the file. Never make a new one for this text, because it would also match a file that something else changed:
+**The build starts in a new chat,** because every later step would otherwise read the whole planning chat again. Once the user has approved the plan, update the decisions file, then give the user this text to copy, with the hash noted after the last update of the file. Never make a new one for this text, because it would also match a file that something else changed:
 
 ```text
 Read .claude/agents/README.md and docs/plans/<YYYY-MM-DD>-<topic>.decisions.md, and continue with step 4. Expected hash of the decisions file: <hash>
@@ -154,19 +172,18 @@ Read .claude/agents/README.md and docs/plans/<YYYY-MM-DD>-<topic>.decisions.md, 
             - An untracked file that the snapshot already has always looks changed, so compare its content: `git show '<snapshot>:<path>' | diff - '<path>'`. `git ls-tree -r --name-only <snapshot> -- .claude` lists the files it has.
             - Any other new file there counts as a change. Never put its name in a command.
          3. Then take a second snapshot, and compare the two with `git diff --no-renames --name-only`, because a moved file is otherwise listed only under its new name.
-      - **Draft saved:** show the whole answer with the open questions, and send the user's answers back to the same agent. If the spec has a diagram, run the syntax check from `doc-writer.md`.
-      - **Before the approval,** show the user the whole text of a new spec, or the whole diff of an existing one since the snapshot before the first run, not a summary. Point out what comes only from a source, and the defaults that were used.
+      - **Draft saved:** give it to the user by "Reviewing a spec or a plan", and send the answers back to the same agent. If the spec has a diagram, run the syntax check from `doc-writer.md`.
       - **The user approves the spec,** which is possible only when no `[NEEDS CLARIFICATION]` is left. The main session then sets `Status: approved` and changes nothing else in it. Remind the user to commit the spec before the build.
    2. **Plan:** `implementation-planner`, with the path of the approved spec, or for Plan only the approved points word for word, the full brainstorm report with the user's choice, if there is one, and the paths of the design images, if there are any. Ask the user to keep these images until the design is confirmed in step 4.
       - **Requirements review:** it comes first. Show it in full. **The user answers the questions, picks the improvements and chooses the mode,** multi-agent or single-agent.
       - **Needs research:** as in step 3.1. It can come before the review or after it.
       - **Changes to the requirements:** `spec-creator` updates a spec, as in step 3.1, and the main session updates points. The user approves the result. This also covers a limit that the user accepts with the plan: it goes into the spec before the plan is approved.
       - **Then continue the same agent** with the answers, the mode and what changed. It saves the plan, which lists the spec's `AC` IDs without rewriting them, or the points word for word, each with its tasks or the code that already meets it.
-      - **Update the decisions file** once the plan is saved, and show it together with the plan.
-      - **The user approves the plan** or asks for changes. Show the whole diff of a changed plan, not only a summary. Add their corrections to the decisions file, and later every decision that changes the plan, such as one after a review.
+      - **Update the decisions file** once the plan is saved, and give the user both paths, the plan by "Reviewing a spec or a plan".
+      - **The user approves the plan** or asks for changes. Give a changed plan by the same section. Add their corrections to the decisions file, and later every decision that changes the plan, such as one after a review.
       - **Before the build,** remind the user to commit the spec and the plan, so that git has the approved versions.
 4. **Build:**
-   1. Run `node .claude/skills/pr-self-review/scripts/review.mjs plan` and keep the whole output. Its snapshot ID is the start snapshot.
+   1. Compare the plan with the approved version, by "Reviewing a spec or a plan". Run `node .claude/skills/pr-self-review/scripts/review.mjs plan` and keep the whole output. Its snapshot ID is the start snapshot.
    2. Start the implementers by the plan's mode:
       - **Multi-agent:** one `implementer` per task, in parallel only where the plan allows it.
       - **Single-agent:** one `implementer` with all task IDs. Tell it that it's the only one running.
