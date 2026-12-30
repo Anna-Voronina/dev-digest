@@ -48,7 +48,7 @@ A review sees the diff, but not the rules the project has written down in its Ma
 
 - **AC-1:** The server shall list the `.md` files of the repository's local copy that are at any depth in a folder named `specs`, `docs` or `insights`, and the files named `INSIGHTS.md` in any folder. There is no maximum number.
 - **AC-67:** The server shall leave out files in the folders that the code index skips: `node_modules`, `dist`, `build`, `coverage`, `.next`, `out`, `vendor` and `.git`, also with another search pattern.
-- **AC-84:** The server shall leave out a file that git stores as a symlink, also when the local copy holds it as a small text file, and with every search pattern. So it isn't listed, can't be attached and isn't sent, and where it is already attached, it counts as "missing".
+- **AC-84:** The server shall leave out a file that git stores as a symlink, also when the local copy holds it as a small text file, and with every search pattern. So it isn't listed, can't be attached and isn't sent, and where it is already attached, it counts as "missing". Two rare cases are an exception, see [Known limits](#known-limits).
 - **AC-2:** WHERE another search pattern is set in `server/.env`, the server shall use it instead of the default one, for all repositories, from the next start of the server.
 - **AC-85:** WHERE a glob in `PROJECT_DOCS_PATTERN` starts with `!`, the server shall leave out every file that the rest of this glob matches, also when another glob matches the file. The order of the globs doesn't matter. If all of them start with `!`, no document is found. So `!(a|b)/**` leaves out everything in the top folders `a` and `b`.
 - **AC-3:** The server shall give each document one type, which the app shows as a badge with this word:
@@ -118,13 +118,13 @@ These apply to the "Context" tab of both the agent editor and the skill editor, 
 - **AC-38:** IF saving a tab fails, THEN the server shall keep the old list, and the tab shall show an error and keep the unsaved changes.
 - **AC-39:** WHEN the user opens a preview, the tab shall show the document in a drawer, with its path, type, token count and "Used by N agents", and a button that says "Attach" or "Attached". The button changes the unsaved list, as the checkbox does. For a file over 100 KB, AC-74 applies.
 - **AC-40:** The tab shall mark an unusable document with its reason: "missing", "too large" or "empty". An attached one stays in the list until the user unchecks it and saves, and after that only if an active skill of the agent has it.
-- **AC-41:** The agent's tab shall show the documents of its active skills in the same list, in the order of AC-47, each document once and not dimmed. A document that is also attached to the agent stands only among the agent's own ones. Checking a document attaches it to the agent too, and only then it can be dragged. One that a review can't use has the marks of AC-40, and it can't be checked.
+- **AC-41:** The agent's tab shall show the documents of its active skills in the same list, in the order of AC-47, each document once and not dimmed, except one that a review can't use and that isn't attached to the agent itself: it is dimmed, because a review doesn't send it. A document that is also attached to the agent stands only among the agent's own ones. Checking a document attaches it to the agent too, and only then it can be dragged. One that a review can't use has the marks of AC-40, and it can't be checked.
 - **AC-83:** WHEN an active skill of the agent has a document too, the document's row on the agent's Context tab shall name the skill: "also from skill breaking-change, sent once" when the document is checked, and "already sent through skill breaking-change" when it isn't. An unusable document says "skill breaking-change has it, but reviews skip it" instead. Several skills are named in the agent's skill order: "also from skills deprecation-policy, breaking-change, sent once", "already sent through skills deprecation-policy, breaking-change", and "skills deprecation-policy, breaking-change have it, but reviews skip it".
 
 ### Size and saving rules
 
 - **AC-42:** The page and the tabs shall show a file over 100 KB (102,400 bytes) as "too large" and an empty file, as defined under "Terms", as "empty", and shall not let the user attach either. Where one is already attached, the user can still detach it.
-- **AC-43:** IF a request newly attaches a document that isn't in the repository's list, is over 100 KB, is empty or has a path over 2,048 bytes, or if a request names a path twice, THEN the server shall refuse it with 400, name the path and change nothing. A path counts as newly attached when it isn't saved for this agent or skill at that moment, also if it was saved before and has been detached elsewhere. For a path over 2,048 bytes, the error says "its path is too long", and the document is still listed.
+- **AC-43:** IF a request newly attaches a document that isn't in the repository's list, is over 100 KB, is empty or has a path over 2,048 bytes, or if a request names a path twice, THEN the server shall refuse it with 400, name the path and change nothing, except as [Known limits](#known-limits) says. A path counts as newly attached when it isn't saved for this agent or skill at that moment, also if it was saved before and has been detached elsewhere. For a path over 2,048 bytes, the error says "its path is too long", and the document is still listed.
 - **AC-44:** WHEN attachments change, the server shall not create a new agent or skill version.
 - **AC-45:** WHEN an agent, a skill or a repository is removed, the server shall remove its attachments.
 - **AC-72:** The question before removing a repository shall say that its document attachments are lost too.
@@ -157,12 +157,12 @@ These apply to the "Context" tab of both the agent editor and the skill editor, 
 - **AC-62:** IF the search or filter text matches nothing, THEN the page and the tabs shall say that no documents match. They shall also repeat the text and offer a button that clears it and puts the focus back into the field.
 - **AC-63:** WHERE the repository has no local copy, the page and the tabs shall say that it isn't cloned yet.
 - **AC-87:** WHILE the page or a tab says that the repository isn't cloned yet, it shall check again every 5 seconds, and show the documents once the clone is finished, without a reload by the user.
-- **AC-88:** WHEN the page or a tab first gets the documents of a cloned repository, the links of AC-20 and AC-75 shall use the default branch that was saved after the clone, not the `main` that was assumed before it. This also holds if the clone finished while another page was open.
+- **AC-88:** WHEN the page or a tab first gets the documents of a cloned repository, the links of AC-20 and AC-75 shall use the default branch that was saved after the clone, not the `main` that was assumed before it, except as [Known limits](#known-limits) says. This also holds if the clone finished while another page was open.
 - **AC-64:** WHERE no repository was added, the tabs shall say to add one first.
 - **AC-65:** IF a document contains HTML, scripts or images, THEN the preview shall not run or load them.
 - **AC-78:** The preview on the page and in the drawer of the tabs shall show every HTML comment in full, with its `<!--` and `-->`, in gray monospace text that is smaller than the document's own text, because a review sends it too. The only exceptions are comments in parts that Markdown itself leaves out: a footnote that nothing refers to, and a table cell beyond the header's columns. "Raw" shows these too.
 - **AC-82:** Above the text of a document, the page and the drawer of the tabs shall have a switch with "Preview" and "Raw". "Preview" is selected first. "Raw" shows the whole text exactly as a review sends it, as plain monospace text with its line breaks, and a visible mark with the code in place of each invisible character, such as "[U+200B]", except those of AC-89. The same invisible character several times in a row gets one mark with a count, such as "[U+200B × 12]". One thing differs from what a review sends: `</untrusted` is shown as it is in the file, although a review sends it as `<\/untrusted` (AC-49). The choice stays when the user opens another document on the same page or tab. On another page, agent, skill or repository, and after a reload, it starts with "Preview" again. A file that is too large or empty has no switch.
-- **AC-89:** "Raw" shall show no mark for the characters in this list. Every other variation selector, zero-width joiner, zero-width non-joiner and tag character gets one:
+- **AC-89:** "Raw" shall show no mark for the characters in this list, except as [Known limits](#known-limits) says. Every other variation selector, zero-width joiner, zero-width non-joiner and tag character gets one:
   - spaces, non-breaking spaces, tabs and line breaks
   - a zero-width joiner or non-joiner between two letters of scripts whose spelling uses it, such as Arabic and Indic scripts
   - U+FE0E or U+FE0F directly after a real emoji, or U+FE0F in a keycap, which is a digit, `#` or `*` followed by U+FE0F and U+20E3. A digit, `#` or `*` alone isn't a real emoji
@@ -228,6 +228,14 @@ sequenceDiagram
 - A finding about a broken rule doesn't point to a changed part, or is minor and outside the PR's scope - it can be dropped or hidden like any other finding, see [review output](../reviewer-core/specs/review-output.md)
 - A repository is removed and added again - its attachments are gone - AC-45, AC-72
 
+## Known limits
+
+- **Two saves of the same list at the same moment can keep an unusable document attached.** If one save detaches it while the other still has it, the second one can save it without a check (AC-43). It then shows as "missing", "too large" or "empty", and a review skips it, until the user unchecks it and saves.
+- **A symlink can be listed on a disk that ignores upper and lower case,** such as the default on macOS. This happens if its folder's name in git differs only in case from another folder of the repository, such as `Docs` and `docs`. The document's text is then the path that the symlink points to (AC-84). This doesn't end by itself.
+- **A file that a re-sync turns into a symlink can still count as a document for a moment.** The list, the preview or a review can then read the path that it points to as the document's text (AC-84). This ends with the re-sync, but a review that has read it uses it for the whole run (AC-46).
+- **Links to GitHub can keep `main` after the first clone.** This happens if the one reload of the repository list fails, or if the first request for that list was sent before the clone was finished and is still running (AC-88). It ends with the next reload of the list, such as a successful re-sync or a reload of the browser.
+- **"Raw" shows a mark for U+FE0E or U+FE0F directly after a country flag,** although it belongs to the emoji (AC-89). This is always so, and it hides nothing.
+
 ## Non-functional requirements
 
 - **Cost:** no extra model call, a warning when the total is high, and a size limit per document. The total itself has no limit - AC-13, AC-42, AC-53
@@ -272,7 +280,7 @@ None
 
 ## Changelog
 
-The spec was first approved on 2026-12-29. The changes of that day came from the review before planning, and those of 2026-12-30 from the user's look at the built pages and from the first review of the finished build:
+The spec was first approved on 2026-12-29. The changes of that day came from the review before planning, and those of 2026-12-30 from the user's look at the built pages, from the first review of the finished build and from its full verification:
 
 - 2026-12-29 - added AC-74, changed AC-7, AC-17, AC-39 - a file over 100 KB has no preview, and its token count comes from its size - its text would be too long to load and show
 - 2026-12-29 - changed AC-13, AC-27 - the "Attach to…" dialog also shows the totals of agents that change because of a skill - attaching to a skill changes every agent that uses it
@@ -307,3 +315,5 @@ The spec was first approved on 2026-12-29. The changes of that day came from the
 - 2026-12-30 - changed AC-78 - comments in parts that Markdown leaves out show only in "Raw" - the old text said that the preview never hides a comment
 - 2026-12-30 - changed AC-82, added AC-89 - which characters get no mark, and when "Raw" goes back to "Preview" - marks inside words and emoji would only disturb, but of the variation selectors only U+FE0E and U+FE0F change how an emoji looks, and the other 254 could hide text. The old text also didn't say what happens on another page or tab
 - 2026-12-30 - changed AC-82 - "Raw" shows one mark with a count for a repeated invisible character, and `</untrusted` as it is in the file - the old text asked for one mark each, and for exactly what a review sends
+- 2026-12-30 - changed AC-41 - a skill's document that a review can't use is dimmed, unless it is attached to the agent itself - the verification compared the spec with the built code, and AC-41 had no exception
+- 2026-12-30 - changed AC-43, AC-84, AC-88, AC-89, added five known limits - the rare cases in which these criteria don't hold are named - the verification compared the spec with the built code, and the user accepted these cases
