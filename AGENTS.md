@@ -55,5 +55,6 @@
 - How Files changed groups files by role (Smart Diff), which files start hidden, which findings it shows or where it puts them → read `specs/smart-diff.md`
 - What the Blast Radius map shows on the card, in the graph or in the MCP tool, what counts as a caller, endpoint or cron job, why callers are missing, or what "Rebuild index" does → read `specs/blast-radius.md`
 - Which documents a review gets, how they are found, attached and counted, or what the run trace shows about them → read `specs/2026-12-29-project-context.md`
+- What the PR Brief card, Risk areas or Review focus show, what its model gets and what is cut first, how the answer is checked, when a brief is outdated, or how a click opens a file on Files changed → read `specs/2026-12-30-pr-brief.md`
 - Working inside a package → read its AGENTS.md: `server/AGENTS.md`, `client/AGENTS.md`, `reviewer-core/AGENTS.md`, `e2e/AGENTS.md`, `mcp-server/AGENTS.md`
 - Exception: `e2e/specs/` holds test-flow JSON, not requirements.
