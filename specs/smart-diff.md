@@ -112,6 +112,6 @@ The page takes only the roles from this answer. Files come from the PR details a
 
 ## Code and tests
 
-- Server, in `server/src/modules/reviews/`: the rules in `smart-diff/constants.ts`, the grouping in `smart-diff/helpers.ts`
+- Server, in `server/src/modules/`: the rules (`CLASSIFICATION_RULES`) in `_shared/constants.ts`, `classifyFile` in `_shared/helpers.ts`, the grouping and the order of the groups in `reviews/smart-diff/`
 - Client: `client/src/domains/reviews/`, `DiffTab` in `client/src/app/repos/[repoId]/pulls/[number]/_components/`, and `client/src/components/diff-viewer/`
 - `server/test/smart-diff-helpers.test.ts`, `server/test/smart-diff-service.test.ts`, `DiffTab.test.tsx`
