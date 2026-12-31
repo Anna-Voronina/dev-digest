@@ -115,6 +115,7 @@ Then the rest:
 - [ ] `ReviewRunAccordion`: take the delete button out of the clickable header. Pressing Enter on it also toggles the accordion.
 - [ ] `Drawer`: close on Escape, keep focus inside, and give the dialog a name.
 - [ ] `Modal`: close on Escape in the form dialogs too, without losing typed text.
+- [ ] The refresh button of the PR Brief card gets disabled while a brief is generated, so it loses the keyboard focus (`[number]/PrOverview/_components/PrBriefCard`). Keep it focusable with `aria-disabled` and ignore the click. Left for now, decided on 2026-12-31.
 
 ## 6. Tailwind and the UI kit
 
