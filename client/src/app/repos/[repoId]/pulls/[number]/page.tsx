@@ -32,6 +32,7 @@ import { githubPrUrl } from "../../../../../lib/github-urls";
 import { useElementHeight } from "@/lib/hooks/useElementHeight";
 import { useInvalidatePrIntent } from "@/domains/intent/queries";
 import { useBriefGeneration } from "@/domains/brief/mutations";
+import { SILENT_RELOAD_OPTIONS } from "@/lib/mutation-errors";
 import { useDiffJump } from "@/domains/reviews/hooks/useDiffJump";
 import type { FindingRecord } from "@devdigest/shared";
 
@@ -71,9 +72,14 @@ export default function PRDetailPage() {
   };
   // Owned here for the same reason as the rebuild: its error has to stay on every tab.
   const briefGeneration = useBriefGeneration(prId, {
-    // The server refreshed the PR too.
-    onGenerated: () => {
-      void invalidatePullDetail();
+    // The server refreshed the PR, so the page's PR can be old, and the intent outdated.
+    onRequestEnded: async (hasFailed) => {
+      // After a failure the card already says why, so no toast on top of it.
+      const reloadOptions = hasFailed ? SILENT_RELOAD_OPTIONS : undefined;
+
+      // The PR first: its reload saves a new commit, which the intent is then compared with.
+      await invalidatePullDetail(reloadOptions);
+      await invalidatePrIntent(reloadOptions);
     },
   });
   const { jump, openFile, clearJump } = useDiffJump();

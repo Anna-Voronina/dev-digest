@@ -132,6 +132,21 @@ These change behavior.
 - **Fix:** delete old maps only after the state is saved.
 - **Decided:** left for now (2026-12-30).
 
+### 33. No note when GitHub can't be reached (S-M)
+
+- **Problem:** if the refresh from GitHub fails, for example because the token has expired, the PR page (`GET /pulls/:id` in `modules/pulls/routes.ts`), the intent and the PR brief use the saved PR and only the log says so. A paid brief or intent can then be based on an old commit, and it isn't marked as outdated, because it is compared with the same saved PR. Found by reading the code, not reproduced.
+- **Fix:** tell the page that the refresh failed, and show it once for the whole PR page.
+- **Decided:** left for now (2026-12-31).
+- **Spec first:** AC-9 and AC-23 of `specs/2026-12-30-pr-brief.md`, and `specs/intent-layer.md`.
+
+### 34. A new base branch doesn't make the intent or the brief outdated (S)
+
+- **Problem:** `calculatePrVersionHash` in `platform/pr-version-hash.ts` uses only the title, the description and the newest commit. When a PR gets another base branch, its files can change while the hash stays the same, so the saved intent and brief count as current. Found by reading the code, not reproduced.
+- **Fix:** add the base branch to the hash, and to `buildPrVersion` in `client/src/domains/brief/utils.ts`.
+- **Also:** all saved intents and briefs then show as outdated once.
+- **Decided:** left for now (2026-12-31).
+- **Spec first:** "PR version" in `specs/2026-12-30-pr-brief.md`, and `specs/intent-layer.md`.
+
 ## Phase 2: structure, cheapest first
 
 These don't change behavior, except where marked. From 59 known violations down to about 24, all in `repo-intel`.
@@ -182,6 +197,7 @@ These don't change behavior, except where marked. From 59 known violations down 
 - Share the "ask, parse, ask again" loop that the three providers repeat. Write tests for all three first.
 - Report a reply cut off at the token limit, instead of asking again.
 - Check a likely bug: Anthropic's second attempt sends plain text after a `tool_use` block, where the API expects a `tool_result`.
+- Turn the SDKs' errors into our own, for example "not reached" and "answered with status N", after the retries. Today `isProviderUnreached` in `brief/helpers.ts` recognizes them by class name, so a renamed class brings back the wrong reason (AC-63 in `specs/2026-12-30-pr-brief.md`). `reviewer-core` can't import our errors, so wrap OpenRouter in `container.ts`. This changes the errors of all features, so test them too.
 
 ### 16. GitHub adapter (S-M)
 
@@ -242,3 +258,5 @@ Do these when you touch the file:
 - `POST /repos/:id/attachments/changes` answers 500 instead of 422 for a path with a NUL character that is only detached, because Postgres refuses the character. The app never sends such a path. Refuse it in `contracts/project-context.ts`, in both copies.
 - `replaceAgentSkills` in `agents/repository.ts` deletes and inserts an agent's skills without a lock. If two saves overlap, the second one can fail with a duplicate key and answer 500. Lock the agent's row first, as `lockAgents` in `project-context/repository.ts` does.
 - `getState` in `intent/service.ts` reads the saved intent first and "is generating" after it. If an intent is saved in between, the answer has the old intent or none and says that nothing is running, so the page stops asking and shows the new one only after a reload. Read "is generating" first.
+- `regenerate` in `intent/service.ts` passes on a database error of `saveIntent`, and `app.ts` logs it whole. A failed query has its parameters in the message, so the intent's text can reach the log. Throw an error of our own without them.
+- `buildPrKey` in `intent/service.ts` uses the PR's ID as the request sent it, but a generation is stored under the ID from the database. With an upper-case ID, `getState` says that nothing is running while an intent is being generated. The app never sends such an ID. Use lower case, as `brief/service.ts` does.

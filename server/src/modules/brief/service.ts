@@ -1,11 +1,10 @@
 import type {
-  BlastRadiusResponse,
   FeatureModelChoice,
   GitHubClient,
   LLMProvider,
   PrBriefState,
 } from '@devdigest/shared';
-import { ExternalServiceError, NotFoundError } from '../../platform/errors.js';
+import { AppError, ExternalServiceError, NotFoundError } from '../../platform/errors.js';
 import { calculatePrVersionHash } from '../../platform/pr-version-hash.js';
 import { TimeoutError, withTimeout } from '../../platform/resilience.js';
 import { classifyFile, describeError } from '../_shared/helpers.js';
@@ -20,7 +19,7 @@ import {
   PROVIDER_TIMEOUT_MS,
   REFRESH_TIMEOUT_MS,
 } from './constants.js';
-import { isProviderUnreached, readPatchLines } from './helpers.js';
+import { buildBriefMap, isProviderUnreached, readPatchLines } from './helpers.js';
 import { buildBriefInput } from './input/helpers.js';
 import type {
   BlastReader,
@@ -35,8 +34,8 @@ import {
   BriefAnswer,
   type BriefFacts,
   type BriefInputResult,
+  type BriefMap,
   type BriefPr,
-  type CallerFile,
   type SavedBrief,
 } from './types.js';
 
@@ -59,11 +58,13 @@ interface Generation {
   promise: Promise<void>;
 }
 
-/** The map as the brief uses it: with every caller line, and the commit they belong to. */
-type BriefMap = NonNullable<BriefFacts['map']> & { indexedSha: string | null };
-
-/** The reasons with which the index gives no map at all. */
-const NO_MAP_REASONS: BlastRadiusResponse['reason'][] = ['flag_off', 'no_data', 'index_failed'];
+/** The model answered, but its brief couldn't be saved. */
+class BriefNotSavedError extends AppError {
+  /** `reason` is for the log; the answer carries only the message. */
+  constructor(readonly reason: string) {
+    super('brief_not_saved', "The brief couldn't be saved. Try again.", 500);
+  }
+}
 
 /**
  * The PR brief: what a PR does and why, its risks, and which lines to read first. It
@@ -309,7 +310,10 @@ export class BriefService {
         `brief: call done, ${tokens} tokens, cost ${cost}, removed ${checked.removedRisks} risk(s) and ${checked.removedFocusItems} item(s), corrected ${checked.correctedLines} line(s)`,
       );
     } catch (error) {
-      const reason = describeError(error);
+      const reason =
+        error instanceof BriefNotSavedError
+          ? `${error.message} (${error.reason})`
+          : describeError(error);
       logger.warn({ prId: pr.id, reason }, `brief: call failed: ${reason}`);
       throw error;
     }
@@ -355,7 +359,13 @@ export class BriefService {
 
     // Set before the save, so that an older generation can't get in between.
     this.savedGenerations.set(key, generationNumber);
-    await this.deps.store.saveBrief(workspaceId, prId, brief);
+
+    try {
+      await this.deps.store.saveBrief(workspaceId, prId, brief);
+    } catch (error) {
+      // A failed query has the whole brief in its message, so nothing of it is passed on.
+      throw new BriefNotSavedError(describeError(error));
+    }
   }
 
   /** The saved intent; null also when it can't be read. */
@@ -395,19 +405,7 @@ export class BriefService {
     try {
       const map = await this.deps.blast.getBlastRadius(workspaceId, prId, logger);
 
-      if (NO_MAP_REASONS.includes(map.reason)) {
-        return null;
-      }
-
-      const { files_total: total, files_saved: saved, files_not_indexed: notIndexed } =
-        map.coverage;
-
-      return {
-        summary: map.summary,
-        isIncomplete: map.degraded || total > saved || notIndexed > 0,
-        callers: collectCallerFiles(map),
-        indexedSha: map.indexed_sha,
-      };
+      return buildBriefMap(map);
     } catch (error) {
       logger.info({ prId, reason: describeError(error) }, 'brief: the map could not be read');
 
@@ -480,31 +478,9 @@ export class BriefService {
   }
 }
 
+/** A request's ID can be in upper case, the database's is in lower case. */
 function buildPrKey(workspaceId: string, prId: string): string {
-  return `${workspaceId}:${prId}`;
-}
-
-/** The map's caller files in its order, each with all its lines. */
-function collectCallerFiles(map: BlastRadiusResponse): CallerFile[] {
-  const linesByPath = new Map<string, Set<number>>();
-
-  for (const impact of map.downstream) {
-    for (const caller of impact.callers) {
-      const lines = linesByPath.get(caller.file) ?? new Set<number>();
-
-      lines.add(caller.line);
-      linesByPath.set(caller.file, lines);
-    }
-  }
-
-  return [...linesByPath].map(([path, lines]) => {
-    return {
-      path,
-      lines: [...lines].sort((first, second) => {
-        return first - second;
-      }),
-    };
-  });
+  return `${workspaceId}:${prId.toLowerCase()}`;
 }
 
 /** The line before the model call: names and sizes of the parts, never their text. */

@@ -2,7 +2,8 @@
 export interface IBriefGeneration {
   generate: () => void;
   isGenerating: boolean;
-  error: Error | null;
+  /** Why the latest generation failed, for the `generated_at` of the brief that the page shows. */
+  getError: (shownGeneratedAt: string | null) => Error | null;
 }
 
 /** An item of the brief that the user clicked and whose file isn't among the PR's files. */
@@ -13,6 +14,8 @@ export interface IClickedItem {
   line: number | null;
   /** The brief it belongs to. */
   generatedAt: string;
+  /** Differs from the click before, so that screen readers are told again. */
+  clickNumber: number;
 }
 
 /** What the clicked item shows under itself. */

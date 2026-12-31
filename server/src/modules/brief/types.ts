@@ -99,6 +99,9 @@ export interface CallerFile {
   lines: number[];
 }
 
+/** The map as the brief uses it: with every caller line, and the commit they belong to. */
+export type BriefMap = NonNullable<BriefFacts['map']> & { indexedSha: string | null };
+
 /** Everything a brief can be made from, before it is shortened to the limit. */
 export interface BriefFacts {
   title: string;

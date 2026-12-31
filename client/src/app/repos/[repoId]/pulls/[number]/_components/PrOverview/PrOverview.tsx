@@ -60,7 +60,9 @@ export function PrOverview({ prId, pr, repoFullName, rebuildIndex, generation, o
       setClickedItem(null);
       onOpenFile(path, line);
     } else if (brief) {
-      setClickedItem({ itemKey, path, line, generatedAt: brief.generated_at });
+      const clickNumber = (clickedItem?.clickNumber ?? 0) + 1;
+
+      setClickedItem({ itemKey, path, line, generatedAt: brief.generated_at, clickNumber });
     }
   };
 
@@ -84,7 +86,7 @@ export function PrOverview({ prId, pr, repoFullName, rebuildIndex, generation, o
         isReloading={isFetching}
         onReload={retry}
         isGenerating={isGenerating}
-        generationError={generation.error}
+        generationError={generation.getError(brief?.generated_at ?? null)}
         onGenerate={generation.generate}
       />
       {hasBriefBlocks && (
@@ -112,7 +114,8 @@ export function PrOverview({ prId, pr, repoFullName, rebuildIndex, generation, o
       </div>
       <OverviewTab prBody={pr.body} />
       <p role="status" className="sr-only">
-        {shownItem && t("notInDiff.announcement", { path: shownItem.path })}
+        {/* A new element for every click: a text that stays the same isn't read again. */}
+        {shownItem && <span key={shownItem.clickNumber}>{t("notInDiff.announcement", { path: shownItem.path })}</span>}
       </p>
     </div>
   );

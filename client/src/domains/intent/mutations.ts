@@ -1,8 +1,8 @@
 import { useIsMutating, useMutation, useMutationState, useQueryClient } from "@tanstack/react-query";
+import { isGeneratedAfter } from "@/domains/shared/utils";
 import { SHOWS_OWN_ERROR_META } from "@/lib/mutation-errors";
 import { getPrIntentQueryOptions } from "./queries";
 import { generatePrIntent } from "./service";
-import { isGeneratedAfter } from "./utils";
 
 function getGenerateMutationKey(prId: string | null) {
   return ["generate-pr-intent", prId] as const;

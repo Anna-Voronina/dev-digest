@@ -63,6 +63,11 @@ function cutByLength(text: string, maxLength: number): string {
   return text.slice(0, Math.max(0, maxLength)).replace(/[\uD800-\uDBFF]$/, '');
 }
 
+/** Git allows line breaks in file names, which would let a name fake a line of the input. */
+function flattenPath(path: string): string {
+  return path.replace(/[\p{Cc}\u2028\u2029]/gu, ' ');
+}
+
 /** The caller files that fit whole, in the map's order. */
 function takeWholeLines(lines: string[], maxLength: number): string[] {
   let length = -1;
@@ -76,7 +81,7 @@ function takeWholeLines(lines: string[], maxLength: number): string[] {
 }
 
 function formatCallerLine({ path, lines }: CallerFile): string {
-  return `${path}: ${lines.join(', ')}`;
+  return `${flattenPath(path)}: ${lines.join(', ')}`;
 }
 
 function formatRanges(ranges: LineRange[]): string {
@@ -90,7 +95,7 @@ function formatRanges(ranges: LineRange[]): string {
 function formatFileLine(file: BriefFileFact, hasRanges: boolean): string {
   const ranges = hasRanges && file.ranges.length > 0 ? formatRanges(file.ranges) : '';
 
-  return `${file.path} (${file.role}, +${file.additions} -${file.deletions})${ranges}`;
+  return `${flattenPath(file.path)} (${file.role}, +${file.additions} -${file.deletions})${ranges}`;
 }
 
 function formatIntent(intent: NonNullable<BriefFacts['intent']>): string {
@@ -316,7 +321,8 @@ function buildSections(facts: BriefFacts, draft: Draft): Section[] {
 
   draft.documents.forEach(({ path, text }, index) => {
     const name = `document-${index + 1}`;
-    sections.push(createSection(name, 'Project document', name, `Document: ${path}\n${text}`));
+    const content = `Document: ${flattenPath(path)}\n${text}`;
+    sections.push(createSection(name, 'Project document', name, content));
   });
 
   return sections;

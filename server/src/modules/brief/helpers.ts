@@ -1,36 +1,49 @@
-import type { LineRange } from './types.js';
+import type { BlastRadiusResponse } from '@devdigest/shared';
+import type { BriefMap, CallerFile, LineRange } from './types.js';
 
 /** The same header the client's diff viewer reads. */
 const HUNK_HEADER = /@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/;
 
+/** Added and deleted lines with no unchanged line between them. */
+interface Change {
+  /** The number of the line that came next in the new version when the change began. */
+  position: number;
+  addedLines: number[];
+}
+
 interface Hunk {
   /** Lines the new version still has. */
   lines: Set<number>;
-  addedLines: number[];
-  /** For each deleted line, the number of the line that would come next. */
-  deletedAt: number[];
+  changes: Change[];
+}
+
+/**
+ * The lines that show a change: its added ones, or for a change that only deletes,
+ * the closest line that is still there.
+ */
+function findShownLines({ position, addedLines }: Change, lines: Set<number>): number[] {
+  if (addedLines.length > 0) {
+    return addedLines;
+  }
+
+  const closest = [position, position - 1].find((line) => {
+    return lines.has(line);
+  });
+
+  return closest === undefined ? [] : [closest];
 }
 
 /** One range per hunk, from its first to its last changed line. */
-function findChangedRange({ lines, addedLines, deletedAt }: Hunk): LineRange | null {
-  let changedLines = addedLines;
-
-  // A hunk that only deletes: the closest lines that are still there.
-  if (changedLines.length === 0) {
-    changedLines = deletedAt.flatMap((position) => {
-      const closest = [position, position - 1].find((line) => {
-        return lines.has(line);
-      });
-
-      return closest === undefined ? [] : [closest];
-    });
-  }
+function findChangedRange({ lines, changes }: Hunk): LineRange | null {
+  const changedLines = changes.flatMap((change) => {
+    return findShownLines(change, lines);
+  });
 
   if (changedLines.length === 0) {
     return null;
   }
 
-  // Both lists are built in ascending order.
+  // The changes, and the lines of each, are in ascending order.
   return { start: changedLines[0]!, end: changedLines[changedLines.length - 1]! };
 }
 
@@ -45,7 +58,18 @@ export function readPatchLines(patch: string | null): {
   const newLines: number[] = [];
   const hunks: Hunk[] = [];
   let newNumber = 0;
-  let hunk: Hunk = { lines: new Set(), addedLines: [], deletedAt: [] };
+  let hunk: Hunk = { lines: new Set(), changes: [] };
+  /** The change that the next added or deleted line belongs to. */
+  let change: Change | null = null;
+
+  const openChange = (): Change => {
+    if (!change) {
+      change = { position: newNumber, addedLines: [] };
+      hunk.changes.push(change);
+    }
+
+    return change;
+  };
 
   for (const line of patch ? patch.split('\n') : []) {
     // "\ No newline at end of file" is about the line before it, not a line of the file.
@@ -58,14 +82,17 @@ export function readPatchLines(patch: string | null): {
 
       if (header) {
         newNumber = Number(header[2]);
-        hunk = { lines: new Set(), addedLines: [], deletedAt: [] };
+        hunk = { lines: new Set(), changes: [] };
         hunks.push(hunk);
+        change = null;
       }
     } else if (line.startsWith('-')) {
-      hunk.deletedAt.push(newNumber);
+      openChange();
     } else {
       if (line.startsWith('+')) {
-        hunk.addedLines.push(newNumber);
+        openChange().addedLines.push(newNumber);
+      } else {
+        change = null;
       }
 
       hunk.lines.add(newNumber);
@@ -81,6 +108,54 @@ export function readPatchLines(patch: string | null): {
   });
 
   return { newLines, changedRanges };
+}
+
+/** The reasons with which the index gives no map at all. */
+const NO_MAP_REASONS: BlastRadiusResponse['reason'][] = ['flag_off', 'no_data', 'index_failed'];
+
+/** The map's caller files in its order, each with all its lines. */
+function collectCallerFiles(map: BlastRadiusResponse): CallerFile[] {
+  const linesByPath = new Map<string, Set<number>>();
+
+  for (const impact of map.downstream) {
+    for (const caller of impact.callers) {
+      const lines = linesByPath.get(caller.file) ?? new Set<number>();
+
+      lines.add(caller.line);
+      linesByPath.set(caller.file, lines);
+    }
+  }
+
+  return [...linesByPath].map(([path, lines]) => {
+    return {
+      path,
+      lines: [...lines].sort((first, second) => {
+        return first - second;
+      }),
+    };
+  });
+}
+
+/**
+ * The brief's view of the Blast Radius map; null when there is none. It is incomplete when
+ * the index is degraded, lacks files of the PR or doesn't list all callers of a symbol.
+ */
+export function buildBriefMap(map: BlastRadiusResponse): BriefMap | null {
+  if (NO_MAP_REASONS.includes(map.reason)) {
+    return null;
+  }
+
+  const { files_total: total, files_saved: saved, files_not_indexed: notIndexed } = map.coverage;
+  const hasUnlistedCallers = map.downstream.some((impact) => {
+    return impact.caller_count > impact.callers.length;
+  });
+
+  return {
+    summary: map.summary,
+    isIncomplete: map.degraded || total > saved || notIndexed > 0 || hasUnlistedCallers,
+    callers: collectCallerFiles(map),
+    indexedSha: map.indexed_sha,
+  };
 }
 
 /**

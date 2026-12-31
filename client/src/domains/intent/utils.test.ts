@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import type { IntentSource } from "@devdigest/shared";
-import { getLowConfidenceReason, isGeneratedAfter } from "./utils";
+import { isGeneratedAfter } from "@/domains/shared/utils";
+import { getLowConfidenceReason } from "./utils";
 
 describe("isGeneratedAfter", () => {
   const moment = Date.parse("2026-01-01T12:00:00.000Z");

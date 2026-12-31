@@ -201,7 +201,8 @@ export function PrBriefCard({
         {brief ? (
           <div className="flex flex-col gap-3">
             <BriefSummary prId={prId} brief={brief} />
-            <BriefGaps gaps={brief.gaps} />
+            {/* Keyed, so the row of a new brief starts closed. */}
+            <BriefGaps key={brief.generated_at} gaps={brief.gaps} />
           </div>
         ) : (
           <NoBriefContent
