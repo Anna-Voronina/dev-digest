@@ -2,6 +2,8 @@
  * BriefService with fake ports: when a model is asked, what happens when GitHub, a fact or
  * the model fails, what parallel requests share, what is saved and what the log gets.
  */
+import { APIConnectionError as AnthropicConnectionError } from '@anthropic-ai/sdk';
+import { APIConnectionError as OpenAIConnectionError } from 'openai';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import type {
   BlastRadiusResponse,
@@ -704,10 +706,17 @@ describe('BriefService: failures', () => {
     await expectNothingSaved(setup);
   });
 
-  class APIConnectionError extends Error {}
-
   it.each([
-    { name: 'a request without a response', failure: new APIConnectionError('SECRET-KEY'), expected: UNREACHED },
+    {
+      name: 'a request without a response in the OpenAI SDK',
+      failure: new OpenAIConnectionError({ message: 'SECRET-KEY', cause: new Error('SECRET-KEY') }),
+      expected: UNREACHED,
+    },
+    {
+      name: 'a request without a response in the Anthropic SDK',
+      failure: new AnthropicConnectionError({ message: 'SECRET-KEY', cause: new Error('SECRET-KEY') }),
+      expected: UNREACHED,
+    },
     {
       name: 'a connection that broke before the answer',
       failure: Object.assign(new Error('SECRET-KEY'), { code: 'ERR_STREAM_PREMATURE_CLOSE' }),

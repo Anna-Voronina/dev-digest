@@ -1,9 +1,9 @@
 import type { CSSProperties } from "react";
 
-/** Co-located styles for VerdictBanner (extracted from inline styles). */
 /** The banner's layout; `wrap` adds its own box. */
 const LAYOUT = { display: "flex", gap: 18, alignItems: "flex-start" } satisfies CSSProperties;
 
+/** Co-located styles for VerdictBanner (extracted from inline styles). */
 export const s = {
   plain: LAYOUT,
   wrap: {

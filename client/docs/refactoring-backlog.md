@@ -128,6 +128,7 @@ Then the rest:
 - [ ] The kit's README describes a `/showcase` route that doesn't exist: add the route or correct the README.
 - [ ] Give the kit's `Tabs` tab roles (`role="tablist"`, `role="tab"` with `aria-selected`) and arrow-key movement: screen readers now hear plain buttons on the agent and skill editors, the PR detail header, the run trace drawer and the Conventions tabs.
 - [ ] **Yellow and green text is hard to read in the light theme:** on `--bg-elevated`, `--warn` has a contrast of 3.2 and `--ok` of 3.8, below the 4.5 that small text needs. Give both a darker text color for the light theme, as `--accent-text` has, and use it where they color text, such as `IntentContent`, `FileNotInDiff` and `BriefGaps`.
+- [ ] `[number]/CollapsibleBlock` is shared by the Blast Radius and PR Brief cards, but takes its header classes from `BLAST_HEADER_CLASSES` in `domains/blast/constants.ts`, which `BlastSymbolRow` uses too. Give the constant a neutral name and place. Left for now, decided on 2026-12-31.
 
 ## 7. Contracts, text and names
 

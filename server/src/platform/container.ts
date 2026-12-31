@@ -206,7 +206,7 @@ export class Container {
     return this._documentReader;
   }
 
-  /** The attached documents of an agent, as a review run reads them. */
+  /** The attached documents of one agent, for a review run, or of all enabled agents, for the PR brief. */
   get runDocuments(): RunDocumentsService {
     this._runDocuments ??= new RunDocumentsService({
       store: new ProjectContextRepository(this.db),
