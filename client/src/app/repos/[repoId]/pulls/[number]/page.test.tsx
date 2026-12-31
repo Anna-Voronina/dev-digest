@@ -1,7 +1,8 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
 import type { ReactNode } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { focusManager, onlineManager, QueryClientProvider } from "@tanstack/react-query";
+import type { PrBriefRecord, PrBriefState } from "@devdigest/shared";
 import { NextIntlClientProvider } from "next-intl";
 import { LOCALE, loadMessages } from "@/i18n/load-messages";
 import { createQueryClient } from "@/lib/providers";
@@ -11,9 +12,11 @@ import { getMessage } from "@/test/render";
 import PRDetailPage from "./page";
 
 let searchString = "";
+/** What the page pushed to the browser's history; a test then shows that address with `openTab`. */
+const pushMock = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({
   useParams: () => ({ repoId: "r1", number: "482" }),
-  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+  useRouter: () => ({ push: pushMock, replace: vi.fn() }),
   usePathname: () => "/repos/r1/pulls/482",
   useSearchParams: () => new URLSearchParams(searchString),
 }));
@@ -514,5 +517,450 @@ describe("PR page — Files changed when the last run ends", () => {
       expect(screen.getByRole("button", { name: /^Tests/ })).toHaveTextContent("1 file");
     });
     expect(screen.getByRole("button", { name: /^Core logic/ })).toHaveTextContent("1 file");
+  });
+});
+
+describe("PR page — the PR Brief", () => {
+  const FILES = [{ path: "src/old.ts", additions: 1, deletions: 0, patch: "@@ -0,0 +1,2 @@\n+old first\n+old second" }];
+  const BRIEF_PR = { ...PR, files_count: 1, files: FILES };
+  const NEW_FILE = { path: "src/new.ts", additions: 1, deletions: 0, patch: "@@ -0,0 +1 @@\n+new code" };
+  const FAILURE = "The model openrouter/m gave no usable answer.";
+  const INTENT = {
+    pr_id: "pr-1",
+    summary: "The intent summary.",
+    in_scope: [],
+    out_of_scope: [],
+    confidence: "high",
+    sources: [],
+    provider: "openrouter",
+    model: "m",
+    generated_at: "2000-01-01T00:00:00.000Z",
+  };
+
+  function createBrief(overrides: Partial<PrBriefRecord> = {}): PrBriefRecord {
+    return {
+      summary: "The first brief.",
+      risks: [{ kind: "perf", title: "Slow", explanation: "Why slow.", severity: "low", file_refs: ["src/old.ts"] }],
+      review_focus: [{ file: "src/new.ts", line: 1, reason: "Start here." }],
+      risks_named: 1,
+      review_focus_named: 1,
+      gaps: [],
+      map_files: [],
+      head_sha: "abc1234",
+      indexed_sha: null,
+      provider: "openrouter",
+      model: "m",
+      tokens_in: 1,
+      tokens_out: 1,
+      cost_usd: 0.01,
+      generated_at: "2000-01-01T00:00:00.000Z",
+      ...overrides,
+    };
+  }
+
+  function createDeferred() {
+    let resolve!: () => void;
+    const promise = new Promise<void>((onResolve) => {
+      resolve = onResolve;
+    });
+
+    return { promise, resolve };
+  }
+
+  function respond(body: unknown, status = 200): Response {
+    return new Response(JSON.stringify(body), { status });
+  }
+
+  function respondFailure(): Response {
+    return respond({ error: { code: "external_service_error", message: FAILURE } }, 502);
+  }
+
+  /** A fake API; a test changes it between requests. */
+  function stubBriefApi(brief: PrBriefRecord | null = null) {
+    const server = {
+      pr: BRIEF_PR as typeof PR | typeof BRIEF_PR,
+      brief: { brief, is_outdated: false, is_generating: false } as PrBriefState,
+      isIntentOutdated: false,
+      /** Answers a generation. */
+      post: async (): Promise<Response> => respondFailure(),
+      /** Answers the PR; a test replaces it to delay or fail a reload. */
+      readPr: async (): Promise<Response> => respond(server.pr),
+      /** Every request, in order, as "GET /path". */
+      requests: [] as string[],
+      count: (request: string) => server.requests.filter((candidate) => candidate === request).length,
+    };
+
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      const path = new URL(url).pathname;
+      const method = init?.method ?? "GET";
+      server.requests.push(`${method} ${path}`);
+
+      if (path === "/pulls/pr-1/brief") {
+        return method === "POST" ? server.post() : respond(server.brief);
+      }
+
+      if (path === "/pulls/pr-1") {
+        return server.readPr();
+      }
+
+      const answers: Record<string, unknown> = {
+        ...BLAST_ANSWERS,
+        "/repos/r1/pulls": [PR],
+        "/pulls/pr-1/intent": { intent: INTENT, is_outdated: server.isIntentOutdated, is_generating: false },
+        "/pulls/pr-1/smart-diff": {
+          groups: [{ role: "core", files: [{ path: "src/old.ts", additions: 1, deletions: 0, finding_lines: [] }] }],
+          split_suggestion: { too_big: false, total_lines: 1, proposed_splits: [] },
+        },
+      };
+
+      return respond(answers[path] ?? []);
+    });
+    vi.stubGlobal("EventSource", FakeEventSource);
+
+    return server;
+  }
+
+  /** jsdom has no scrollIntoView. Returns the text of the elements that were scrolled to. */
+  function stubScroll(): string[] {
+    const scrolled: string[] = [];
+    Element.prototype.scrollIntoView = function recordScroll(this: Element) {
+      scrolled.push(this.textContent ?? "");
+    };
+
+    return scrolled;
+  }
+
+  afterEach(() => {
+    pushMock.mockReset();
+    focusManager.setFocused(undefined);
+    onlineManager.setOnline(true);
+    Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+  });
+
+  const getBriefCard = () => within(screen.getByRole("region", { name: "PR Brief" }));
+  const findGenerate = () => screen.findByRole("button", { name: "Generate brief" });
+  const findRefresh = () => screen.findByRole("button", { name: "Refresh brief" });
+  const findFailure = () => screen.findByText(`Couldn't generate the brief: ${FAILURE}`);
+  const getTab = (label: string) => screen.getByRole("button", { name: new RegExp(`^${label}`) });
+
+  async function settle() {
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+  }
+
+  it("opens Files changed from a risk's file and from a Review focus item, at the line (AC-14, AC-18)", async () => {
+    const scrolled = stubScroll();
+    const server = stubBriefApi(createBrief({ review_focus: [{ file: "src/old.ts", line: 2, reason: "Start here." }] }));
+    const page = renderPage();
+    const risks = within(await screen.findByRole("region", { name: "Risk areas" }));
+
+    fireEvent.click(await risks.findByRole("button", { name: "src/old.ts" }));
+
+    expect(pushMock).toHaveBeenLastCalledWith("/repos/r1/pulls/482?tab=diff", { scroll: false });
+    page.openTab("diff");
+    await waitFor(() => {
+      expect(scrolled).toHaveLength(1);
+    });
+    // Without a line: the file's header.
+    expect(scrolled[0]).toContain("src/old.ts");
+    expect(scrolled[0]).not.toContain("old second");
+
+    page.openTab("overview");
+    fireEvent.click(await screen.findByRole("button", { name: /Start here\./ }));
+    page.openTab("diff");
+
+    await waitFor(() => {
+      expect(scrolled).toHaveLength(2);
+    });
+    expect(scrolled[1]).toBe("2+old second");
+    expect(server.count("POST /pulls/pr-1/brief")).toBe(0);
+  });
+
+  it("forgets a jump that is still waiting when the user picks a tab", async () => {
+    const scrolled = stubScroll();
+    stubBriefApi(createBrief({ review_focus: [{ file: "src/old.ts", line: 2, reason: "Start here." }] }));
+    const page = renderPage();
+
+    fireEvent.click(await screen.findByRole("button", { name: /Start here\./ }));
+    fireEvent.click(getTab("Files changed"));
+    page.openTab("diff");
+
+    expect(await screen.findByText("old second")).toBeInTheDocument();
+    await settle();
+    expect(scrolled).toEqual([]);
+  });
+
+  it("shows the refreshed PR after a generation (AC-22)", async () => {
+    const server = stubBriefApi();
+    server.post = async () => {
+      server.pr = { ...BRIEF_PR, body: "New description" };
+      server.brief = { brief: createBrief(), is_outdated: false, is_generating: false };
+
+      return respond(server.brief);
+    };
+    renderPage();
+    await screen.findByText("Why");
+
+    fireEvent.click(await findGenerate());
+
+    expect(await screen.findByText("New description")).toBeInTheDocument();
+    expect(screen.getByText("The first brief.")).toBeInTheDocument();
+  });
+
+  it("reloads the brief when the page gets a new commit, and shows it as outdated (AC-43)", async () => {
+    const server = stubBriefApi(createBrief());
+    const queryClient = createQueryClient();
+    renderPage(queryClient);
+    await screen.findByText("The first brief.");
+    expect(server.count("GET /pulls/pr-1/brief")).toBe(1);
+
+    server.pr = { ...BRIEF_PR, head_sha: "def5678" };
+    server.brief = { ...server.brief, is_outdated: true };
+    await act(async () => {
+      await queryClient.invalidateQueries({ queryKey: ["pull"] });
+    });
+
+    expect(await screen.findByText("The PR has changed since this brief was generated.")).toBeInTheDocument();
+  });
+
+  it("reads the state again when the user comes back to the window (AC-25)", async () => {
+    const server = stubBriefApi();
+    renderPage();
+    await findGenerate();
+
+    server.brief = { brief: null, is_outdated: false, is_generating: true };
+    act(() => {
+      focusManager.setFocused(false);
+    });
+    act(() => {
+      focusManager.setFocused(true);
+    });
+
+    expect(await screen.findByRole("button", { name: /Generating the brief…/ })).toBeDisabled();
+  });
+
+  it("keeps the old brief and the error over a change of the tab, until a new generation starts (AC-46)", async () => {
+    const toast = vi.spyOn(notify, "error").mockImplementation(() => {});
+    const server = stubBriefApi(createBrief());
+    const page = renderPage();
+
+    fireEvent.click(await findRefresh());
+    expect(await findFailure()).toBeInTheDocument();
+    expect(screen.getByText("The first brief.")).toBeInTheDocument();
+    expect(await findRefresh()).toBeEnabled();
+
+    page.openTab("findings");
+    page.openTab("overview");
+    expect(await findFailure()).toBeInTheDocument();
+    expect(toast).not.toHaveBeenCalled();
+
+    server.post = () => new Promise<Response>(() => {});
+    fireEvent.click(await findRefresh());
+
+    await waitFor(() => {
+      expect(screen.queryByText(/Couldn't generate the brief/)).not.toBeInTheDocument();
+    });
+    expect(screen.getByText("The first brief.")).toBeInTheDocument();
+  });
+
+  it.each<[string, string | null, boolean]>([
+    ["a brief generated after the failed request started", "2026-01-01T12:00:30.000Z", false],
+    ["an older brief", "2026-01-01T11:00:00.000Z", true],
+    ["a brief of the very moment it started", "2026-01-01T12:00:00.000Z", true],
+    ["no brief", null, true],
+  ])("after a failure, with %s on the page, keeps the error: %s %s (AC-46)", async (_case, generatedAt, isKept) => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-01-01T12:00:00.000Z"));
+    const server = stubBriefApi();
+    server.post = async () => {
+      server.brief = {
+        brief: generatedAt ? createBrief({ generated_at: generatedAt }) : null,
+        is_outdated: false,
+        is_generating: false,
+      };
+
+      return respondFailure();
+    };
+    const page = renderPage();
+
+    fireEvent.click(await findGenerate());
+    await waitFor(() => {
+      expect(server.count("GET /pulls/pr-1/brief")).toBe(2);
+    });
+    await settle();
+    page.openTab("findings");
+    page.openTab("overview");
+    await settle();
+
+    expect(screen.queryAllByText(`Couldn't generate the brief: ${FAILURE}`)).toHaveLength(isKept ? 1 : 0);
+    expect(screen.queryAllByText("The first brief.")).toHaveLength(generatedAt ? 1 : 0);
+  });
+
+  it("names a missing key in the error (AC-47)", async () => {
+    const server = stubBriefApi();
+    server.post = async () => {
+      return respond({ error: { code: "config_error", message: "OPENROUTER_API_KEY is not configured" } }, 500);
+    };
+    vi.spyOn(notify, "error").mockImplementation(() => {});
+    renderPage();
+
+    fireEvent.click(await findGenerate());
+
+    expect(
+      await screen.findByText("Couldn't generate the brief: OPENROUTER_API_KEY is not configured"),
+    ).toBeInTheDocument();
+    expect(getBriefCard().getByRole("button", { name: "Generate brief" })).toBeEnabled();
+  });
+
+  it.each(["a network error", "a 500"])(
+    "reloads the PR and the intent once after %s, without a toast when they fail too",
+    async (failure) => {
+      const toast = vi.spyOn(notify, "error").mockImplementation(() => {});
+      const server = stubBriefApi(createBrief());
+      server.post = async () => {
+        if (failure === "a network error") {
+          throw new TypeError("Failed to fetch");
+        }
+
+        return respond({ error: { message: "Internal error" } }, 500);
+      };
+      renderPage();
+      const button = await findRefresh();
+      await screen.findByText(INTENT.summary);
+      server.readPr = async () => respond({ error: { message: "Down" } }, 502);
+
+      fireEvent.click(button);
+
+      // The reload of the PR is tried twice by the app's client, and then the intent's.
+      await waitFor(
+        () => {
+          expect(server.count("GET /pulls/pr-1/intent")).toBe(2);
+        },
+        { timeout: 4_000 },
+      );
+      await settle();
+      expect(server.count("GET /pulls/pr-1")).toBeGreaterThan(1);
+      expect(screen.getByText(/^Couldn't generate the brief: /)).toBeInTheDocument();
+      expect(await findRefresh()).toBeEnabled();
+      expect(screen.getByText("The first brief.")).toBeInTheDocument();
+      expect(toast).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["success", "failure"])(
+    "reloads the intent only after the PR, after a %s, and frees the button meanwhile",
+    async (outcome) => {
+      const server = stubBriefApi(createBrief());
+      if (outcome === "success") {
+        server.post = async () => respond(server.brief);
+      }
+      renderPage();
+      const button = await findRefresh();
+      await screen.findByText(INTENT.summary);
+      const held = createDeferred();
+      server.readPr = async () => {
+        await held.promise;
+
+        return respond(server.pr);
+      };
+
+      fireEvent.click(button);
+
+      await waitFor(() => {
+        expect(server.count("GET /pulls/pr-1")).toBe(2);
+      });
+      await settle();
+      expect(server.count("GET /pulls/pr-1/intent")).toBe(1);
+
+      if (outcome === "failure") {
+        expect(await findFailure()).toBeInTheDocument();
+        expect(await findRefresh()).toBeEnabled();
+      }
+
+      held.resolve();
+
+      await waitFor(() => {
+        expect(server.count("GET /pulls/pr-1/intent")).toBe(2);
+      });
+      await settle();
+      expect(server.count("GET /pulls/pr-1/intent")).toBe(2);
+      expect(server.count("GET /pulls/pr-1")).toBe(2);
+    },
+  );
+
+  it("toasts a failed reload of the PR after a successful generation", async () => {
+    const toast = vi.spyOn(notify, "error").mockImplementation(() => {});
+    const server = stubBriefApi(createBrief());
+    server.post = async () => respond(server.brief);
+    renderPage();
+    const button = await findRefresh();
+    server.readPr = async () => respond({ error: { message: "Down" } }, 502);
+
+    fireEvent.click(button);
+
+    await waitFor(
+      () => {
+        expect(toast).toHaveBeenCalled();
+      },
+      { timeout: 4_000 },
+    );
+  });
+
+  it("after a lost answer, can open a file of the refreshed PR and says that the intent is outdated (AC-61)", async () => {
+    const server = stubBriefApi();
+    server.post = async () => {
+      server.pr = { ...BRIEF_PR, files_count: 2, files: [...FILES, NEW_FILE] };
+      server.isIntentOutdated = true;
+      server.brief = { brief: createBrief(), is_outdated: false, is_generating: false };
+
+      throw new TypeError("Failed to fetch");
+    };
+    renderPage();
+
+    fireEvent.click(await findGenerate());
+
+    expect(await screen.findByText("The PR has changed since this intent was generated.")).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("button", { name: /Start here\./ }));
+    expect(pushMock).toHaveBeenCalledWith("/repos/r1/pulls/482?tab=diff", { scroll: false });
+    expect(screen.queryByText("File not in this PR's diff")).not.toBeInTheDocument();
+  });
+
+  it("sends the request and shows its error without a network too (AC-46)", async () => {
+    vi.spyOn(notify, "error").mockImplementation(() => {});
+    const server = stubBriefApi();
+    renderPage();
+    const button = await findGenerate();
+    onlineManager.setOnline(false);
+
+    fireEvent.click(button);
+
+    expect(await findFailure()).toBeInTheDocument();
+    expect(server.count("POST /pulls/pr-1/brief")).toBe(1);
+  });
+
+  it("shows the Intent and Blast Radius cards in every state of the brief (AC-2)", async () => {
+    vi.spyOn(notify, "error").mockImplementation(() => {});
+    const server = stubBriefApi();
+    server.post = () => new Promise<Response>(() => {});
+    renderPage();
+    const expectBothCards = async () => {
+      expect(await screen.findByText(INTENT.summary)).toBeInTheDocument();
+      expect(screen.getByRole("region", { name: "Blast Radius" })).toBeInTheDocument();
+    };
+
+    await findGenerate();
+    await expectBothCards();
+
+    fireEvent.click(await findGenerate());
+    await screen.findByRole("button", { name: /Generating the brief…/ });
+    await expectBothCards();
+
+    cleanup();
+    server.brief = { brief: createBrief(), is_outdated: true, is_generating: false };
+    renderPage();
+    await screen.findByText("The first brief.");
+    await expectBothCards();
   });
 });

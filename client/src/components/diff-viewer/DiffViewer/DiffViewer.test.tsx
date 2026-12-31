@@ -1,5 +1,5 @@
-import { describe, it, expect, afterEach } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { LOCALE, loadMessages } from "@/i18n/load-messages";
 import { getMessage, renderWithProviders } from "@/test/render";
@@ -183,5 +183,132 @@ describe("DiffViewer unsent comments", () => {
     expect(screen.getByText("line four")).toBeInTheDocument();
     expect(getRow("line six")).toContainElement(composer);
     expect(composer).toHaveValue("about line six");
+  });
+});
+
+describe("DiffViewer jump (AC-18, AC-20, AC-56)", () => {
+  // Over 200 changed lines, so it starts closed.
+  const LONG_FILE: PrFile = {
+    path: "src/long.ts",
+    additions: 201,
+    deletions: 0,
+    patch: "@@ -1,1 +10,3 @@\n+long first\n+long second\n+long third",
+  };
+  const JUMP_FILES: PrFile[] = [LONG_FILE, { path: "src/binary.png", additions: 0, deletions: 0, patch: null }];
+
+  let scrolls: { element: Element; options: unknown }[] = [];
+  let focusCalls: { element: Element; options: unknown }[] = [];
+
+  beforeEach(() => {
+    scrolls = [];
+    focusCalls = [];
+    // jsdom has no scrollIntoView, so there is nothing to spy on.
+    Element.prototype.scrollIntoView = function recordScroll(this: Element, options?: unknown) {
+      scrolls.push({ element: this, options });
+    } as Element["scrollIntoView"];
+    const focus = HTMLElement.prototype.focus;
+    vi.spyOn(HTMLElement.prototype, "focus").mockImplementation(function recordFocus(this: HTMLElement, options) {
+      focusCalls.push({ element: this, options });
+      focus.call(this, options);
+    });
+  });
+
+  afterEach(() => {
+    Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  function getHeader(path: string): HTMLElement {
+    return screen.getByText(path).parentElement!;
+  }
+
+  function getRow(text: string): HTMLElement {
+    return screen.getByText(text).parentElement!;
+  }
+
+  /** The viewer as a caller has it: it clears the jump once the viewer says it is done. */
+  function renderJumping() {
+    const onJumpDone = vi.fn();
+    const buildViewer = (jump: { path: string; line: number | null } | null) => {
+      return (
+        <NextIntlClientProvider locale={LOCALE} messages={loadMessages(LOCALE)} timeZone="UTC">
+          <DiffViewer files={JUMP_FILES} jump={jump} onJumpDone={onJumpDone} />
+        </NextIntlClientProvider>
+      );
+    };
+    const view = render(buildViewer(null));
+
+    return {
+      onJumpDone,
+      jumpTo: (path: string, line: number | null) => {
+        view.rerender(buildViewer({ path, line }));
+      },
+      clearJump: () => {
+        view.rerender(buildViewer(null));
+      },
+    };
+  }
+
+  it("opens a long file, scrolls its line to the middle, focuses the header and marks both for 2 seconds", () => {
+    vi.useFakeTimers();
+    const viewer = renderJumping();
+    expect(screen.queryByText("long second")).not.toBeInTheDocument();
+    expect(scrolls).toEqual([]);
+
+    viewer.jumpTo("src/long.ts", 11);
+    const card = getHeader("src/long.ts").parentElement!;
+
+    expect(scrolls).toEqual([{ element: getRow("long second"), options: { block: "center" } }]);
+    expect(focusCalls).toEqual([{ element: getHeader("src/long.ts"), options: { preventScroll: true } }]);
+    expect(document.activeElement).toBe(getHeader("src/long.ts"));
+    expect(viewer.onJumpDone).toHaveBeenCalledTimes(1);
+    viewer.clearJump();
+    expect(card.style.border).toContain("var(--accent)");
+    expect(getRow("long second").style.outline).toContain("var(--accent)");
+    expect(getRow("long first").style.outline).toBe("");
+
+    act(() => {
+      vi.advanceTimersByTime(1_999);
+    });
+    expect(getRow("long second").style.outline).toContain("var(--accent)");
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(getRow("long second").style.outline).toBe("");
+    expect(card.style.border).not.toContain("var(--accent)");
+  });
+
+  it.each<[string, string, number | null]>([
+    ["a line that the diff doesn't show", "src/long.ts", 99],
+    ["no line", "src/long.ts", null],
+    ["a file without a patch", "src/binary.png", 3],
+  ])("scrolls to the file's header for %s", (_case, path, line) => {
+    const viewer = renderJumping();
+
+    viewer.jumpTo(path, line);
+
+    expect(scrolls).toEqual([{ element: getHeader(path), options: { block: "center" } }]);
+    expect(document.activeElement).toBe(getHeader(path));
+    expect(getHeader(path).parentElement!.style.border).toContain("var(--accent)");
+  });
+
+  it("doesn't jump again when the file is closed and opened, but does for a new jump to the same line", () => {
+    const viewer = renderJumping();
+    viewer.jumpTo("src/long.ts", 11);
+    viewer.clearJump();
+
+    fireEvent.click(getHeader("src/long.ts"));
+    expect(screen.queryByText("long second")).not.toBeInTheDocument();
+    fireEvent.click(getHeader("src/long.ts"));
+
+    expect(scrolls).toHaveLength(1);
+    expect(viewer.onJumpDone).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(getHeader("src/long.ts"));
+    viewer.jumpTo("src/long.ts", 11);
+
+    expect(screen.getByText("long second")).toBeInTheDocument();
+    expect(scrolls).toHaveLength(2);
   });
 });

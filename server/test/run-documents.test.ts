@@ -10,7 +10,10 @@ function createDocument(path: string, overrides: Partial<LocalDocumentText> = {}
 }
 
 function setup(attachments: AgentRunAttachments, documents: LocalDocumentText[]) {
-  const store = { listAgentAttachments: vi.fn(async () => attachments) };
+  const store = {
+    listAgentAttachments: vi.fn(async () => attachments),
+    listEnabledAgentIds: vi.fn(async () => ['agent']),
+  };
   const documentReader = {
     listDocuments: vi.fn<LocalDocumentReader['listDocuments']>(async () => documents),
     readDocument: vi.fn<LocalDocumentReader['readDocument']>(async (_root, path) => {
@@ -82,6 +85,46 @@ describe('RunDocumentsService', () => {
 
     expect(result.sent).toEqual([]);
     expect(result.skipped.map((document) => document.reason)).toEqual(['missing', 'missing', 'missing', 'missing']);
+    expect(documentReader.readDocument).not.toHaveBeenCalled();
+  });
+});
+
+describe('RunDocumentsService.loadEnabledAgentsDocuments (AC-32)', () => {
+  const repo = { id: 'repo', clonePath: '/clone' };
+
+  function setupAgents(agents: Record<string, AgentRunAttachments>) {
+    const documents = ['docs/a.md', 'docs/b.md', 'docs/shared.md'].map((path) => {
+      return createDocument(path);
+    });
+    const { service, store, documentReader } = setup({ paths: [], skills: [] }, documents);
+    store.listEnabledAgentIds.mockResolvedValue(Object.keys(agents));
+    store.listAgentAttachments.mockImplementation(async (...args: unknown[]) => {
+      return agents[args[2] as string]!;
+    });
+
+    return { service, store, documentReader };
+  }
+
+  it('reads each document of the enabled agents and their skills once, agent by agent', async () => {
+    const { service, documentReader } = setupAgents({
+      first: { paths: ['docs/a.md', 'docs/shared.md'], skills: [] },
+      second: { paths: [], skills: [{ name: 'skill', paths: ['docs/shared.md', 'docs/b.md', 'docs/gone.md'] }] },
+    });
+
+    const result = await service.loadEnabledAgentsDocuments('ws', repo);
+
+    expect(result.sent.map((document) => document.path)).toEqual(['docs/a.md', 'docs/shared.md', 'docs/b.md']);
+    expect(result.skipped).toEqual([{ path: 'docs/gone.md', reason: 'missing' }]);
+    expect(documentReader.readDocument).toHaveBeenCalledTimes(4);
+  });
+
+  it('gives nothing without an enabled agent', async () => {
+    const { service, store, documentReader } = setupAgents({});
+
+    const result = await service.loadEnabledAgentsDocuments('ws', repo);
+
+    expect(result).toEqual({ sent: [], skipped: [] });
+    expect(store.listEnabledAgentIds).toHaveBeenCalledWith('ws');
     expect(documentReader.readDocument).not.toHaveBeenCalled();
   });
 });

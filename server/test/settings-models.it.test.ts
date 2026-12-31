@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, onTestFinished } from 'vitest';
 import { startPg, dockerAvailable, type PgFixture } from './helpers/pg.js';
 import { buildTestApp } from './helpers/app.js';
 import { seed } from '../src/db/seed.js';
@@ -50,11 +50,30 @@ d('Settings: feature models + secrets status (Testcontainers pg)', () => {
     });
     // An unset feature still resolves to its own registry default.
     expect(await resolveFeatureModel(app.container, workspaceId, 'risk_brief')).toEqual({
-      provider: 'openai',
-      model: 'gpt-4.1',
+      provider: 'openrouter',
+      model: 'deepseek/deepseek-v4-flash',
     });
 
     await app.close();
+  });
+
+  it('a saved choice for Risk Brief stays', async () => {
+    const app = await buildTestApp({ db: pg.handle.db });
+    onTestFinished(async () => {
+      await app.close();
+    });
+
+    const put = await app.inject({
+      method: 'PUT',
+      url: '/settings',
+      payload: { feature_models: { risk_brief: { provider: 'openai', model: 'gpt-4.1' } } },
+    });
+
+    expect(put.statusCode).toBe(200);
+    expect(await resolveFeatureModel(app.container, workspaceId, 'risk_brief')).toEqual({
+      provider: 'openai',
+      model: 'gpt-4.1',
+    });
   });
 
   it('GET /settings/secrets-status returns booleans only — never the key values', async () => {

@@ -1,4 +1,8 @@
-import { describe, it, expect, afterAll, onTestFinished } from 'vitest';
+import { describe, it, expect, afterAll, onTestFinished, vi } from 'vitest';
+import Fastify from 'fastify';
+import rateLimit from '@fastify/rate-limit';
+import { validatorCompiler } from 'fastify-type-provider-zod';
+import briefRoutes from '../src/modules/brief/routes.js';
 import { buildTestApp } from './helpers/app.js';
 import { MockGitHubClient, MockLLMProvider } from '../src/adapters/mocks.js';
 
@@ -93,6 +97,56 @@ describe('routes (no DB)', () => {
 
     expect(res.statusCode).toBe(422);
     expect(res.json().error.code).toBe('validation_error');
+  });
+});
+
+describe('PR brief routes (no DB)', () => {
+  it.each(['GET', 'POST'] as const)('%s /pulls/:id/brief refuses an id that is not a uuid with 422 (AC-48)', async (method) => {
+    const app = await buildTestApp();
+    onTestFinished(async () => {
+      await app.close();
+    });
+
+    const res = await app.inject({ method, url: '/pulls/abc/brief' });
+
+    expect(res.statusCode).toBe(422);
+    expect(res.json().error.code).toBe('validation_error');
+  });
+
+  // The app registers no rate limiter in tests, so the routes get one here.
+  it('answers 429 from the eleventh generation in a minute, but not for reading the brief (AC-49)', async () => {
+    const app = Fastify();
+    onTestFinished(async () => {
+      await app.close();
+    });
+    const getContextCalls = vi.fn(async () => {
+      throw new Error('no user in this test');
+    });
+    app.decorate('container', { auth: { currentUser: getContextCalls, currentWorkspace: getContextCalls } } as never);
+    app.setValidatorCompiler(validatorCompiler);
+    await app.register(rateLimit, { max: 120, timeWindow: '1 minute' });
+    await app.register(briefRoutes);
+    const url = '/pulls/00000000-0000-0000-0000-000000000000/brief';
+    const sendTimes = async (method: 'GET' | 'POST', count: number) => {
+      const codes: number[] = [];
+
+      for (let index = 0; index < count; index += 1) {
+        codes.push((await app.inject({ method, url })).statusCode);
+      }
+
+      return codes;
+    };
+
+    const posts = await sendTimes('POST', 11);
+    const callsAfterPosts = getContextCalls.mock.calls.length;
+    const gets = await sendTimes('GET', 11);
+
+    expect(posts.slice(0, 10)).not.toContain(429);
+    expect(posts[10]).toBe(429);
+    expect(gets).not.toContain(429);
+    // The refused request never reached its handler.
+    expect(callsAfterPosts).toBeLessThanOrEqual(20);
+    expect(callsAfterPosts).toBeGreaterThan(0);
   });
 });
 

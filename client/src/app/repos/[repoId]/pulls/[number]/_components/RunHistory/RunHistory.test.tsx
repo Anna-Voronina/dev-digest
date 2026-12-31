@@ -39,6 +39,12 @@ function renderRuns(runs: RunSummary[]) {
 }
 
 describe("RunHistory — outcome badge", () => {
+  it("says \"1 blocker\" for a single one", () => {
+    renderRuns([run({ status: "done", findings_count: 2, blockers: 1, score: 40 })]);
+
+    expect(screen.getByText(/1 blocker(?!s)/)).toBeInTheDocument();
+  });
+
   it("a done run WITH blockers reads 'rejected' (never green 'done') + shows the score ring", () => {
     renderRuns([run({ status: "done", findings_count: 5, blockers: 5, score: 0 })]);
     expect(screen.getByText("rejected")).toBeInTheDocument();

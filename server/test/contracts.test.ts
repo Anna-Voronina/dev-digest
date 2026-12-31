@@ -5,6 +5,7 @@ import {
   Intent,
   BlastRadius,
   Risks,
+  PrBrief,
   PrHistory,
   SmartDiff,
   Conformance,
@@ -103,6 +104,22 @@ describe('AI contracts parse fixtures', () => {
         ],
       }),
     ).not.toThrow();
+  });
+
+  it('PrBrief needs a summary, risks and review focus, and a known risk kind (AC-53, AC-12)', () => {
+    const brief = {
+      summary: 's',
+      risks: [{ kind: 'db_migration', title: 't', explanation: 'e', severity: 'high', file_refs: ['a.ts'] }],
+      review_focus: [{ file: 'a.ts', line: 12, reason: 'r' }],
+    };
+
+    expect(PrBrief.parse(brief)).toEqual(brief);
+    for (const key of ['summary', 'risks', 'review_focus'] as const) {
+      const { [key]: _removed, ...incomplete } = brief;
+      expect(PrBrief.safeParse(incomplete).success, key).toBe(false);
+    }
+    expect(PrBrief.safeParse({ ...brief, review_focus: [{ file: 'a.ts', line: 1.5, reason: 'r' }] }).success).toBe(false);
+    expect(Risks.safeParse({ risks: [{ ...brief.risks[0], kind: 'concurrency' }] }).success).toBe(false);
   });
 
   it('SmartDiff (data.jsx DIFF)', () => {
