@@ -12,7 +12,8 @@ function getGenerateMutationKey(prId: string | null) {
 interface IUseBriefGenerationOptions {
   /**
    * Called when a request ends: after a success, once the new brief is in the cache, and after
-   * a failure. The server refreshes the PR at the start of a generation, so it did in both.
+   * a failure. The server refreshes the PR at the start of a generation, so it can have done
+   * that in both cases, but not if it refused the request or never got it.
    */
   onRequestEnded?: (hasFailed: boolean) => void;
 }

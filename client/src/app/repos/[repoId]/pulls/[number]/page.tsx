@@ -72,7 +72,7 @@ export default function PRDetailPage() {
   };
   // Owned here for the same reason as the rebuild: its error has to stay on every tab.
   const briefGeneration = useBriefGeneration(prId, {
-    // The server refreshed the PR, so the page's PR can be old, and the intent outdated.
+    // The server may have refreshed the PR, so the page's PR can be old, and the intent outdated.
     onRequestEnded: async (hasFailed) => {
       // After a failure the card already says why, so no toast on top of it.
       const reloadOptions = hasFailed ? SILENT_RELOAD_OPTIONS : undefined;
