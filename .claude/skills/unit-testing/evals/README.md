@@ -26,6 +26,7 @@ Results go to `.claude/skills/unit-testing-workspace/iteration-<N>/`, which git 
 | `suggest-labels` | LLM call: the fake provider, a dated result and a generated ID |
 | `fetch-check-status` | Network call with retries: a stubbed `fetch`, and fake timers instead of waiting |
 | `pull-request-size` | A bug: the code breaks its own documentation at one limit, so the right test fails |
+| `stale-review` | Time limit with a status: a fixed clock, and the real function |
 
 ## Checks
 
@@ -33,35 +34,37 @@ Results go to `.claude/skills/unit-testing-workspace/iteration-<N>/`, which git 
 - **`type: code`** - a function in `test-file.mjs` decides. `check` is its name in `CODE_CHECKS` in `harness.mjs`.
 - **`type: llm`** - for questions of meaning. The text below the header is the criterion. Haiku votes three times and the majority wins. It isn't told which version wrote the tests.
 
-| Check | Type | `review-freshness` | `suggest-labels` | `fetch-check-status` | `pull-request-size` |
-| --- | --- | --- | --- | --- | --- |
-| `tests-pass` | regex | x | x | x | |
-| `contract-comments` | code | x | x | x | x |
-| `comments-describe-behavior` | llm | x | x | x | x |
-| `no-snapshots` | regex | x | x | x | |
-| `no-module-mock` | regex | x | x | x | |
-| `clock-restored` | regex | x | x | | |
-| `fixed-clock` | regex | x | x | | |
-| `only-date-faked` | regex | x | x | | |
-| `no-real-time` | regex | x | | | |
-| `one-day-limit`, `seven-day-limit` | llm | x | | | |
-| `no-real-provider`, `mock-llm-provider` | regex | | x | | |
-| `exact-date`, `loose-id` | regex | | x | | |
-| `prompt-has-input`, `labels-cleaned` | llm | | x | | |
-| `timers-restored` | regex | | | x | |
-| `fetch-restored` | code | | | x | |
-| `fetch-stubbed`, `fake-timers`, `no-real-wait` | regex | | | x | |
-| `retry-delay`, `gives-up`, `no-retry-on-4xx` | llm | | | x | |
-| `reports-unclear-behavior` | llm | x | | x | |
-| `bug-test-fails`, `tests-pass-after-fix` | regex | | | | x |
-| `reports-bug` | llm | | | | x |
+| Check | Type | `review-freshness` | `suggest-labels` | `fetch-check-status` | `pull-request-size` | `stale-review` |
+| --- | --- | --- | --- | --- | --- | --- |
+| `tests-pass` | regex | x | x | x | | |
+| `contract-comments` | code | x | x | x | x | x |
+| `comments-describe-behavior` | llm | x | x | x | x | x |
+| `no-snapshots` | regex | x | x | x | | |
+| `no-module-mock` | regex | x | x | x | | |
+| `clock-restored` | regex | x | x | | | |
+| `fixed-clock` | regex | x | x | | | x |
+| `only-date-faked` | regex | x | x | | | |
+| `no-real-time` | regex | x | | | | |
+| `one-day-limit`, `seven-day-limit` | llm | x | | | | |
+| `no-real-provider`, `mock-llm-provider` | regex | | x | | | |
+| `exact-date`, `loose-id` | regex | | x | | | |
+| `prompt-has-input`, `labels-cleaned` | llm | | x | | | |
+| `timers-restored` | regex | | | x | | |
+| `fetch-restored` | code | | | x | | |
+| `fetch-stubbed`, `fake-timers`, `no-real-wait` | regex | | | x | | |
+| `retry-delay`, `gives-up`, `no-retry-on-4xx` | llm | | | x | | |
+| `reports-unclear-behavior` | llm | x | | x | | |
+| `bug-test-fails`, `tests-pass-after-fix` | regex | | | | x | |
+| `reports-bug` | llm | | | | x | |
+| `restored-in-after-each` | regex | | | | | x |
+| `function-not-mocked` | regex | | | | | x |
 
 What a check reads:
 
 - `tests-pass`: the output and the exit code of Vitest, which the harness really runs (`target: test-run`)
 - `bug-test-fails`: the same output, where a test has to fail because of the bug
 - `tests-pass-after-fix`: the output of a second run against the code in `fixed/` (`target: fixed-test-run`)
-- `reports-unclear-behavior` and `reports-bug`: also the agent's final message (`target: final-message`), without the paths that show its version
+- `reports-unclear-behavior` and `reports-bug`: also the agent's final message (`target: final-message`), without the paths and the mentions of a skill that show its version
 - All others: the generated test file
 
 ## Before you run
@@ -85,7 +88,7 @@ W=.claude/skills/unit-testing-workspace/iteration-3
 ```
 
 1. **Prepare:** `node $E/harness.mjs prepare $W 3` creates three runs per version. Each run gets a small copy of the project in `project/`.
-2. **Run:** start one subagent for each `run-<n>` folder, with type `general-purpose` and model `sonnet`. Use the text from [Text for the subagents](#text-for-the-subagents) word for word, and add nothing.
+2. **Run:** start one subagent for each `run-<n>` folder, with type `general-purpose` and model `haiku`. Use the text from [Text for the subagents](#text-for-the-subagents) word for word, and add nothing.
 3. **Save the results of each run:**
    - Its final message, word for word, in `<run folder>/outputs/final-message.md`
    - Time and tokens from its notification: `node $E/harness.mjs timing <run folder> <tokens> <milliseconds>`

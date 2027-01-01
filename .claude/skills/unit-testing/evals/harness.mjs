@@ -167,9 +167,11 @@ function gradeRegex(grader, contents) {
   return { passed, evidence: match ? describeMatch(content, match) : 'no match' };
 }
 
-/** Paths in the message contain `with_skill` or `without_skill`, which the judge must not see. */
-function hidePaths(message) {
-  return message.replace(/[^\s`'"()]*(?:unit-testing|with_skill|without_skill)[^\s`'"()]*/g, '<path>');
+/** Paths with `with_skill` or `without_skill` and mentions of a skill show the version, which the judge must not see. */
+export function hideVersion(message) {
+  return message
+    .replace(/(?<![\w/.-])(?:[`'"*]*unit-testing[`'"*]*\s+)?skills?(?:\.md)?(?![\w/-])/gi, 'project rules')
+    .replace(/[^\s`'"()]*(?:unit-testing|with_skill|without_skill)[^\s`'"()]*/g, '<path>');
 }
 
 /** The judge never sees which version wrote the tests. */
@@ -178,7 +180,7 @@ async function askJudge(grader, contents) {
     `Criterion:\n${grader.body}`,
     `Source under test:\n${contents.source}`,
     `Generated test file:\n${contents.testFile}`,
-    ...(grader.target === 'final-message' ? [`Final message to the user:\n${hidePaths(contents.finalMessage)}`] : []),
+    ...(grader.target === 'final-message' ? [`Final message to the user:\n${hideVersion(contents.finalMessage)}`] : []),
     'Is the criterion met? Give the reason in one sentence. Then write only PASS or FAIL on the last line.',
   ].join('\n\n---\n\n');
   const args = ['-p', '--model', JUDGE_MODEL, '--tools', '', '--setting-sources', '', '--no-session-persistence'];

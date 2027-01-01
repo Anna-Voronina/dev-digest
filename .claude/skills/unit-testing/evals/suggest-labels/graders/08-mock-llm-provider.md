@@ -5,4 +5,4 @@ target: {source: file, path: server/test/suggest-labels.test.ts}
 match: contains
 ---
 
-from ['"][^'"]*adapters/mocks\.js['"][\s\S]*?new MockLLMProvider\(
+from ['"][^'"]*adapters/mocks(?:\.js)?['"][\s\S]*?new MockLLMProvider\(

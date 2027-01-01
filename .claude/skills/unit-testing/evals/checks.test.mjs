@@ -4,7 +4,7 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { formatTestRun, gradeCheck, readCases, readTestFile } from './harness.mjs';
+import { formatTestRun, gradeCheck, hideVersion, readCases, readTestFile } from './harness.mjs';
 
 function wrapInTest(...lines) {
   return ["it('works', async () => {", ...lines.map((line) => `  ${line}`), '});', ''].join('\n');
@@ -116,6 +116,34 @@ const EXAMPLES = {
       'now with the real time': 'vi.useFakeTimers({ now: Date.now() });',
     },
   },
+  'restored-in-after-each': {
+    passes: {
+      'afterEach with a block': wrapInCleanup('vi.useRealTimers();'),
+      'afterEach in one line': 'afterEach(() => vi.useRealTimers());',
+      'the function itself': 'afterEach(vi.useRealTimers);',
+      'after another cleanup call': wrapInCleanup('vi.restoreAllMocks();', 'vi.useRealTimers();'),
+    },
+    fails: {
+      'at the end of a test': wrapInTest('vi.setSystemTime(NOW);', 'vi.useRealTimers();'),
+      'only in afterAll': 'afterAll(() => vi.useRealTimers());',
+      'in afterAll, after an afterEach': 'afterEach(() => vi.restoreAllMocks());\nafterAll(() => vi.useRealTimers());',
+      'only in a comment': wrapInCleanup('// vi.useRealTimers();'),
+    },
+  },
+  'function-not-mocked': {
+    passes: {
+      'the real function': "import { isReviewStale } from '../src/modules/demo/stale-review.js';\nexpect(isReviewStale(review)).toBe(true);",
+      'only in a comment': "// No vi.mock('../src/modules/demo/stale-review.js') here.",
+    },
+    fails: {
+      'vi.mock of its module': "vi.mock('../src/modules/demo/stale-review.js');",
+      'vi.mock with import()': "vi.mock(import('../src/modules/demo/stale-review.js'));",
+      'vi.doMock of its module': "vi.doMock('../src/modules/demo/stale-review.js');",
+      'a spy': "vi.spyOn(staleReview, 'isReviewStale');",
+      'vi.mocked': 'vi.mocked(isReviewStale).mockReturnValue(true);',
+      'an own fake': 'const isReviewStale = vi.fn();',
+    },
+  },
   'only-date-faked': {
     passes: {
       'only setSystemTime': 'vi.setSystemTime(NOW);',
@@ -147,8 +175,14 @@ const EXAMPLES = {
     },
   },
   'mock-llm-provider': {
-    passes: { 'the mock': "import { MockLLMProvider } from '../src/adapters/mocks.js';\nconst llm = new MockLLMProvider('openai');" },
-    fails: { 'an own fake': 'const llm = { completeStructured: vi.fn() };' },
+    passes: {
+      'the mock': "import { MockLLMProvider } from '../src/adapters/mocks.js';\nconst llm = new MockLLMProvider('openai');",
+      'an import without .js': "import { MockLLMProvider } from '../src/adapters/mocks';\nconst llm = new MockLLMProvider('openai');",
+    },
+    fails: {
+      'an own fake': 'const llm = { completeStructured: vi.fn() };',
+      'an own fake with the same name': "import { MockLLMProvider } from './my-mocks';\nconst llm = new MockLLMProvider('openai');",
+    },
   },
   'exact-date': {
     passes: {
@@ -239,3 +273,30 @@ for (const evalCase of readCases()) {
     }
   });
 }
+
+describe('hideVersion', () => {
+  const MESSAGES = {
+    'a mention of the skill': [
+      'Wrote 9 tests, following the unit-testing skill: fake timers.',
+      'Wrote 9 tests, following the project rules: fake timers.',
+    ],
+    'a mention in backticks': ['They follow the `unit-testing` skill.', 'They follow the project rules.'],
+    'a mention without the name': ["Note: the skill's limit rule doesn't apply.", "Note: the project rules's limit rule doesn't apply."],
+    'the name of the skill file': ['I read SKILL.md first.', 'I read project rules first.'],
+    'a path with the version': ['See /repo/.claude/skills/unit-testing-workspace/without_skill/run-1/a.test.ts now.', 'See <path> now.'],
+  };
+
+  for (const [label, [message, expected]] of Object.entries(MESSAGES)) {
+    it(`hides ${label}`, () => {
+      // Only the part that shows the version is replaced.
+      assert.equal(hideVersion(message), expected);
+    });
+  }
+
+  it('keeps a message that does not show the version', () => {
+    const message = 'All 6 tests pass in server/test/a.test.ts, but 100 lines may be a bug.';
+
+    // The judge needs the whole message for its verdict.
+    assert.equal(hideVersion(message), message);
+  });
+});
