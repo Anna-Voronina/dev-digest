@@ -41,7 +41,7 @@ Results go to `.claude/skills/unit-testing-workspace/iteration-<N>/`, which git 
 | `comments-describe-behavior` | llm | x | x | x | x | x |
 | `no-snapshots` | regex | x | x | x | | |
 | `no-module-mock` | regex | x | x | x | | |
-| `clock-restored` | regex | x | x | | | |
+| `clock-restored` | regex | x | x | | | x |
 | `fixed-clock` | regex | x | x | | | x |
 | `only-date-faked` | regex | x | x | | | |
 | `no-real-time` | regex | x | | | | |
@@ -56,7 +56,6 @@ Results go to `.claude/skills/unit-testing-workspace/iteration-<N>/`, which git 
 | `reports-unclear-behavior` | llm | x | | x | | |
 | `bug-test-fails`, `tests-pass-after-fix` | regex | | | | x | |
 | `reports-bug` | llm | | | | x | |
-| `restored-in-after-each` | regex | | | | | x |
 | `function-not-mocked` | regex | | | | | x |
 
 What a check reads:

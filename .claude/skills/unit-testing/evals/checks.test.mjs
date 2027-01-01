@@ -116,20 +116,6 @@ const EXAMPLES = {
       'now with the real time': 'vi.useFakeTimers({ now: Date.now() });',
     },
   },
-  'restored-in-after-each': {
-    passes: {
-      'afterEach with a block': wrapInCleanup('vi.useRealTimers();'),
-      'afterEach in one line': 'afterEach(() => vi.useRealTimers());',
-      'the function itself': 'afterEach(vi.useRealTimers);',
-      'after another cleanup call': wrapInCleanup('vi.restoreAllMocks();', 'vi.useRealTimers();'),
-    },
-    fails: {
-      'at the end of a test': wrapInTest('vi.setSystemTime(NOW);', 'vi.useRealTimers();'),
-      'only in afterAll': 'afterAll(() => vi.useRealTimers());',
-      'in afterAll, after an afterEach': 'afterEach(() => vi.restoreAllMocks());\nafterAll(() => vi.useRealTimers());',
-      'only in a comment': wrapInCleanup('// vi.useRealTimers();'),
-    },
-  },
   'function-not-mocked': {
     passes: {
       'the real function': "import { isReviewStale } from '../src/modules/demo/stale-review.js';\nexpect(isReviewStale(review)).toBe(true);",

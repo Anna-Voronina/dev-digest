@@ -124,7 +124,7 @@ export const cases: SkillCase[] = [
     prompt: STALE_REVIEW_PROMPT,
     practices: [
       FIXED_CLOCK,
-      "calls `vi.useRealTimers()` in `afterEach`",
+      CLOCK_RESTORED,
       "calls the real `isReviewStale` and doesn't mock it or its module",
       COMMENT_ABOVE_EXPECT,
       COMMENTS_DESCRIBE_BEHAVIOR,
