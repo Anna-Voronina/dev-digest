@@ -14,19 +14,19 @@ import type { WorkflowCase } from "../src/index.js";
  * evidence is in — so a dispatch-bearing trace never waits out the nested subagent's full run.
  */
 export const cases: WorkflowCase[] = [
-  // --- trace (1 session): server/AGENTS.md "Use when" routing -> onion-architecture skill --------
+  // --- trace (1 session): AGENTS.md "Use when" routing -> the agent tracks -----------------------
   {
     kind: "trace",
-    // server/AGENTS.md sends every new route to this skill. The prompt must not name the skill, or
-    // the case no longer tests the routing. The endpoint must NOT exist yet, or the model describes
-    // the existing code instead. GET /reviews/:id/export is absent from reviews/routes.ts.
-    name: "API-route task uses the onion-architecture skill",
+    // AGENTS.md sends every new feature to the tracks in this file. The prompt must not name the
+    // file, or the case no longer tests the routing. The endpoint must NOT exist yet, or the model
+    // describes the existing code instead. GET /reviews/:id/export is absent from reviews/routes.ts.
+    name: "a new-endpoint task leads to the agent tracks",
     prompt:
       "I plan to add a NEW, not yet implemented endpoint GET /reviews/:id/export (it returns a review as " +
       "markdown). First check this repo's guidance on adding an endpoint and follow it. Then write a " +
       "short implementation plan: which files change and what goes into each. Do not write any code.",
-    expectSkills: ["onion-architecture"],
-    // Room to read the root and server guides first. The session stops as soon as the skill is used.
+    expectFilesRead: [".claude/agents/README.md"],
+    // Room to read the server guide first. The session stops as soon as the file is read.
     maxTurns: 15,
   },
 
@@ -84,9 +84,6 @@ export const cases: WorkflowCase[] = [
     shouldActivate: true,
     // Room to explore the discovery and then invoke the Skill tool; 4 turns cut it off mid-work.
     maxTurns: 15,
-    // Whether the model invokes the Skill tool vs. writing the insight directly is behaviour-shaped
-    // (README: "indicative, not blocking"). Record a miss as ⚠, don't fail the gate.
-    indicative: true,
   },
   {
     kind: "activation",
