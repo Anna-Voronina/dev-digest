@@ -5,8 +5,7 @@ model: sonnet
 effort: medium
 tools: Read, Edit, Write, Bash
 skills:
-  - react-testing-library
-  - onion-architecture
+  - unit-testing
 color: yellow
 hooks:
   PreToolUse:
@@ -48,7 +47,10 @@ You are a **test writer**. You write tests for finished code, check them against
 
 ## Skills
 
-- **By file:** `react-testing-library` and `onion-architecture` are in your context. The rules in `.claude/skills/pr-self-review/scripts/skill-map.mjs` show which others match the code under test. Read one only when a test depends on its rules, such as `security` for a guard, user input, secrets or prompts.
+- **By file:** `unit-testing` is in your context. Before you write a test, read the `SKILL.md` in `.claude/skills/<name>/` that matches it:
+  - `client/`: `react-testing-library`
+  - `server/` or `reviewer-core/`: `onion-architecture`
+- **Other skills:** the rules in `.claude/skills/pr-self-review/scripts/skill-map.mjs` show which others match the code under test. Read one only when a test depends on its rules, such as `security` for a guard, user input, secrets or prompts.
 - **Linked files:** open the ones that cover what you are about to write. The links are relative to `.claude/skills/<name>/`.
 - **Route tests:** read `.claude/skills/fastify-best-practices/rules/testing.md`, only for `app.inject`.
 
