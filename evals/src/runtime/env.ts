@@ -44,6 +44,10 @@ export function scrubSecrets(source: NodeJS.ProcessEnv): Record<string, string> 
 export function subscriptionEnv(): Record<string, string> {
   const env = scrubSecrets(process.env);
 
+  // Auto memory loads even with `settingSources: []`, so the developer's personal notes would reach
+  // the model under test and the judge. CI has no such notes, so its results would differ too.
+  env.CLAUDE_CODE_DISABLE_AUTO_MEMORY = "1";
+
   if (BACKEND === "openrouter") {
     const key = process.env.OPENROUTER_API_KEY;
     if (!key) throw new Error("EVAL_BACKEND=openrouter but OPENROUTER_API_KEY is not set");

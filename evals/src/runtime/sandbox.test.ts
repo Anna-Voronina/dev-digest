@@ -34,6 +34,14 @@ describe("runClaude sandbox options", () => {
     // A run that allows a tool keeps the SDK's default set.
     expect(captured.options?.tools).toBeUndefined();
   });
+
+  it("turns off auto memory for every run", async () => {
+    const { runClaude } = await import("./run-claude.js");
+
+    await runClaude("hi");
+    // The developer's personal notes can't change the results.
+    expect(captured.options?.env).toMatchObject({ CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1" });
+  });
 });
 
 describe("scrubSecrets", () => {
