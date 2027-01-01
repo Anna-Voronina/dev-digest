@@ -273,7 +273,8 @@ src/
   records/
     record.ts           # record() → results/records.jsonl + full output to results/outputs/<run>/<slug>.md
     stats.ts            # pure: calcStats(), loadRecords(), aggregate(), byConfig(), computeFlags()
-    stats.test.ts       # the only non-model unit tests — the statistics math
+    stats.test.ts       # unit tests of the statistics math, no model
+    record.test.ts      # unit tests of a record's outcome, no model
     benchmark.ts        # eval:benchmark CLI (with vs without artifact)
   trend-reporter.ts     # vitest reporter: pass/fail rows → results/history.jsonl
   compare.ts            # eval:compare — run-flip view over history.jsonl
@@ -416,7 +417,7 @@ pnpm eval:skills         # just skills/
 pnpm eval:agents         # just agents/
 pnpm eval:workflow       # just workflow/
 pnpm vitest run skills/onion-architecture       # one artifact
-pnpm vitest run src/records/stats.test.ts       # the only non-model unit test (stats math)
+pnpm vitest run src      # the unit tests of the engine (no model)
 ```
 
 ### `eval:repeat` — stability of one thing
@@ -534,6 +535,7 @@ Record schema (`schema: 1`):
 
 ```jsonc
 { "schema": 1, "run_id": "...", "git_sha": "...", "dirty": false, "config": "candidate",
+  "task_model": "claude-haiku-5-5", "judge_model": "claude-sonnet-5",
   "nodeid": "…/onion-architecture.eval.ts > skill:onion-architecture > review flags ...", "label": "...",
   "outcome": true, "score": 0.8, "threshold": 0.6,
   "practices": [ { "practice": "...", "passed": true, "evidence": "verbatim quote" } ],
@@ -541,6 +543,11 @@ Record schema (`schema: 1`):
   "metrics": { "durationMs": 0, "inputTokens": 0, "outputTokens": 0, "toolCallCount": 0 },
   "trace": { "tools": [], "subagents": [], "skills": [], "reads": [] }, "output_file": "..." }
 ```
+
+`outcome` is what vitest printed for the case. For a workflow case it says whether the trace met the
+case's expectations, not only whether the session ended without an error. `judge_model` is missing
+when the judge wasn't used. A series saved with `eval:repeat --label` names both models too. Compare
+only series with the same models.
 
 Statistics semantics:
 

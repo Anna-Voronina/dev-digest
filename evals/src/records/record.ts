@@ -10,7 +10,7 @@
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect } from "vitest";
-import { EVAL_CONFIG } from "../config.js";
+import { EVAL_CONFIG, EVAL_JUDGE_MODEL, EVAL_MODEL } from "../config.js";
 import { RESULTS_DIR } from "../artifacts/paths.js";
 import { gitInfo } from "../git.js";
 import type { Result } from "../runtime/run-claude.js";
@@ -31,7 +31,29 @@ export interface RecordData {
   verdict?: Verdict;
   grounded?: number;
   threshold?: number;
+  /** Workflow cases: whether the trace met the case's expectations. */
+  passed?: boolean;
   extra?: Record<string, unknown>;
+}
+
+/**
+ * Whether the case passed, the same answer that vitest prints. A workflow case says so itself
+ * (`passed`), because its session can end without an error and still miss what the case expects.
+ */
+export function getOutcome({ result, verdict, grounded, threshold, passed }: RecordData): boolean {
+  if (passed !== undefined) {
+    return passed;
+  }
+
+  if (grounded !== undefined && grounded < 1) {
+    return false;
+  }
+
+  if (verdict && threshold !== undefined) {
+    return verdict.score >= threshold;
+  }
+
+  return !result.isError;
 }
 
 /**
@@ -44,15 +66,6 @@ export function record(label: string, data: RecordData): void {
   const state = expect.getState();
   const nodeid = `${state.testPath ?? "?"} > ${state.currentTestName ?? label}`;
 
-  // outcome: grounding gate failure short-circuits to false; else the judge threshold; else
-  // "did the run itself succeed" (workflow tests have neither grounding nor a judge verdict).
-  const outcome =
-    grounded !== undefined && grounded < 1
-      ? false
-      : verdict && threshold !== undefined
-        ? verdict.score >= threshold
-        : !result.isError;
-
   const outDir = join(OUTPUTS, RUN_ID);
   mkdirSync(outDir, { recursive: true });
   const outputFile = join("outputs", RUN_ID, `${slugify(label)}.md`);
@@ -64,9 +77,12 @@ export function record(label: string, data: RecordData): void {
     git_sha: GIT_SHA,
     dirty: DIRTY,
     config: EVAL_CONFIG,
+    task_model: EVAL_MODEL,
+    // Only the cases with a verdict use the judge.
+    judge_model: verdict ? EVAL_JUDGE_MODEL : undefined,
     nodeid,
     label,
-    outcome,
+    outcome: getOutcome(data),
     score: verdict?.score,
     threshold,
     practices: verdict?.results ?? [],

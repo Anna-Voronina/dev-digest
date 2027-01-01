@@ -13,6 +13,7 @@
 import { mkdirSync, writeFileSync, existsSync, statSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { GREEN, RED, DIM, RESET, rateColor } from "./ansi.js";
+import { EVAL_JUDGE_MODEL, EVAL_MODEL } from "./config.js";
 import { gitInfo } from "./git.js";
 import { countTests, runVitestOnce } from "./run-vitest.js";
 import { RESULTS_DIR } from "./artifacts/paths.js";
@@ -125,7 +126,17 @@ async function main(): Promise<void> {
     const git = gitInfo();
     mkdirSync(RESULTS_DIR, { recursive: true });
     const file = join(RESULTS_DIR, `repeat-${label}.json`);
-    writeFileSync(file, JSON.stringify({ label, git_sha: git.sha, dirty: git.dirty, times, vitestArgs, tests }, null, 2));
+    const series = {
+      label,
+      git_sha: git.sha,
+      dirty: git.dirty,
+      task_model: EVAL_MODEL,
+      judge_model: EVAL_JUDGE_MODEL,
+      times,
+      vitestArgs,
+      tests,
+    };
+    writeFileSync(file, JSON.stringify(series, null, 2));
     console.log(`\n${GREEN}Saved as '${label}'${RESET} -> ${file}`);
     console.log(`Compare with: pnpm eval:delta <baseline-label> ${label}`);
   }

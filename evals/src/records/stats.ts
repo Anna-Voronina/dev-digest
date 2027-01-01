@@ -42,6 +42,8 @@ export interface EvalRecord {
   git_sha: string;
   dirty: boolean;
   config: string;
+  task_model?: string;
+  judge_model?: string;
   nodeid: string;
   label: string;
   outcome: boolean;

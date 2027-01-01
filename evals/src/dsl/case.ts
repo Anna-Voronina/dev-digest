@@ -119,6 +119,18 @@ function runQualityCases(artifact: string, cases: QualityCase[], task: Task): vo
 export const runSkillCases = (skill: string, cases: SkillCase[]) => runQualityCases(skill, cases, skillTask);
 export const runAgentCases = (agent: string, cases: AgentCase[]) => runQualityCases(agent, cases, agentTask);
 
+/** Runs a workflow case's assertions and records whether they held, also when they throw. */
+function assertAndRecord(label: string, result: Result, assertResult: () => void): void {
+  let passed = false;
+
+  try {
+    assertResult();
+    passed = true;
+  } finally {
+    record(label, { result, passed });
+  }
+}
+
 export function runWorkflowCases(cases: WorkflowCase[]): void {
   for (const c of cases) {
     test(c.name, async () => {
@@ -130,16 +142,14 @@ export function runWorkflowCases(cases: WorkflowCase[]): void {
           stopWhen: (p) => p.subagents.includes(expect1),
         });
         logTrace(c.name, result);
-        try {
+        assertAndRecord(c.name, result, () => {
           expect(result.subagents, `subagents: ${result.subagents.join(", ")}`).toContain(c.expectSubagent);
-        } finally {
-          record(c.name, { result });
-        }
+        });
       } else if (c.kind === "activation") {
         const result = await workflowTask(c.prompt, { maxTurns: c.maxTurns });
         logTrace(c.name, result);
         const got = activated(result, c.skill);
-        try {
+        assertAndRecord(c.name, result, () => {
           const detail = `skills: ${result.skillsInvoked.join(", ") || "(none)"} | reads: ${result.filesRead.join(", ")}`;
           if (c.indicative && got !== c.shouldActivate) {
             // Behaviour-shaped miss: the model did the work without invoking the Skill tool (or vice
@@ -148,9 +158,7 @@ export function runWorkflowCases(cases: WorkflowCase[]): void {
           } else {
             expect(got, detail).toBe(c.shouldActivate);
           }
-        } finally {
-          record(c.name, { result });
-        }
+        });
       } else if (c.kind === "trace") {
         // One session, many asserts — every provided expectation is checked against the same trace.
         // Stop as soon as ALL expectations are satisfied (e.g. doc read + subagent launched), so a
@@ -169,7 +177,7 @@ export function runWorkflowCases(cases: WorkflowCase[]): void {
             files.every((f) => p.filesRead.some((r) => r.includes(f))),
         });
         logTrace(c.name, result);
-        try {
+        assertAndRecord(c.name, result, () => {
           for (const sub of c.expectSubagents ?? []) {
             expect(result.subagents, `subagents: ${result.subagents.join(", ")}`).toContain(sub);
           }
@@ -186,9 +194,7 @@ export function runWorkflowCases(cases: WorkflowCase[]): void {
             ).toBe(true);
           }
           expect(result.isError).toBe(false);
-        } finally {
-          record(c.name, { result });
-        }
+        });
       } else {
         // contrast: treatment (real harness) vs control (empty tmpdir, no on-disk config).
         const tools = c.tools ?? ["Read", "Grep", "Glob"];
@@ -202,15 +208,12 @@ export function runWorkflowCases(cases: WorkflowCase[]): void {
         });
         logTrace(`${c.name} [treatment]`, treatment);
         logTrace(`${c.name} [control]`, control);
-        try {
-          const treatmentRead = treatment.filesRead.some((f) => f.includes(c.expectFileRead));
-          const controlRead = control.filesRead.some((f) => f.includes(c.expectFileRead));
-          expect(treatmentRead, `treatment reads: ${treatment.filesRead.join(", ")}`).toBe(true);
-          expect(controlRead, `control reads: ${control.filesRead.join(", ")}`).toBe(false);
-        } finally {
-          record(`${c.name} [treatment]`, { result: treatment });
-          record(`${c.name} [control]`, { result: control });
-        }
+        const treatmentRead = treatment.filesRead.some((f) => f.includes(c.expectFileRead));
+        const controlRead = control.filesRead.some((f) => f.includes(c.expectFileRead));
+        record(`${c.name} [treatment]`, { result: treatment, passed: treatmentRead });
+        record(`${c.name} [control]`, { result: control, passed: !controlRead });
+        expect(treatmentRead, `treatment reads: ${treatment.filesRead.join(", ")}`).toBe(true);
+        expect(controlRead, `control reads: ${control.filesRead.join(", ")}`).toBe(false);
       }
     });
   }
