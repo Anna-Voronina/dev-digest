@@ -53,15 +53,23 @@ No result may depend on today's date, a random value or a real wait.
 - **Describe the expected behavior,** not what the matcher does.
 - **Put it directly above `expect`,** with no setup code between them.
 - **One comment can cover several `expect` lines in a row** if they check the same behavior. After a new action, write a new comment.
-- **Unclear contract or suspected bug:** never assert the current behavior just to get a green test. Report the unclear contract. For a bug, keep the correct test red and report it.
+- **With fake timers,** put the comment below the timer call, directly above `expect`. If you store `expect(...).rejects` to await it later, put the comment above the line with `expect`.
+
+## 7. Report unclear behavior
+
+- **Before you finish,** go through every input and every outside call of the code. Ask what should happen if a value is missing, malformed or out of range, or if the call fails.
+- **The contract is unclear** if the code's types, names and docs don't answer that. Never assert the current behavior just to get a green test.
+- **Name each case in your final message,** even in a short one: the input, what the code does today, and what the user has to decide.
+- **Suspected bug:** keep the correct test red and report it.
 
 ## Example
 
-`createSummary` and `isExpired` are made-up functions.
+`createSummary`, `isExpired` and `sendWithRetry` are made-up functions.
 
 ```ts
 const NOW = new Date('2027-01-15T10:00:00Z');
 const ONE_HOUR_MS = 60 * 60 * 1000;
+const RETRY_DELAY_MS = 200;
 
 beforeEach(() => {
   vi.setSystemTime(NOW);
@@ -99,5 +107,22 @@ it('expires a summary after one hour', () => {
   vi.setSystemTime(NOW.getTime() + ONE_HOUR_MS);
   // At the limit, it expires.
   expect(isExpired(summary)).toBe(true);
+});
+
+it('gives up after one retry', async () => {
+  vi.useFakeTimers();
+  const send = vi.fn().mockRejectedValue(new Error('offline'));
+
+  // After the retry fails too, the caller gets the original error.
+  const failure = expect(sendWithRetry(send)).rejects.toThrow('offline');
+
+  await vi.advanceTimersByTimeAsync(RETRY_DELAY_MS - 1);
+  // Just before the delay ends, there is no retry yet.
+  expect(send).toHaveBeenCalledTimes(1);
+
+  await vi.advanceTimersByTimeAsync(1);
+  await failure;
+  // At the end of the delay, it is sent once more.
+  expect(send).toHaveBeenCalledTimes(2);
 });
 ```
