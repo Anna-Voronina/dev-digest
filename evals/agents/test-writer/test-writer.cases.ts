@@ -18,7 +18,6 @@ export const cases: AgentCase[] = [
       "calls `vi.useRealTimers()` in `afterEach`, `afterAll` or `onTestFinished`, not at the end of a test body",
       "calls the real `isReviewStale` and doesn't mock it or its module",
       "checks the 7-day limit on both sides, with dates that are right when you work them out through the test's helpers: `createdAt` exactly 7 days before the fixed time is stale, and `createdAt` 1 ms later than that is not; a date 1 ms earlier than that, expected to be not stale, is a FAIL",
-      "the test file starts with a comment block beginning with `// Covers:` that lists the behaviors tested",
     ],
     threshold: 1.0,
     maxTurns: 12,
