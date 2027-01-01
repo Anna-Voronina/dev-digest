@@ -14,6 +14,7 @@ No result may depend on today's date, a random value or a real wait.
 - **Set the date:** pass `now` if the code accepts it. Otherwise fix only the date with `vi.setSystemTime(NOW)`.
 - **Build test dates from one `NOW` constant.** Never call `Date.now()`, `new Date()` without an argument or `Math.random()` in a test.
 - **Fake all timers** with `vi.useFakeTimers()` only when the code waits, retries or times out. Move them with `await vi.advanceTimersByTimeAsync(ms)`, never with a real sleep.
+- **Don't call `vi.useFakeTimers()` after `vi.setSystemTime()`:** Vitest throws an error. In tests that need both, use only `vi.useFakeTimers({ now: NOW })`. If `beforeEach` already set the date, call `vi.useRealTimers()` first.
 - **Test both sides of a time limit:** 1 ms before it and exactly at it.
 - **Random values:** pass or stub a fixed value, or match it with `expect.any(String)`.
 
@@ -110,7 +111,9 @@ it('expires a summary after one hour', () => {
 });
 
 it('gives up after one retry', async () => {
-  vi.useFakeTimers();
+  // The date is already fixed in beforeEach, so reset it before faking all timers.
+  vi.useRealTimers();
+  vi.useFakeTimers({ now: NOW });
   const send = vi.fn().mockRejectedValue(new Error('offline'));
 
   // After the retry fails too, the caller gets the original error.
