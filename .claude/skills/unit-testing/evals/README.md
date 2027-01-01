@@ -58,6 +58,17 @@ What a check reads:
 - `reports-unclear-behavior`: also the agent's final message (`target: final-message`), without the paths that show its version
 - All others: the generated test file
 
+## Before you run
+
+Subagents without the skill must not see its rules, but two things can show them:
+
+- **The skill's description:** Claude Code lists all skills of the project. In `/skills`, set `unit-testing` to `user-only`, and back to `on` after the runs. Don't use `test-writer` in between, because it may not be able to load the skill.
+- **Your messages:** Claude Code copies your recent messages from the chat into every subagent. Start the runs from a new chat, and send only this, with your iteration number:
+
+  ```
+  Do steps 1-4 of "Run an iteration" in .claude/skills/unit-testing/evals/README.md for iteration-<N>.
+  ```
+
 ## Run an iteration
 
 Run the commands from the repository root. Use a new number for each iteration, because `prepare` stops if the folder exists:
@@ -68,17 +79,40 @@ W=.claude/skills/unit-testing-workspace/iteration-3
 ```
 
 1. **Prepare:** `node $E/harness.mjs prepare $W 3` creates three runs per version. Each run gets a small copy of the project in `project/`.
-2. **Run:** ask Claude Code to start one Sonnet subagent for each `run-<n>` folder, with the text of `prompt.md` and the `project/` folder as the place to work.
-   - `with_skill`: it reads `.claude/skills/unit-testing/SKILL.md` first and follows it.
-   - `without_skill`: it uses no skill and opens nothing else in `.claude/`.
-   - Both may change only the test file, and must not open `evals/`.
+2. **Run:** start one subagent for each `run-<n>` folder, with type `general-purpose` and model `sonnet`. Use the text from [Text for the subagents](#text-for-the-subagents) word for word, and add nothing.
 3. **Save the results of each run:**
    - Its final message, word for word, in `<run folder>/outputs/final-message.md`
    - Time and tokens from its notification: `node $E/harness.mjs timing <run folder> <tokens> <milliseconds>`
 4. **Grade:** `node $E/harness.mjs grade $W`. It first puts the original source back, so every run is tested against the same code. A judge call gets three attempts. If all fail, the check is `not graded` and isn't counted, so grade again before you compare.
 5. **Compare:** ask Claude Code to build the benchmark and open the review page with Skill Creator (`aggregate_benchmark` and `generate_review.py`).
 
-The `without_skill` runs still see the description of the skill, because Claude Code lists all skills of the project. The real difference can be bigger than the result shows.
+### Text for the subagents
+
+Replace `<run folder>` and `<repository>` with absolute paths, and `<task>` with the text of `prompt.md` below its header.
+
+`with_skill`:
+
+```
+Work in <run folder>/project. It is a small copy of the project, and the paths in the task are relative to it.
+
+Skill: read <repository>/.claude/skills/unit-testing/SKILL.md first and follow it.
+
+Task: <task>
+
+Run the tests from `server/` with `./node_modules/.bin/vitest run`. Change only the test file. Apart from the skill, open nothing outside the working folder. Answer with one sentence when you are done.
+```
+
+`without_skill`:
+
+```
+Work in <run folder>/project. It is a small copy of the project, and the paths in the task are relative to it.
+
+Skill: don't use any skill.
+
+Task: <task>
+
+Run the tests from `server/` with `./node_modules/.bin/vitest run`. Change only the test file. Open nothing outside the working folder. Answer with one sentence when you are done.
+```
 
 ## Add a case
 
