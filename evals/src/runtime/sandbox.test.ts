@@ -22,6 +22,18 @@ describe("runClaude sandbox options", () => {
     );
     expect(captured.options?.allowedTools).toEqual(["Read"]);
   });
+
+  it("removes the built-in tools only when a run allows none", async () => {
+    const { runClaude } = await import("./run-claude.js");
+
+    await runClaude("hi");
+    // A content-only run can't search the repository or start a subagent.
+    expect(captured.options?.tools).toEqual([]);
+
+    await runClaude("hi", { allowedTools: ["Read"] });
+    // A run that allows a tool keeps the SDK's default set.
+    expect(captured.options?.tools).toBeUndefined();
+  });
 });
 
 describe("scrubSecrets", () => {
