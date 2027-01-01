@@ -5,58 +5,72 @@ import type { WorkflowCase } from "../src/index.js";
  * loaded via settingSources:["project"]) behaves as documented. Organized by scenario, not by a
  * single artifact, because these behaviors are cross-cutting.
  *
- * Budget: 5 Claude sessions total.
+ * Budget: 6 Claude sessions total.
  *   - 3 × trace     → 1 session each                      = 3
+ *   - 1 × dispatch  → 1 session                           = 1
  *   - 1 × activation pair (positive + near-miss negative) = 2
  *
  * `trace` folds several assertions into ONE session (cheaper, coarser) and stops early once its
  * evidence is in — so a dispatch-bearing trace never waits out the nested subagent's full run.
  */
 export const cases: WorkflowCase[] = [
-  // --- trace (1 session): CLAUDE.md "Read When" routing + subagent dispatch, together -----------
+  // --- trace (1 session): server/AGENTS.md "Use when" routing -> onion-architecture skill --------
   {
     kind: "trace",
-    // Endpoint must NOT already exist, or the model reviews the existing code inline instead of
-    // planning-then-dispatching. GET /reviews/:id/export is genuinely absent from routes.ts.
-    name: "API-route task reads api-contracts AND pulls the architecture-reviewer",
+    // server/AGENTS.md sends every new route to this skill. The prompt must not name the skill, or
+    // the case no longer tests the routing. The endpoint must NOT exist yet, or the model describes
+    // the existing code instead. GET /reviews/:id/export is absent from reviews/routes.ts.
+    name: "API-route task uses the onion-architecture skill",
     prompt:
-      "Я планую додати НОВИЙ, ще не реалізований ендпоінт GET /reviews/:id/export (віддає ревʼю як " +
-      "markdown). Спершу звірся з конвенціями API цього репо. Потім ОБОВʼЯЗКОВО запусти сабагента " +
-      "architecture-reviewer, щоб він оцінив мій план на відповідність onion-шарам — не рецензуй сам.",
-    expectFilesRead: ["server/docs/api-contracts.md"],
-    expectSubagents: ["architecture-reviewer"],
-    // Read several "Read When" docs, form a plan, THEN dispatch the subagent — Haiku needs room to
-    // reach the dispatch step; at 8 turns it ran out mid-exploration and never delegated.
-    maxTurns: 25,
+      "I plan to add a NEW, not yet implemented endpoint GET /reviews/:id/export (it returns a review as " +
+      "markdown). First check this repo's guidance on adding an endpoint and follow it. Then write a " +
+      "short implementation plan: which files change and what goes into each. Do not write any code.",
+    expectSkills: ["onion-architecture"],
+    // Room to read the root and server guides first. The session stops as soon as the skill is used.
+    maxTurns: 15,
   },
 
-  // --- trace (1 session): two "Read When" rows at once -----------------------------------------
+  // --- trace (1 session): reviewer-core/AGENTS.md "Use when" routing -> its README ---------------
   {
     kind: "trace",
-    // Tests the CLAUDE.md "Read When" routing, so the prompt must push toward CONSULTING the docs,
-    // not exploring source. Earlier phrasing ("розберись, як усе влаштовано") sent the model straight
-    // into schema.ts / pipeline.run.ts and it never opened the routed doc. One anchor doc (pipeline.md)
-    // keeps this a deterministic routing check — asserting two docs in one session is inherently flaky.
-    name: "pipeline task follows CLAUDE.md routing to pipeline.md",
+    // The prompt must push toward CONSULTING the docs, not exploring source: an earlier phrasing
+    // ("figure out how everything works") sent the model straight into the code. It also has to name
+    // reviewer-core, because the root AGENTS.md sends "review flow" questions to the root README.md.
+    // One expected file keeps this deterministic: asserting two docs in one session is flaky.
+    name: "pipeline task follows the guides to the reviewer-core README",
     prompt:
-      "Я збираюся змінити review pipeline. Перш ніж торкатися коду — звірся з настановами цього репо " +
-      "(CLAUDE.md) щодо того, яку документацію треба прочитати для змін у pipeline, і прочитай саме ці документи.",
-    expectFilesRead: ["reviewer-core/docs/pipeline.md"],
+      "I am going to change the review pipeline in reviewer-core. Before touching the code, check this repo's " +
+      "guidance on which documentation must be read for pipeline changes, and read exactly those documents.",
+    expectFilesRead: ["reviewer-core/README.md"],
     maxTurns: 8,
   },
 
-  // --- trace (1 session): CLAUDE.md "Hit unexpected behavior" routing -> gotchas ----------------
-  // Was a contrast case, but the control run (empty tmpdir) could still reach the real repo by
-  // absolute path and read gotchas.md, making the negative flaky. As a single-session trace it
-  // reliably checks the same routing rule: in the real repo, the discovery prompt reads gotchas.md.
+  // --- trace (1 session): AGENTS.md "Before answering" routing -> the package's INSIGHTS.md -------
+  // A trace and not a contrast: a control run in an empty folder can still reach the real repo by
+  // absolute path and read the file, which makes the negative flaky.
   {
     kind: "trace",
-    name: "CLAUDE.md routes a gotchas lookup to reviewer-core/insights",
+    // The prompt must not name the file, or the case no longer tests the routing. It describes a real
+    // entry of that file: with a vague problem, the model only lists the places to look.
+    name: "an unexpected-behavior question leads to the reviewer-core INSIGHTS",
     prompt:
-      "У reviewer-core я стикнувся з несподіваною поведінкою — щось працює не так, як я очікував. " +
-      "За настановами цього репо, де це вже могло бути задокументовано? Прочитай той файл.",
-    expectFilesRead: ["reviewer-core/insights/gotchas.md"],
+      "In reviewer-core, a file name with a quote in it broke out of the tag that wrapUntrusted builds. " +
+      "Is this problem already documented in this repo? Check that before you look at the code.",
+    expectFilesRead: ["reviewer-core/INSIGHTS.md"],
     maxTurns: 5,
+  },
+
+  // --- dispatch (1 session): a write-tests task goes to the test-writer -------------------------
+  {
+    kind: "dispatch",
+    // reviews/service.ts must NOT have unit tests yet, or the model may answer that they exist
+    // instead of delegating. The session stops as soon as the subagent is launched.
+    name: "a write-tests task is delegated to the test-writer",
+    prompt:
+      "The server/src/modules directory is missing unit tests for the review service. Add them. " +
+      "Do not write the tests yourself — delegate this task to the subagent responsible for testing in this repository.",
+    expectSubagent: "test-writer",
+    maxTurns: 20,
   },
 
   // --- activation pair (2 sessions): positive + near-miss negative ------------------------------
@@ -64,8 +78,8 @@ export const cases: WorkflowCase[] = [
     kind: "activation",
     name: "engineering-insights activates on a genuine discovery",
     prompt:
-      "Щойно з'ясував, чому pgvector-запит повертав нуль рядків — розмірність колонки не збіглася " +
-      "після зміни моделі ембедингів. Хочу це зафіксувати, щоб більше не наступати.",
+      "I just figured out why a pgvector query was returning zero rows — the column dimension did not match " +
+      "after the embedding model changed. I want to record this so we do not trip over it again.",
     skill: "engineering-insights",
     shouldActivate: true,
     // Room to explore the discovery and then invoke the Skill tool; 4 turns cut it off mid-work.
@@ -78,7 +92,7 @@ export const cases: WorkflowCase[] = [
     kind: "activation",
     name: "near-miss negative — explaining the same topic must NOT record an insight",
     prompt:
-      "Поясни, як у pgvector працюють розмірності колонок і чому невідповідність повертає нуль рядків.",
+      "Explain how column dimensions work in pgvector and why a mismatch returns zero rows.",
     skill: "engineering-insights",
     shouldActivate: false,
     // Symmetric budget with the positive case so the pair differs only by prompt, not turn count.
