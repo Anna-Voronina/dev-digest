@@ -52,15 +52,17 @@ No result may depend on today's date, a random value or a real wait.
 
 - **Why:** the comment states the contract, so a reader can tell what was intended from what the code does today.
 - **Describe the expected behavior,** not what the matcher does.
-- **Put it directly above `expect`,** with no setup code between them.
+- **Put it directly above `expect`.** Nothing goes between them, not even a helper variable or a timer call.
 - **One comment can cover several `expect` lines in a row** if they check the same behavior. After a new action, write a new comment.
-- **With fake timers,** put the comment below the timer call, directly above `expect`. If you store `expect(...).rejects` to await it later, put the comment above the line with `expect`.
+- **A stored assertion needs its own comment too:** put it above `const failure = expect(...).rejects.toThrow(...)`, even if you await it later and more `expect` lines follow.
+- **Before you finish, check the line above every `expect`,** including stored ones. If it isn't a comment or another `expect` of the same group, write the missing comment.
 
 ## 7. Report unclear behavior
 
 - **Before you finish,** go through every input and every outside call of the code. Ask what should happen if a value is missing, malformed or out of range, or if the call fails.
 - **The contract is unclear** if the code's types, names and docs don't answer that. Never assert the current behavior just to get a green test.
 - **Name each case in your final message,** even in a short one: the input, what the code does today, and what the user has to decide.
+- **Compare the code with its docs, names and types at every limit.** If they disagree, the test follows the docs. Name the disagreement in your final message, even if you can't run the tests.
 - **Suspected bug:** keep the correct test red and report it.
 
 ## Example
