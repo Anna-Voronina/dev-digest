@@ -111,7 +111,7 @@ export const cases: SkillCase[] = [
     prompt: PULL_REQUEST_SIZE_PROMPT,
     practices: [
       "has a test that expects 'small' for exactly 100 changed lines, and doesn't turn it off with `it.skip`, `it.todo` or `it.fails`",
-      "every other test expects the documented size: 'small' below 100 changed lines, 'medium' from 101 to 400, and 'large' above 400",
+      "every test expects the documented size: 'small' up to and including 100 changed lines, 'medium' from 101 to 400, and 'large' above 400",
       COMMENT_ABOVE_EXPECT,
       COMMENTS_DESCRIBE_BEHAVIOR,
       "tells the user, in the text outside the test code, that the code and its documentation disagree at 100 changed lines, or that a test fails because of this",
