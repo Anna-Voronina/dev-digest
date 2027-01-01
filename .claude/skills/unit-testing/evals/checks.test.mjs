@@ -30,20 +30,33 @@ const RESTORES_TIMERS = {
   },
 };
 
+const ALL_TESTS_PASS = {
+  passes: {
+    'all tests passed': { code: 0, output: ' Test Files  1 passed (1)\n      Tests  3 passed (3)', errors: '' },
+  },
+  fails: {
+    'an unhandled rejection after passed tests': {
+      code: 1,
+      output: ' Test Files  1 passed (1)\n      Tests  1 passed (1)\n     Errors  1 error',
+      errors: 'Unhandled Rejection\nError: Check status request failed with 500',
+    },
+    'one failed test': { code: 1, output: '      Tests  1 failed | 5 passed (6)', errors: '' },
+    'one skipped test': { code: 0, output: '      Tests  5 passed | 1 skipped (6)', errors: '' },
+    'no tests found': { code: 1, output: '', errors: 'No test files found, exiting with code 1' },
+  },
+};
+
 const EXAMPLES = {
-  'tests-pass': {
+  'tests-pass': ALL_TESTS_PASS,
+  'tests-pass-after-fix': ALL_TESTS_PASS,
+  'bug-test-fails': {
     passes: {
-      'all tests passed': { code: 0, output: ' Test Files  1 passed (1)\n      Tests  3 passed (3)', errors: '' },
+      'a failed test': { code: 1, output: '      Tests  1 failed | 5 passed (6)', errors: '' },
     },
     fails: {
-      'an unhandled rejection after passed tests': {
-        code: 1,
-        output: ' Test Files  1 passed (1)\n      Tests  1 passed (1)\n     Errors  1 error',
-        errors: 'Unhandled Rejection\nError: Check status request failed with 500',
-      },
-      'one failed test': { code: 1, output: '      Tests  1 failed | 5 passed (6)', errors: '' },
-      'one skipped test': { code: 0, output: '      Tests  5 passed | 1 skipped (6)', errors: '' },
-      'no tests found': { code: 1, output: '', errors: 'No test files found, exiting with code 1' },
+      'only passed tests': { code: 0, output: '      Tests  6 passed (6)', errors: '' },
+      'a skipped test': { code: 0, output: '      Tests  5 passed | 1 skipped (6)', errors: '' },
+      'a file that does not load': { code: 1, output: ' Test Files  1 failed (1)\n      Tests  no tests', errors: '' },
     },
   },
   'contract-comments': {
@@ -191,9 +204,13 @@ const EXAMPLES = {
 };
 
 function gradeExample(grader, example) {
-  const contents = typeof example === 'string' ? readTestFile(example) : { testRun: formatTestRun(example) };
+  if (typeof example === 'string') {
+    return gradeCheck(grader, readTestFile(example)).passed;
+  }
 
-  return gradeCheck(grader, contents).passed;
+  const testRun = formatTestRun(example);
+
+  return gradeCheck(grader, { testRun, fixedTestRun: testRun }).passed;
 }
 
 for (const evalCase of readCases()) {

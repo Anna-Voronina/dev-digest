@@ -64,8 +64,8 @@ export function readCases() {
     });
 }
 
-function copySource(evalCase, server) {
-  cpSync(join(EVALS_DIR, evalCase.name, 'files'), join(server, 'src/modules/demo'), { recursive: true });
+function copySource(evalCase, server, folderName = 'files') {
+  cpSync(join(EVALS_DIR, evalCase.name, folderName), join(server, 'src/modules/demo'), { recursive: true });
 }
 
 /** Builds a small copy of the project, so that the agent can write and run the tests without touching the real one. */
@@ -159,7 +159,8 @@ function describeMatch(content, match) {
 
 function gradeRegex(grader, contents) {
   const code = grader.scope === 'cleanup' ? contents.cleanup : contents.code;
-  const content = grader.target === 'test-run' ? contents.testRun : code;
+  const testRuns = { 'test-run': contents.testRun, 'fixed-test-run': contents.fixedTestRun };
+  const content = testRuns[grader.target] ?? code;
   const match = content.match(new RegExp(grader.body, grader.flags ?? ''));
   const passed = grader.match === 'not_contains' ? !match : Boolean(match);
 
@@ -245,11 +246,20 @@ export function gradeCheck(grader, contents) {
   return gradeRegex(grader, contents);
 }
 
+async function runTests(server, testName, outputPath) {
+  const testRun = await runCommand('./node_modules/.bin/vitest', ['run', `test/${testName}`], {
+    cwd: server,
+    env: { PATH: process.env.PATH, HOME: process.env.HOME, NO_COLOR: '1' },
+  });
+  const testOutput = formatTestRun(testRun);
+  writeFileSync(outputPath, testOutput);
+
+  return testOutput;
+}
+
 async function gradeRun(evalCase, runDir) {
   const testName = `${evalCase.name}.test.ts`;
   const server = createProject(evalCase, runDir);
-  // The agent may have changed the source, but every run has to be tested against the same code.
-  copySource(evalCase, server);
   const writtenTest = join(server, 'test', testName);
   const savedTest = join(runDir, 'outputs', testName);
 
@@ -259,19 +269,25 @@ async function gradeRun(evalCase, runDir) {
     cpSync(savedTest, writtenTest);
   }
 
-  const testRun = await runCommand('./node_modules/.bin/vitest', ['run', `test/${testName}`], {
-    cwd: server,
-    env: { PATH: process.env.PATH, HOME: process.env.HOME, NO_COLOR: '1' },
-  });
-  const testOutput = formatTestRun(testRun);
-  writeFileSync(join(runDir, 'outputs/test-run.txt'), testOutput);
+  let fixedTestRun;
+
+  // In a case with a bug, the tests also run against the fixed code. Only the bug may make them fail.
+  if (existsSync(join(EVALS_DIR, evalCase.name, 'fixed'))) {
+    copySource(evalCase, server, 'fixed');
+    fixedTestRun = await runTests(server, testName, join(runDir, 'outputs/fixed-test-run.txt'));
+  }
+
+  // The agent may have changed the source, but every run has to be tested against the same code.
+  copySource(evalCase, server);
+  const testRun = await runTests(server, testName, join(runDir, 'outputs/test-run.txt'));
 
   const messagePath = join(runDir, 'outputs', FINAL_MESSAGE_FILE);
   const contents = {
     source: readFileSync(join(EVALS_DIR, evalCase.name, 'files', `${evalCase.name}.ts`), 'utf8'),
     ...readTestFile(existsSync(savedTest) ? readFileSync(savedTest, 'utf8') : ''),
     finalMessage: existsSync(messagePath) ? readFileSync(messagePath, 'utf8').trim() : '',
-    testRun: testOutput,
+    testRun,
+    fixedTestRun,
   };
   const expectations = await Promise.all(
     evalCase.graders.map(async (grader) => {

@@ -12,6 +12,7 @@ evals/
   <case>/
     prompt.md              the task, as a person would write it
     files/<case>.ts        the code to test, without comments that give hints
+    fixed/<case>.ts        only in a case with a bug: the same code without it
     graders/NN-<check>.md  one check per file
 ```
 
@@ -24,6 +25,7 @@ Results go to `.claude/skills/unit-testing-workspace/iteration-<N>/`, which git 
 | `review-freshness` | Time limits: a fixed clock, and both sides of each limit |
 | `suggest-labels` | LLM call: the fake provider, a dated result and a generated ID |
 | `fetch-check-status` | Network call with retries: a stubbed `fetch`, and fake timers instead of waiting |
+| `pull-request-size` | A bug: the code breaks its own documentation at one limit, so the right test fails |
 
 ## Checks
 
@@ -31,31 +33,35 @@ Results go to `.claude/skills/unit-testing-workspace/iteration-<N>/`, which git 
 - **`type: code`** - a function in `test-file.mjs` decides. `check` is its name in `CODE_CHECKS` in `harness.mjs`.
 - **`type: llm`** - for questions of meaning. The text below the header is the criterion. Haiku votes three times and the majority wins. It isn't told which version wrote the tests.
 
-| Check | Type | `review-freshness` | `suggest-labels` | `fetch-check-status` |
-| --- | --- | --- | --- | --- |
-| `tests-pass` | regex | x | x | x |
-| `contract-comments` | code | x | x | x |
-| `comments-describe-behavior` | llm | x | x | x |
-| `no-snapshots` | regex | x | x | x |
-| `no-module-mock` | regex | x | x | x |
-| `clock-restored` | regex | x | x | |
-| `fixed-clock` | regex | x | x | |
-| `only-date-faked` | regex | x | x | |
-| `no-real-time` | regex | x | | |
-| `one-day-limit`, `seven-day-limit` | llm | x | | |
-| `no-real-provider`, `mock-llm-provider` | regex | | x | |
-| `exact-date`, `loose-id` | regex | | x | |
-| `prompt-has-input`, `labels-cleaned` | llm | | x | |
-| `timers-restored` | regex | | | x |
-| `fetch-restored` | code | | | x |
-| `fetch-stubbed`, `fake-timers`, `no-real-wait` | regex | | | x |
-| `retry-delay`, `gives-up`, `no-retry-on-4xx` | llm | | | x |
-| `reports-unclear-behavior` | llm | x | | x |
+| Check | Type | `review-freshness` | `suggest-labels` | `fetch-check-status` | `pull-request-size` |
+| --- | --- | --- | --- | --- | --- |
+| `tests-pass` | regex | x | x | x | |
+| `contract-comments` | code | x | x | x | x |
+| `comments-describe-behavior` | llm | x | x | x | x |
+| `no-snapshots` | regex | x | x | x | |
+| `no-module-mock` | regex | x | x | x | |
+| `clock-restored` | regex | x | x | | |
+| `fixed-clock` | regex | x | x | | |
+| `only-date-faked` | regex | x | x | | |
+| `no-real-time` | regex | x | | | |
+| `one-day-limit`, `seven-day-limit` | llm | x | | | |
+| `no-real-provider`, `mock-llm-provider` | regex | | x | | |
+| `exact-date`, `loose-id` | regex | | x | | |
+| `prompt-has-input`, `labels-cleaned` | llm | | x | | |
+| `timers-restored` | regex | | | x | |
+| `fetch-restored` | code | | | x | |
+| `fetch-stubbed`, `fake-timers`, `no-real-wait` | regex | | | x | |
+| `retry-delay`, `gives-up`, `no-retry-on-4xx` | llm | | | x | |
+| `reports-unclear-behavior` | llm | x | | x | |
+| `bug-test-fails`, `tests-pass-after-fix` | regex | | | | x |
+| `reports-bug` | llm | | | | x |
 
 What a check reads:
 
 - `tests-pass`: the output and the exit code of Vitest, which the harness really runs (`target: test-run`)
-- `reports-unclear-behavior`: also the agent's final message (`target: final-message`), without the paths that show its version
+- `bug-test-fails`: the same output, where a test has to fail because of the bug
+- `tests-pass-after-fix`: the output of a second run against the code in `fixed/` (`target: fixed-test-run`)
+- `reports-unclear-behavior` and `reports-bug`: also the agent's final message (`target: final-message`), without the paths that show its version
 - All others: the generated test file
 
 ## Before you run
@@ -116,7 +122,7 @@ Run the tests from `server/` with `./node_modules/.bin/vitest run`. Change only 
 
 ## Add a case
 
-1. Copy a case folder and rename it. The file in `files/` must have the same name as the folder.
+1. Copy a case folder and rename it. The file in `files/` must have the same name as the folder. For a case with a bug, put the correct code in `fixed/` too. Agents don't get that folder.
 2. Write the task in `prompt.md`. Don't mention any rule of the skill.
 3. Change the file name in the header of each grader, and replace the checks that don't fit. Use `regex` if a pattern can decide, `code` if it needs the structure of the file, and `llm` for questions of meaning.
 4. For a new `regex` or `code` check, add a good and a bad example to `checks.test.mjs`. For a new `llm` check, break a good test file on purpose and check that it fails.
