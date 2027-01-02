@@ -61,7 +61,8 @@ the artifact → measured lift). All three read the same persisted `results/reco
   practice, PASS only with a verbatim evidence quote (the LLM Message Pattern). The judge defaults
   to a **stronger family** (`EVAL_JUDGE_MODEL=claude-sonnet-5`) than the task (`claude-haiku-5-5`)
   to soften single-model self-preference. On a shared subscription families still overlap — the
-  real mitigations are *blind + binary + verbatim evidence*.
+  real mitigations are *blind + binary + verbatim evidence*. The reply must have exactly one result for
+  each practice. Otherwise the judge gets one retry, and then the test fails.
 
 ## Runners: Claude Code (default) vs OpenRouter
 
@@ -127,7 +128,7 @@ inside `evals/` and needs no code changes to use.
 | File | Role |
 |------|------|
 | `proxy/litellm.config.yaml` | LiteLLM config: a wildcard route forwarding any `EVAL_MODEL` slug to OpenRouter, in no-auth mode |
-| `proxy/docker-compose.yml` | Runs `ghcr.io/berriai/litellm` on `:4000`, both wire formats on one port |
+| `proxy/docker-compose.yml` | Runs a pinned version of `ghcr.io/berriai/litellm` on `127.0.0.1:4000`, both wire formats on one port |
 | `scripts/litellm-proxy.sh` | `up` / `down` / `wait` wrapper (reads `OPENROUTER_API_KEY` from env, else `~/.devdigest/secrets.json`) |
 | `src/runtime/env.ts` | Points the SDK's `ANTHROPIC_BASE_URL` at `OPENROUTER_BASE_URL` (the proxy) under `EVAL_BACKEND=openrouter` |
 | `src/runtime/run-openrouter.ts` | Content tier's direct OpenAI-format call — also honours `OPENROUTER_BASE_URL` |
@@ -160,8 +161,8 @@ port publicly.
 #### Which cheap model — verified
 
 The tool tiers assert on real tool use (subagent dispatch, doc reads, skill activation), so the
-model has to be capable enough to actually *do* it, not just be reachable. Measured on the bundled
-workflow cases:
+model has to be capable enough to actually *do* it, not just be reachable. Measured on the workflow
+cases of the course starter, not on the ones in this repo:
 
 | Model | Content + routing/read traces | Subagent **dispatch** (`Agent`→ `architecture-reviewer`) |
 |-------|------------------------------|-----------------------------------------------------------|
@@ -189,9 +190,14 @@ workflow cases:
 
 ### Wiring it into GitHub Actions (per-PR)
 
-The engine is CI-ready: bring the proxy up as a step, wait for it, run the tier, tear it down. Put
-the OpenRouter key in the repo's **Actions secrets** as `OPENROUTER_API_KEY` (Settings → Secrets and
-variables → Actions). Create `.github/workflows/<name>.yml` in your repo:
+This repo already has [`.github/workflows/evals.yml`](../.github/workflows/evals.yml). On a pull request it
+runs the free checks first, and then only the evals that the changed files need, found by
+`scripts/ci-detect.mjs`. Failed `skills` and `agents` evals fail the PR check, and the `workflow` evals only
+report. It needs the OpenRouter key in the repo's **Actions secrets** as `OPENROUTER_API_KEY` (Settings →
+Secrets and variables → Actions). It uses an `anthropic/*` model, so it doesn't start the proxy.
+
+The example below is only for the tool tiers on a **non-Anthropic** model: bring the proxy up as a step,
+wait for it, run the tier, tear it down.
 
 ```yaml
 name: evals
@@ -259,6 +265,7 @@ src/
   runtime/
     env.ts              # subscriptionEnv() — strips ANTHROPIC_API_KEY / ANTHROPIC_AUTH_TOKEN
     run-claude.ts       # runClaude() — the headless turn-loop; Result / RunOptions / Metrics types
+    sandbox.test.ts     # unit tests of the session settings and the stripped keys, no model
   artifacts/
     paths.ts            # REPO_ROOT / SKILLS_DIR / AGENTS_DIR / RESULTS_DIR anchors
     load.ts             # skillContent() (SKILL.md + references/*.md), agentContent()
@@ -268,6 +275,7 @@ src/
   scoring/
     pattern-match.ts    # patternMatch() — deterministic substring coverage
     llm-judge.ts        # llmJudge(), parseVerdict(), Verdict, the judge rubric
+    llm-judge.test.ts   # unit tests of incomplete judge replies and the retry, no model
   logging/
     log.ts              # logTrace() (tools/subagents/skills/reads/metrics), logVerdict() (per-practice)
   records/
@@ -285,14 +293,17 @@ src/
   dsl/
     describe.ts         # describeSkill / describeAgent / describeWorkflow — labeled groups
     case.ts             # SkillCase / AgentCase / WorkflowCase types; runSkillCases / runAgentCases / runWorkflowCases
+    case.test.ts        # unit tests of matching the files a session read, no model
   index.ts              # barrel — the only import surface for eval files
 ```
 
 ## Case layout — where your tests, prompts, and fixtures live
 
-> The package ships with **no example cases** — `skills/`, `agents/`, and `workflow/` are yours to
-> fill. The names below (`onion-architecture`, `architecture-reviewer`, …) are **illustrations of
-> the format only**, not files in the repo. Create your own with `pnpm eval:scaffold`.
+This repo has cases for the `unit-testing` skill (`skills/unit-testing/`), the `test-writer` agent
+(`agents/test-writer/`) and the whole harness (`workflow/`).
+
+> The names in the examples below (`onion-architecture`, `architecture-reviewer`, …) **only show the
+> format** and have no cases here. Add your own with `pnpm eval:scaffold`.
 
 You bring your own skills/agents, so **you scaffold cases, not hand-copy files**:
 
@@ -404,7 +415,7 @@ How each `kind` asserts:
 | `contrast` | treatment (real repo) **and** control (empty tmpdir, `settingSources:[]`) | `expectFileRead` read in treatment, NOT in control |
 
 Workflow records carry an empty `practices[]` (no judge) but a full trace; `contrast` writes two
-records — `<label>:treatment` and `<label>:control`.
+records — `<label> [treatment]` and `<label> [control]`.
 
 ## Commands & parameters
 

@@ -71,8 +71,8 @@ function printTest(agg: NodeAggregate, times: number): void {
 
 async function main(): Promise<void> {
   const argv = process.argv.slice(2);
-  // Cap runs at 2 to keep token spend bounded — LLM sessions are expensive, and 2 runs is enough
-  // to catch a blatantly flaky case. Bump MAX_TIMES if you deliberately want a fuller stability run.
+  // Cap runs at 5 to keep token spend bounded, because LLM sessions are expensive. Fewer runs say little
+  // about stability. Raise MAX_TIMES if you deliberately want a fuller run.
   const MAX_TIMES = 5;
   let times = MAX_TIMES;
   let label: string | undefined;

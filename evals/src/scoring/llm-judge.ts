@@ -43,11 +43,29 @@ function parseVerdict(text: string): Verdict["results"] | null {
 }
 
 /**
+ * What is wrong with a judge reply, or null if it can be scored. The score is a share of the results,
+ * so a practice that the judge left out or repeated would change it without anyone noticing.
+ */
+function findReplyProblem(results: Verdict["results"] | null, practices: string[]): string | null {
+  if (!results) {
+    return "no parseable JSON";
+  }
+
+  const judgedCount = new Set(results.map((result) => result.practice)).size;
+
+  if (results.length !== practices.length || judgedCount !== practices.length) {
+    return `${results.length} results for ${judgedCount} different practices instead of ${practices.length}`;
+  }
+
+  return null;
+}
+
+/**
  * Judge an output against a list of practices. Model defaults to the stronger judge family.
  *
  * The judge runs on whatever model EVAL_JUDGE_MODEL selects — including cheap ones that
- * occasionally break their own JSON. On an unparseable reply we retry ONCE with an explicit
- * "valid JSON only" correction (a different prompt yields a different completion even at
+ * occasionally break their own JSON, or leave out or repeat a practice. On such a reply we retry
+ * ONCE with an explicit correction (a different prompt yields a different completion even at
  * temperature 0); only if that also fails do we surface the error.
  */
 export async function llmJudge(output: string, practices: string[], model = EVAL_JUDGE_MODEL): Promise<Verdict> {
@@ -56,16 +74,19 @@ export async function llmJudge(output: string, practices: string[], model = EVAL
 
   let res = await runContent(prompt, { allowedTools: [], maxTurns: 1, model });
   let results = parseVerdict(res.text);
-  if (!results) {
+  let problem = findReplyProblem(results, practices);
+  if (problem) {
     const correction =
-      `${prompt}\n\nYour previous reply was NOT valid JSON. Reply with ONLY the minified JSON ` +
-      "object matching the schema — no markdown fences, no prose before or after.";
+      `${prompt}\n\nYour previous reply was NOT usable: ${problem}. Reply with ONLY the minified JSON ` +
+      `object matching the schema, with exactly one result for each of the ${practices.length} practices — ` +
+      "no markdown fences, no prose before or after.";
     res = await runContent(correction, { allowedTools: [], maxTurns: 1, model });
     results = parseVerdict(res.text);
+    problem = findReplyProblem(results, practices);
   }
-  if (!results) throw new Error(`judge returned no parseable JSON after retry: ${res.text.slice(0, 200)}`);
+  if (!results || problem) throw new Error(`judge reply unusable after retry (${problem}): ${res.text.slice(0, 200)}`);
 
-  const total = results.length || 1;
+  const total = practices.length;
   const passed = results.filter((r) => r.passed).length;
   return { results, passed, total, score: passed / total };
 }

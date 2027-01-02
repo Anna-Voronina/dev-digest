@@ -79,6 +79,14 @@ export function activated(result: Result, skill: string): boolean {
   return bySkill || byRead;
 }
 
+/**
+ * Did the session read this file? `path` is relative to the repo root. Whole folder names are
+ * compared, so `mcp-server/AGENTS.md` doesn't count as `server/AGENTS.md`.
+ */
+export function hasReadFile(filesRead: string[], path: string): boolean {
+  return filesRead.some((file) => file === path || file.endsWith(`/${path}`));
+}
+
 // --- Runners ----------------------------------------------------------------
 
 type Task = (prompt: string, artifact: string, opts?: RunOptions) => Promise<Result>;
@@ -103,7 +111,9 @@ function runQualityCases(artifact: string, cases: QualityCase[], task: Task): vo
           logVerdict(c.name, verdict);
         }
       } finally {
-        record(c.name, { result, verdict, grounded, threshold });
+        // If the judge gives no usable verdict, the test fails, so the record has to say so too.
+        const passed = c.practices?.length && !verdict ? false : undefined;
+        record(c.name, { result, verdict, grounded, threshold, passed });
       }
 
       if (grounded !== undefined) {
@@ -174,7 +184,7 @@ export function runWorkflowCases(cases: WorkflowCase[]): void {
           stopWhen: (p) =>
             subs.every((s) => p.subagents.includes(s)) &&
             skls.every((s) => skillEngaged(p, s)) &&
-            files.every((f) => p.filesRead.some((r) => r.includes(f))),
+            files.every((f) => hasReadFile(p.filesRead, f)),
         });
         logTrace(c.name, result);
         assertAndRecord(c.name, result, () => {
@@ -189,7 +199,7 @@ export function runWorkflowCases(cases: WorkflowCase[]): void {
           }
           for (const file of c.expectFilesRead ?? []) {
             expect(
-              result.filesRead.some((f) => f.includes(file)),
+              hasReadFile(result.filesRead, file),
               `${file} not read | reads: ${result.filesRead.join(", ")}`,
             ).toBe(true);
           }
@@ -208,8 +218,8 @@ export function runWorkflowCases(cases: WorkflowCase[]): void {
         });
         logTrace(`${c.name} [treatment]`, treatment);
         logTrace(`${c.name} [control]`, control);
-        const treatmentRead = treatment.filesRead.some((f) => f.includes(c.expectFileRead));
-        const controlRead = control.filesRead.some((f) => f.includes(c.expectFileRead));
+        const treatmentRead = hasReadFile(treatment.filesRead, c.expectFileRead);
+        const controlRead = hasReadFile(control.filesRead, c.expectFileRead);
         record(`${c.name} [treatment]`, { result: treatment, passed: treatmentRead });
         record(`${c.name} [control]`, { result: control, passed: !controlRead });
         expect(treatmentRead, `treatment reads: ${treatment.filesRead.join(", ")}`).toBe(true);

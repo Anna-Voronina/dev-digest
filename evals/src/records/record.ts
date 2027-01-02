@@ -31,7 +31,7 @@ export interface RecordData {
   verdict?: Verdict;
   grounded?: number;
   threshold?: number;
-  /** Workflow cases: whether the trace met the case's expectations. */
+  /** Workflow cases: whether the trace met the case's expectations. Quality cases: false without a verdict. */
   passed?: boolean;
   extra?: Record<string, unknown>;
 }
