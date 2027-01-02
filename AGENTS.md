@@ -47,6 +47,7 @@
 
 - Stack, architecture, review flow, how to run → read `README.md`
 - Adding/moving tests or editing CI workflows → read `TESTING.md`
+- Writing or changing a regular `*.test.ts` file → use the `unit-testing` skill
 - Building a feature or fixing a bug with the agents → pick a track in `.claude/agents/README.md`, and stop for the user after every step
 - Testing a skill, an agent or these guides with evals, or changing their cases, models or thresholds → read `evals/README.md`
 - Writing or changing a spec → read `specs/README.md`

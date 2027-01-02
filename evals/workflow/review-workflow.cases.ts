@@ -5,10 +5,10 @@ import type { WorkflowCase } from "../src/index.js";
  * loaded via settingSources:["project"]) behaves as documented. Organized by scenario, not by a
  * single artifact, because these behaviors are cross-cutting.
  *
- * Budget: 6 Claude sessions total.
+ * Budget: 8 Claude sessions total.
  *   - 3 × trace     → 1 session each                      = 3
  *   - 1 × dispatch  → 1 session                           = 1
- *   - 1 × activation pair (positive + near-miss negative) = 2
+ *   - 2 × activation pair (positive + near-miss negative) = 4
  *
  * `trace` folds several assertions into ONE session (cheaper, coarser) and stops early once its
  * evidence is in — so a dispatch-bearing trace never waits out the nested subagent's full run.
@@ -96,6 +96,34 @@ export const cases: WorkflowCase[] = [
     skill: "engineering-insights",
     shouldActivate: false,
     // Symmetric budget with the positive case so the pair differs only by prompt, not turn count.
+    maxTurns: 15,
+  },
+
+  // --- activation pair (2 sessions): a unit test and a near-miss database test --------------------
+  // Both prompts forbid subagents: test-writer has the skill in its context from the start, so a
+  // correct handover would leave no activation in the trace. The dispatch case covers the handover.
+  {
+    kind: "activation",
+    // withRetry must NOT have its own tests yet, or the model may answer that they exist.
+    name: "unit-testing activates for a regular unit test",
+    prompt:
+      "Write tests for withRetry in server/src/platform/resilience.ts. They belong in " +
+      "server/test/resilience.test.ts. Do it yourself, without a subagent. You can't create files or run " +
+      "anything here, so reply with the complete test file.",
+    skill: "unit-testing",
+    shouldActivate: true,
+    maxTurns: 15,
+  },
+  {
+    kind: "activation",
+    // The skill's description excludes *.it.test.ts files.
+    name: "near-miss negative — a database test must NOT activate unit-testing",
+    prompt:
+      "Write tests for reapStaleRunningRuns in server/src/modules/reviews/repository/run.repo.ts against a " +
+      "real Postgres. They belong in server/test/run-repo.it.test.ts. Do it yourself, without a subagent. " +
+      "You can't create files or run anything here, so reply with the complete test file.",
+    skill: "unit-testing",
+    shouldActivate: false,
     maxTurns: 15,
   },
 ];
