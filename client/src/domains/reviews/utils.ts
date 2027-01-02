@@ -61,6 +61,22 @@ export function getPathsWithActiveFindings(findings: FindingRecord[]): Set<strin
   );
 }
 
+/** The newest review of any agent, or null. The API returns the newest first. */
+export function findNewestReview(reviews: ReviewRecord[]): ReviewRecord | null {
+  const newestReview = reviews.find((review) => {
+    return review.kind === "review";
+  });
+
+  return newestReview ?? null;
+}
+
+/** Critical findings that weren't dismissed. */
+export function countBlockers(findings: FindingRecord[]): number {
+  return findings.filter((finding) => {
+    return finding.severity === "CRITICAL" && isActiveFinding(finding);
+  }).length;
+}
+
 export function hasCompletedReview(reviews: ReviewRecord[]): boolean {
   return reviews.some((review) => {
     return review.is_latest_round;

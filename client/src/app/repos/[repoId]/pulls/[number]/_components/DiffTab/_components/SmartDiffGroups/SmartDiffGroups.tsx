@@ -4,6 +4,7 @@ import { Button, Skeleton } from "@devdigest/ui";
 import type { PrFile } from "@devdigest/shared";
 import { DiffViewer, type DiffCommentApi, type IDiffNotes } from "@/components/diff-viewer";
 import { useSmartDiff } from "@/domains/reviews/queries";
+import type { IDiffJump } from "@/domains/reviews/types";
 import { groupFilesByRole } from "@/domains/reviews/utils";
 import { DiffGroup } from "../DiffGroup";
 
@@ -17,6 +18,8 @@ interface ISmartDiffGroupsProps {
   pathsWithFindings: Set<string>;
   /** Where the groups' headers stick. */
   stickyTop: number;
+  jump?: IDiffJump | null;
+  onJumpDone?: () => void;
 }
 
 /** The PR's files grouped by role. If the groups can't be loaded, the files show as one list. */
@@ -28,6 +31,8 @@ export function SmartDiffGroups({
   notes,
   pathsWithFindings,
   stickyTop,
+  jump,
+  onJumpDone,
 }: ISmartDiffGroupsProps) {
   const t = useTranslations("prReview");
   const paths = files.map((file) => {
@@ -49,6 +54,8 @@ export function SmartDiffGroups({
               notes={notes}
               pathsWithFindings={pathsWithFindings}
               stickyTop={stickyTop}
+              jump={jump}
+              onJumpDone={onJumpDone}
             />
           );
         })}
@@ -67,7 +74,7 @@ export function SmartDiffGroups({
             {t("smartDiff.tryAgain")}
           </Button>
         </div>
-        <DiffViewer files={files} commenting={commenting} notes={notes} />
+        <DiffViewer files={files} commenting={commenting} notes={notes} jump={jump} onJumpDone={onJumpDone} />
       </div>
     );
   }

@@ -7,7 +7,7 @@ import { LoadingButton } from "@devdigest/ui";
 import { useRetryableError } from "@/lib/hooks/useRetryableError";
 import { usePrHistory } from "@/domains/blast/queries";
 import { ApiError } from "@/lib/api";
-import { CollapsibleBlock } from "../CollapsibleBlock";
+import { CollapsibleBlock } from "../../../CollapsibleBlock";
 import { PriorPullRow } from "./_components/PriorPullRow";
 
 interface IPriorPullsProps {

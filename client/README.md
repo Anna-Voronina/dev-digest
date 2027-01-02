@@ -3,8 +3,7 @@
 The DevDigest UI: import repos, browse pull requests, run and read AI reviews,
 and author agents. App Router + React Server/Client components, data via
 **TanStack Query** hooks over the Fastify API. (This is the starter surface;
-later milestones add the Skills, Memory, Eval, Brief, multi-agent, CI, and
-dashboard screens.)
+later milestones add the Memory, Eval, multi-agent, CI, and dashboard screens.)
 
 - **Stack:** Next.js 15 (App Router), React 19, TanStack Query, `next-intl`
   (messages in `messages/<locale>/*.json`), `recharts`, `mermaid`,
@@ -37,7 +36,7 @@ flowchart TD
   SETTINGS["/settings/:section<br/>API keys · models"]
 
   PULLS -->|"GET /repos/:id/pulls · /repos/:id/index-state"| API
-  PR -->|"GET /pulls/:id · /reviews · /pulls/:id/comments<br/>POST /pulls/:id/review · /findings/:id/(accept|dismiss)<br/>GET · POST /pulls/:id/intent<br/>GET /pulls/:id/smart-diff<br/>GET /pulls/:id/blast · /pulls/:id/history<br/>GET /repos/:id/index-state · POST /repos/:id/resync"| API
+  PR -->|"GET /pulls/:id · /reviews · /pulls/:id/comments<br/>POST /pulls/:id/review · /findings/:id/(accept|dismiss)<br/>GET · POST /pulls/:id/intent<br/>GET · POST /pulls/:id/brief<br/>GET /pulls/:id/smart-diff<br/>GET /pulls/:id/blast · /pulls/:id/history<br/>GET /repos/:id/index-state · POST /repos/:id/resync"| API
   AGENTS -->|"/agents · /agents/:id · /agents/:id/skills<br/>Context tab: GET /repos/:id/documents · /documents/text · /attachments<br/>PUT /repos/:id/agents/:agentId/attachments<br/>POST /repos/:id/resync · GET /repos/:id/index-state"| API
   SKILLS -->|"/skills · /skills/:id · /skills/:id/versions · /skills/:id/injection-check · /skills/import/*<br/>Context tab: GET /repos/:id/documents · /documents/text · /attachments<br/>PUT /repos/:id/skills/:skillId/attachments<br/>POST /repos/:id/resync · GET /repos/:id/index-state"| API
   CONV -->|"/repos/:id/conventions · /repos/:id/conventions/extract<br/>/conventions/:id · POST /skills"| API

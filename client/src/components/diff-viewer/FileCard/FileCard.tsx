@@ -1,12 +1,14 @@
 /* FileCard — one collapsible file in the diff: header (path, +/- stat, comment
    count, a dot for marked notes) and, when open, its parsed lines with their
-   notes and threads, plus unplaced notes and outdated comments. */
+   notes and threads, plus unplaced notes and outdated comments. A jump to the
+   file scrolls to its line, or else its header, and marks them for a moment. */
 "use client";
 
 import React from "react";
 import { useTranslations } from "next-intl";
 import { Icon } from "@devdigest/ui";
 import type { PrFile } from "@/lib/types";
+import type { IDiffJump } from "@/domains/reviews/types";
 import { parsePatch, type Line } from "../helpers";
 import {
   buildThreads,
@@ -17,9 +19,12 @@ import {
   cs,
 } from "../comments";
 import { placeNotes, type IDiffNote, type IDiffNotes } from "../notes";
-import { s, chevronFor } from "../styles";
+import { s, chevronFor, fileCardFor } from "../styles";
 import { CodeLine } from "../CodeLine";
 import { OutdatedComments } from "../OutdatedComments";
+
+/** How long the file and the line of a jump stay marked. */
+const JUMP_MARK_MS = 2_000;
 
 /** Threads anchored to a given parsed line (RIGHT=new, LEFT=old). */
 function threadsForLine(ln: Line, matched: Map<string, CommentThread[]>): CommentThread[] {
@@ -45,12 +50,17 @@ export function FileCard({
   notes,
   isOpen,
   onToggle,
+  jump,
+  onJumpDone,
 }: {
   file: PrFile;
   commenting?: DiffCommentApi;
   notes?: IDiffNotes;
   isOpen: boolean;
   onToggle: () => void;
+  /** Set only when the jump is to this file. */
+  jump?: IDiffJump | null;
+  onJumpDone?: () => void;
 }) {
   const t = useTranslations("shell");
   const lines = React.useMemo(() => parsePatch(file.patch), [file.patch]);
@@ -82,9 +92,44 @@ export function FileCard({
     ? commenting.comments.filter((c) => c.path === file.path).length
     : 0;
 
+  const headerRef = React.useRef<HTMLDivElement>(null);
+  const jumpRowRef = React.useRef<HTMLDivElement>(null);
+  const [markedJump, setMarkedJump] = React.useState<IDiffJump | null>(null);
+  // The pending jump counts too, so that the row has its ref before the effect scrolls to it.
+  const jumpLine = (jump ?? markedJump)?.line ?? null;
+
+  React.useEffect(() => {
+    const header = headerRef.current;
+
+    if (!jump || !isOpen || !header) {
+      return;
+    }
+
+    header.focus({ preventScroll: true });
+    // To the middle of the window, where the sticky headers can't hide it.
+    (jumpRowRef.current ?? header).scrollIntoView({ block: "center" });
+    setMarkedJump(jump);
+    onJumpDone?.();
+  }, [jump, isOpen, onJumpDone]);
+
+  // Apart from the effect above, which `onJumpDone` ends at once by clearing the jump.
+  React.useEffect(() => {
+    if (!markedJump) {
+      return;
+    }
+
+    const timer = setTimeout(() => {
+      setMarkedJump(null);
+    }, JUMP_MARK_MS);
+
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [markedJump]);
+
   return (
-    <div style={s.fileCard}>
-      <div onClick={onToggle} style={s.fileHeader}>
+    <div style={fileCardFor(markedJump !== null)}>
+      <div ref={headerRef} tabIndex={-1} onClick={onToggle} style={s.fileHeader}>
         <Icon.ChevronRight size={13} style={chevronFor(isOpen)} />
         <Icon.FileText size={14} style={s.fileIcon} />
         <span className="mono" style={s.filePath}>
@@ -126,6 +171,8 @@ export function FileCard({
                 commenting={commenting}
                 notes={getNotesForLine(ln, notesByKey)}
                 isNoteContentVisible={notes?.isContentVisible}
+                rowRef={jumpLine !== null && ln.newNo === jumpLine ? jumpRowRef : undefined}
+                isMarked={markedJump !== null && markedJump.line !== null && ln.newNo === markedJump.line}
               />
             ))
           )}

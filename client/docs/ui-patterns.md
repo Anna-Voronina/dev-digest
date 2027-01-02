@@ -56,8 +56,8 @@ An editor tab saved with a Save button confirms with a success toast (`useToast`
   - `variant="error"` is announced at once. Copy `app/skills/_components/InjectionPanel` (detected prompt injection; a skill that wasn't checked gets `warning`).
 - **A skill's injection check next to its name:** `app/_components/InjectionBadge`. A passed check shows only with `shouldShowClean`.
 - **A quiet note:** one line of small muted text, as in `pr/DiffTab` (no review yet).
-- **A note about a block or a section:** a short text with an `Info` icon, as in `blast/CollapsibleBlock` (`note`) and `app/settings/[section]/_components/SettingsView/_components/SettingsModels`.
-- **A footer of a card or block:** a `border-t` line on `bg-bg-surface`. Copy `ConventionCard` or `blast/CollapsibleBlock`.
+- **A note about a block or a section:** a short text with an `Info` icon, as in `pr/CollapsibleBlock` (`note`) and `app/settings/[section]/_components/SettingsView/_components/SettingsModels`.
+- **A footer of a card or block:** a `border-t` line on `bg-bg-surface`. Copy `ConventionCard` or `pr/CollapsibleBlock`.
 
 ## Dialogs, menus and confirmations
 
@@ -111,10 +111,10 @@ An editor tab saved with a Save button confirms with a success toast (`useToast`
 
 - **A card on the PR Overview tab:** `Card` with a `SectionLabel` title, and its badge or buttons in `right`. Copy `pr/IntentCard`, except for how it shows a failed load.
 - **A list cut with "N more" and "Show fewer":** `blast/ExpandableList`, as in `blast/PriorPulls/_components/PriorPullRow`.
-- **A block that starts closed:** `blast/CollapsibleBlock`, with an icon, title, count and optional note.
+- **A block that starts closed:** `pr/CollapsibleBlock`, with an icon, title, count and optional note.
 - **A row that opens:** the header is a `button` with `aria-expanded`. Copy `blast/BlastSymbolRow` or `pr/DiffTab/_components/DiffGroup`.
 - **Separators:** a `border-border` line between the sections of a card.
-- **A count next to a heading or block title:** `Badge`, as in `blast/CollapsibleBlock` and `app/agents/[id]/_components/AgentEditor/_components/SkillsTab`.
+- **A count next to a heading or block title:** `Badge`, as in `pr/CollapsibleBlock` and `app/agents/[id]/_components/AgentEditor/_components/SkillsTab`.
 - **A count on a tab:** the `count` of `Tabs`, as in `ConventionTabsList`.
 - **Findings by severity:** `FindingsSummary` from `components/findings-summary`.
 - **A list the user checks, orders and saves in an editor tab:** `app/_components/ContextTab`, one component for the agent and skill editors, with a filter that turns reordering off, Save and Discard, and a preview drawer.

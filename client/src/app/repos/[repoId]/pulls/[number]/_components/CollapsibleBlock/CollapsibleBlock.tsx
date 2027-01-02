@@ -1,4 +1,4 @@
-/* CollapsibleBlock — a bordered block of the card that starts closed: a header with
+/* CollapsibleBlock — a bordered block of a card that starts closed: a header with
    an icon, a title and a count, then its content and an optional note below it. */
 "use client";
 

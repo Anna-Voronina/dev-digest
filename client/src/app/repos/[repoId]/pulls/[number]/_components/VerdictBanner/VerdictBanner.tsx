@@ -1,5 +1,6 @@
 /* VerdictBanner — ported from findings.jsx.
-   request_changes / approve / comment + summary + finding/blocker counts + score. */
+   request_changes / approve / comment + summary + finding/blocker counts + score.
+   A missing verdict or score is left out. `isPlain` drops the box, inside a card. */
 "use client";
 
 import React from "react";
@@ -18,8 +19,10 @@ export function VerdictBanner({
   blockers,
   agentName,
   run,
+  isPlain,
+  scoreFooter,
 }: {
-  verdict: Verdict;
+  verdict: Verdict | null;
   summary: string | null;
   score: number | null;
   findingsCount: number;
@@ -27,18 +30,24 @@ export function VerdictBanner({
   agentName?: string | null;
   /** Cost + tokens of the run that produced this review; row omitted when absent. */
   run?: { costUsd: number | null; tokensIn: number | null; tokensOut: number | null } | null;
+  /** Without the border, background and padding, and with a smaller verdict. */
+  isPlain?: boolean;
+  /** Stands under the score, or in its place without one. */
+  scoreFooter?: React.ReactNode;
 }) {
   const t = useTranslations("prReview");
-  const meta = VERDICT_META[verdict] ?? VERDICT_META.comment;
-  const VIcon = Icon[meta.icon];
+  const meta = verdict ? (VERDICT_META[verdict] ?? VERDICT_META.comment) : null;
+  const VIcon = meta ? Icon[meta.icon] : null;
   return (
-    <div style={s.wrap}>
-      <div style={s.iconBox(meta.bg, meta.c)}>
-        <VIcon size={22} />
-      </div>
+    <div style={isPlain ? s.plain : s.wrap}>
+      {meta && VIcon && (
+        <div style={s.iconBox(meta.bg, meta.c)}>
+          <VIcon size={22} />
+        </div>
+      )}
       <div style={s.main}>
         <div style={s.titleRow}>
-          <span style={s.label(meta.c)}>{t(`verdict.${meta.labelKey}`)}</span>
+          {meta && <span style={s.label(meta.c, isPlain)}>{t(`verdict.${meta.labelKey}`)}</span>}
           <Badge color="var(--text-secondary)">
             {t("verdict.findingsCount", { count: findingsCount })}
             {blockers > 0 ? t("verdict.blockers", { count: blockers }) : ""}
@@ -49,7 +58,7 @@ export function VerdictBanner({
             </Badge>
           )}
         </div>
-        {summary && <p style={s.summary}>{summary}</p>}
+        {summary && <p style={isPlain ? s.plainSummary : s.summary}>{summary}</p>}
         {run && (
           <div style={s.costRow}>
             <span>{t("verdict.cost")}</span>
@@ -57,10 +66,15 @@ export function VerdictBanner({
           </div>
         )}
       </div>
-      {score != null && (
+      {(score != null || scoreFooter) && (
         <div style={s.scoreCol}>
-          <CircularScore score={score} size={52} stroke={5} />
-          <span style={s.scoreLabel}>{t("verdict.prScore")}</span>
+          {score != null && (
+            <>
+              <CircularScore score={score} size={52} stroke={5} />
+              <span style={s.scoreLabel}>{t("verdict.prScore")}</span>
+            </>
+          )}
+          {scoreFooter}
         </div>
       )}
     </div>

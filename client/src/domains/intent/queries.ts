@@ -1,4 +1,4 @@
-import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
+import { queryOptions, useQuery, useQueryClient, type InvalidateOptions } from "@tanstack/react-query";
 import { fetchPrIntent } from "./service";
 
 /** How often the state is reloaded while the server prepares an intent. */
@@ -26,7 +26,7 @@ export function usePrIntent(prId: string | null) {
 export function useInvalidatePrIntent(prId: string | null) {
   const queryClient = useQueryClient();
 
-  return () => {
-    return queryClient.invalidateQueries({ queryKey: getPrIntentQueryOptions(prId).queryKey });
+  return (options?: InvalidateOptions) => {
+    return queryClient.invalidateQueries({ queryKey: getPrIntentQueryOptions(prId).queryKey }, options);
   };
 }

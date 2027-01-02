@@ -4,6 +4,7 @@ import { Button, Icon } from "@devdigest/ui";
 import type { PrFile, SmartDiffRole } from "@devdigest/shared";
 import { DiffViewer, useOpenFiles, type DiffCommentApi, type IDiffNotes } from "@/components/diff-viewer";
 import { COLLAPSED_ROLES, SMART_DIFF_ROLE_META } from "@/domains/reviews/constants";
+import type { IDiffJump } from "@/domains/reviews/types";
 
 interface IDiffGroupProps {
   role: SmartDiffRole;
@@ -13,17 +14,40 @@ interface IDiffGroupProps {
   pathsWithFindings: Set<string>;
   /** The header stays this far from the top while its group scrolls by. */
   stickyTop: number;
+  jump?: IDiffJump | null;
+  onJumpDone?: () => void;
 }
 
 /**
  * One role's header and, while open, its files. An empty group can't be opened.
  * The button at the end of the header opens or closes all of the group's files.
  */
-export function DiffGroup({ role, files, commenting, notes, pathsWithFindings, stickyTop }: IDiffGroupProps) {
+export function DiffGroup({
+  role,
+  files,
+  commenting,
+  notes,
+  pathsWithFindings,
+  stickyTop,
+  jump,
+  onJumpDone,
+}: IDiffGroupProps) {
   const t = useTranslations("prReview");
   const [isOpen, setIsOpen] = React.useState(!COLLAPSED_ROLES.includes(role));
+  // Only a jump to one of this group's files: the file can still move here when the groups reload.
+  const hasJumpFile = files.some((file) => {
+    return file.path === jump?.path;
+  });
+  const ownJump = jump && hasJumpFile ? jump : null;
   // Kept here, so the files stay as they were after closing and opening the group.
-  const openFiles = useOpenFiles();
+  const openFiles = useOpenFiles(false, ownJump);
+  const [handledJump, setHandledJump] = React.useState<IDiffJump | null>(null);
+
+  if (ownJump && ownJump !== handledJump) {
+    setHandledJump(ownJump);
+    setIsOpen(true);
+  }
+
   const groupRef = React.useRef<HTMLDivElement>(null);
   const headerRef = React.useRef<HTMLDivElement>(null);
 
@@ -106,7 +130,14 @@ export function DiffGroup({ role, files, commenting, notes, pathsWithFindings, s
 
       {isExpanded && (
         <div className="mt-2.5">
-          <DiffViewer files={files} commenting={commenting} notes={notes} openFiles={openFiles} />
+          <DiffViewer
+            files={files}
+            commenting={commenting}
+            notes={notes}
+            openFiles={openFiles}
+            jump={ownJump}
+            onJumpDone={onJumpDone}
+          />
         </div>
       )}
     </div>

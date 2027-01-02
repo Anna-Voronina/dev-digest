@@ -320,3 +320,34 @@ describe("IntentCard", () => {
     expect(screen.queryByRole("alert") !== null).toBe(isShown);
   });
 });
+
+describe("IntentCard — the notes it shares with the PR Brief card", () => {
+  it("says that a saved intent is outdated in a warning without a button (AC-61)", async () => {
+    stubApi(() => respondJson({ ...READY, is_outdated: true }));
+    renderWithProviders(<IntentCard prId="pr-1" />);
+
+    const note = await screen.findByRole("note");
+
+    expect(note).toHaveTextContent("The PR has changed since this intent was generated.");
+    expect(within(note).queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("says in the title row that the intent is being updated, to screen readers too (AC-62)", async () => {
+    stubApi(
+      () => respondJson(READY),
+      () => new Promise<Response>(() => {}),
+    );
+    renderWithClient(createQueryClient());
+    await screen.findByText(INTENT.summary);
+    const status = getCard().getByRole("status");
+    expect(status).toBeEmptyDOMElement();
+
+    fireEvent.click(getCard().getByRole("button", { name: getCardMessage("regenerate") }));
+
+    await waitFor(() => {
+      expect(status).toHaveTextContent("Updating the intent…");
+    });
+    expect(status.parentElement).toContainElement(getCard().getByRole("button", { name: getCardMessage("regenerate") }));
+    expect(screen.getByText(INTENT.summary)).toBeInTheDocument();
+  });
+});

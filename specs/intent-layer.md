@@ -106,7 +106,7 @@ For the steps of a run, see [life of a review run](../server/docs/review-run-lif
 
 ## On the PR page
 
-- The Intent card is at the top of the Overview tab. It shows the summary, both scope lists, the confidence, the sources and the missing context. At low confidence, it also says why.
+- The Intent card is on the Overview tab, at the place that AC-1 of the [PR Brief](2026-12-30-pr-brief.md#overview-tab) sets. It shows the summary, both scope lists, the confidence, the sources and the missing context. At low confidence, it also says why.
 - It has a button to generate or regenerate the intent, and says when the PR has changed since the intent was generated. That is judged from the PR data saved in the app.
 - For the tag on findings, see [Agent runs tab](../client/specs/agent-runs-tab.md#out-of-scope-findings).
 - The run details show the intent that went into the prompt.
@@ -137,6 +137,7 @@ It's optional and added in Settings → API Keys. It is checked before it's save
 |---|---|
 | The intent model's provider | title, description (without HTML comments), changed file names, hunk headers with the code on those lines, texts of the read issues, documents and tickets, and names of the missing sources |
 | The review agent's provider | what a review sends anyway (see [review context](../server/README.md#review-context-non-obvious)), plus the summary and scope lists, which can repeat what the sources say |
+| The "Risk Brief" model's provider | when the user generates a [PR Brief](2026-12-30-pr-brief.md#what-the-model-gets): the summary, scope lists and confidence of the saved intent, also when it's outdated, and whether it is |
 | GitHub | issue numbers and file paths to read |
 | Linear | ticket IDs to read |
 

@@ -1,8 +1,8 @@
 import { z } from 'zod';
 
 /**
- * PR Brief building blocks: Intent, Blast radius, Risks, PR History,
- * Smart Diff. Composed into PrBrief.
+ * Contracts of a PR's Overview and Files changed: Intent, Blast radius, Risks,
+ * PR History, Smart Diff and PR Brief.
  */
 
 // ---- Intent ----
@@ -86,8 +86,11 @@ export type BlastRadius = z.infer<typeof BlastRadius>;
 export const RiskSeverity = z.enum(['high', 'medium', 'low']);
 export type RiskSeverity = z.infer<typeof RiskSeverity>;
 
+export const RiskKind = z.enum(['security', 'db_migration', 'breaking_api', 'perf', 'deps', 'other']);
+export type RiskKind = z.infer<typeof RiskKind>;
+
 export const Risk = z.object({
-  kind: z.string(),
+  kind: RiskKind,
   title: z.string(),
   explanation: z.string(),
   severity: RiskSeverity,
@@ -151,11 +154,84 @@ export const SmartDiff = z.object({
 });
 export type SmartDiff = z.infer<typeof SmartDiff>;
 
-// ---- Composed PR Brief (pr_brief.json) ----
+// ---- PR Brief ----
+export const ReviewFocusItem = z.object({
+  file: z.string(),
+  /** A line of the new version, or for a file of the Blast Radius map a line at `indexed_sha`. */
+  line: z.number().int(),
+  reason: z.string(),
+});
+export type ReviewFocusItem = z.infer<typeof ReviewFocusItem>;
+
+/** What the PR does and why, its risks, and which lines to read first. */
 export const PrBrief = z.object({
-  intent: Intent,
-  blast: BlastRadius,
-  risks: Risks,
-  history: PrHistory,
+  summary: z.string(),
+  risks: z.array(Risk),
+  review_focus: z.array(ReviewFocusItem),
 });
 export type PrBrief = z.infer<typeof PrBrief>;
+
+export const BriefInput = z.enum([
+  'intent',
+  'blast',
+  'description',
+  'issue',
+  'files',
+  'line_ranges',
+  'callers',
+  'document',
+]);
+export type BriefInput = z.infer<typeof BriefInput>;
+
+export const BriefGapReason = z.enum([
+  'missing',
+  'incomplete',
+  'outdated',
+  'shortened',
+  'left_out',
+  'too_large',
+  'empty',
+]);
+export type BriefGapReason = z.infer<typeof BriefGapReason>;
+
+/** An input that the model didn't get, or not completely. */
+export const BriefGap = z.object({
+  input: BriefInput,
+  reason: BriefGapReason,
+  /** "#12" for an issue, the path for a document, otherwise null. */
+  label: z.string().nullable(),
+  /** How many of `total` files are covered; null where counting makes no sense. */
+  included: z.number().int().nullable(),
+  total: z.number().int().nullable(),
+});
+export type BriefGap = z.infer<typeof BriefGap>;
+
+/** A saved brief, with what it was generated from and what it cost. */
+export const PrBriefRecord = PrBrief.extend({
+  /** How many the model named, before any check. */
+  risks_named: z.number().int(),
+  review_focus_named: z.number().int(),
+  gaps: z.array(BriefGap),
+  /** The files of this brief that are only in the Blast Radius map. */
+  map_files: z.array(z.string()),
+  /** The PR's newest commit when the brief was generated. */
+  head_sha: z.string(),
+  /** The commit of the map's lines; null when unknown. */
+  indexed_sha: z.string().nullable(),
+  provider: z.string(),
+  model: z.string(),
+  tokens_in: z.number().int().nullable(),
+  tokens_out: z.number().int().nullable(),
+  cost_usd: z.number().nullable(),
+  /** ISO date. */
+  generated_at: z.string(),
+});
+export type PrBriefRecord = z.infer<typeof PrBriefRecord>;
+
+/** Response of `GET` and `POST /pulls/:id/brief`. */
+export const PrBriefState = z.object({
+  brief: PrBriefRecord.nullable(),
+  is_outdated: z.boolean(),
+  is_generating: z.boolean(),
+});
+export type PrBriefState = z.infer<typeof PrBriefState>;

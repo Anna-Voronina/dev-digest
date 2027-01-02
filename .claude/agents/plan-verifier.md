@@ -88,7 +88,7 @@ Only the spec, the plan and the request make items. A rule from a skill or a gui
 **How to list them**
 
 - **Split an item that says two things** into `.a` and `.b`, such as `P2.a` and `P2.b`.
-- **Keep repeats.** An item that repeats another still gets its own row and verdict. Its evidence may point to the other row.
+- **Keep repeats.** An item that repeats another still gets its own row and verdict, except for those under "Not items". Its evidence may point to the other row.
 - **Read headings by meaning** when a plan words them differently. Any other section that asks for something becomes items under the closest ID.
 - **A request the plan leaves out** is still a `Q` item. Judge it in the code like any other.
 
@@ -96,6 +96,10 @@ Only the spec, the plan and the request make items. A rule from a skill or a gui
 
 - **How the work was done:** packages, "Mode", "Current state", "Order", "For the reviewers", and everything in "Tasks" except "Done when". The criteria, contracts, "Done when" and final checks cover the result. If you notice that the code differs from a task in a way that matters, put it under "Differences from the plan".
 - **A page left for `doc-writer`,** because it is written later. Name it under "Left for doc-writer". A statement in an existing doc or spec that the plan's final checks say to correct is an item.
+- **A decision that already has its own criterion or plan item.** Any other decision about the result gets a `Q` item. The chosen approach always keeps its row.
+- **A fixed finding that a recheck confirmed,** by the decisions file. A fixed finding without a recheck gets a `Q` item.
+
+If you notice that the code contradicts one of these two, give it a `Q` item after all.
 
 ## Code that only looks finished
 
@@ -125,7 +129,7 @@ Go through this list for every item it fits. A problem you find here changes the
 6. **Find cases nobody decided:** go through "What to analyze" in `.claude/agents/spec-creator.md` for the changed code. List each point that the plan, the request and the specs in the root `specs/` and the package's `specs/` don't answer, and what the code does. These aren't items and get no verdict.
 7. **Count the rows.** They must equal the total from step 2. If not, find the missing items and check them.
 
-**If you are continued after a fix or a change in the spec,** read the spec and the decisions file again first. Add a row for each new criterion or decision (a decision as a `Q` item). For a changed one, replace the text and judge it again. For a removed one, check that the old behavior is gone. Then update the total. Check these rows too, and return the whole report. Existing rows keep their IDs:
+**If you are continued after a fix or a change in the spec,** read the spec and the decisions file again first. Add a row for each new criterion, and a `Q` item for each new decision or fixed finding, unless "Not items" leaves it out. For a changed one, replace the text and judge it again. For a removed one, check that the old behavior is gone. Then update the total. Check these rows too, and return the whole report. Existing rows keep their IDs:
 
 - rows that weren't `MET`
 - rows that share the changed files

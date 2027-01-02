@@ -6,7 +6,7 @@ import { Icon } from "@devdigest/ui";
 import type { ChangedSymbol } from "@devdigest/shared";
 import { BLAST_KIND_TEXT_CLASSES } from "@/domains/blast/constants";
 import { getSymbolKey } from "@/domains/blast/utils";
-import { CollapsibleBlock } from "../CollapsibleBlock";
+import { CollapsibleBlock } from "../../../CollapsibleBlock";
 
 interface IUncalledSymbolsProps {
   symbols: ChangedSymbol[];

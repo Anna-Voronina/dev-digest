@@ -1104,3 +1104,108 @@ describe.each(COMPOSERS)("DiffTab — an unsent $kind", ({ kind, openComposer })
     });
   }
 });
+
+describe("DiffTab — a jump to a file (AC-19)", () => {
+  /** jsdom has no scrollIntoView. Returns the elements that were scrolled to. */
+  function stubScroll(): Element[] {
+    const scrolled: Element[] = [];
+    Element.prototype.scrollIntoView = function recordScroll(this: Element) {
+      scrolled.push(this);
+    };
+    onTestFinished(() => {
+      Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+    });
+
+    return scrolled;
+  }
+
+  function renderJumping() {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const onJumpDone = vi.fn();
+    const buildTree = (jump: { path: string; line: number | null } | null) => {
+      return (
+        <QueryClientProvider client={queryClient}>
+          <NextIntlClientProvider locale={LOCALE} messages={loadMessages(LOCALE)} timeZone="UTC">
+            <DiffTab
+              prId="pr-1"
+              repoFullName="acme/api"
+              headSha="abc"
+              filesCount={FILES.length}
+              additions={247}
+              deletions={38}
+              files={FILES}
+              stickyTop={57}
+              jump={jump}
+              onJumpDone={onJumpDone}
+            />
+          </NextIntlClientProvider>
+        </QueryClientProvider>
+      );
+    };
+    const jump = { path: "README.md", line: 2 };
+    const view = render(buildTree(jump));
+
+    return {
+      onJumpDone,
+      jumpAgain: () => {
+        view.rerender(buildTree({ ...jump }));
+      },
+    };
+  }
+
+  function getTargetRow(): HTMLElement {
+    return screen.getByText("README.md line 2").parentElement!;
+  }
+
+  it("waits for the groups, then opens the closed Docs group and scrolls to the line", async () => {
+    const scrolled = stubScroll();
+    const server = stubApi();
+    let release = () => {};
+    server.delayed.set(
+      "/pulls/pr-1/smart-diff",
+      new Promise<void>((resolve) => {
+        release = resolve;
+      }),
+    );
+    const tab = renderJumping();
+    await flushScheduledUpdates();
+    expect(scrolled).toEqual([]);
+    expect(tab.onJumpDone).not.toHaveBeenCalled();
+
+    release();
+
+    await screen.findByText("README.md line 2");
+    expect(getGroup("Docs")).toHaveAttribute("aria-expanded", "true");
+    expect(getGroup("Boilerplate")).toHaveAttribute("aria-expanded", "false");
+    expect(scrolled).toEqual([getTargetRow()]);
+    expect(tab.onJumpDone).toHaveBeenCalledTimes(1);
+
+    // The same item again, after the user closed the group.
+    fireEvent.click(getGroup("Docs"));
+    tab.jumpAgain();
+
+    await waitFor(() => {
+      expect(scrolled).toHaveLength(2);
+    });
+    expect(scrolled[1]).toBe(getTargetRow());
+  });
+
+  it.each(["when the groups can't be loaded", "in Original order"])("scrolls to the line %s", async (state) => {
+    const scrolled = stubScroll();
+    const server = stubApi();
+
+    if (state === "in Original order") {
+      navigation.search = "tab=diff&order=original";
+    } else {
+      server.failing.add("/pulls/pr-1/smart-diff");
+    }
+
+    const tab = renderJumping();
+
+    await waitFor(() => {
+      expect(tab.onJumpDone).toHaveBeenCalled();
+    });
+    expect(screen.queryAllByRole("heading", { level: 3 })).toEqual([]);
+    expect(scrolled.at(-1)).toBe(getTargetRow());
+  });
+});

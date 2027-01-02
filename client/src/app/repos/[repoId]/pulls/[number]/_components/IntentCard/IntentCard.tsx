@@ -4,7 +4,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { Badge, Button, Card, CardEmptyState, ErrorState, SectionLabel, Skeleton } from "@devdigest/ui";
+import { Alert, Badge, Button, Card, CardEmptyState, ErrorState, SectionLabel, Skeleton } from "@devdigest/ui";
 import type { IntentConfidence } from "@devdigest/shared";
 import { useGeneratePrIntent, useIsGeneratingPrIntent, useLastPrIntentError } from "@/domains/intent/mutations";
 import { usePrIntent } from "@/domains/intent/queries";
@@ -52,19 +52,29 @@ export function IntentCard({ prId }: IIntentCardProps) {
   };
 
   return (
-    <section aria-label={t("block.intent")}>
-      <Card>
+    // Fills its grid cell, which can be as high as the Risk areas card beside it.
+    <section aria-label={t("block.intent")} className="flex flex-1 flex-col">
+      <Card style={{ flex: 1 }}>
         <SectionLabel
           icon="Target"
+          hasButtonHeight
           right={
-            intent && (
-              <div className="flex items-center gap-2">
+            // `relative` keeps the screen-reader text inside the title row.
+            <div className="relative flex items-center gap-2">
+              {intent && (
                 <Badge
                   color={CONFIDENCE_COLORS[intent.confidence].color}
                   bg={CONFIDENCE_COLORS[intent.confidence].bg}
                 >
                   {t(`intentCard.${CONFIDENCE_KEYS[intent.confidence]}`)}
                 </Badge>
+              )}
+              {/* Always in the card, so screen readers announce the text when an update starts.
+                  Without an intent, the empty state shows the same text. */}
+              <p role="status" className={isUpdating && !hasNoIntent ? "m-0 text-xs text-text-secondary" : "sr-only"}>
+                {isUpdating && t(hasNoIntent ? "intentCard.generating" : "intentCard.updating")}
+              </p>
+              {intent && (
                 <Button
                   kind="tertiary"
                   size="sm"
@@ -74,21 +84,12 @@ export function IntentCard({ prId }: IIntentCardProps) {
                   loading={isUpdating}
                   onClick={handleGenerate}
                 />
-              </div>
-            )
+              )}
+            </div>
           }
         >
           {t("block.intent")}
         </SectionLabel>
-
-        {/* Always in the card, so screen readers announce the text when an update starts.
-            Without an intent, the empty state shows the same text. */}
-        <p
-          role="status"
-          className={isUpdating && !hasNoIntent ? "m-0 mb-3 text-[13px] text-text-secondary" : "sr-only"}
-        >
-          {isUpdating && t(hasNoIntent ? "intentCard.generating" : "intentCard.updating")}
-        </p>
 
         {generationError && !isUpdating && (
           <p role="alert" className="m-0 mb-3 rounded-md bg-crit-bg px-3 py-2 text-[13px] text-crit [overflow-wrap:anywhere]">
@@ -96,7 +97,11 @@ export function IntentCard({ prId }: IIntentCardProps) {
           </p>
         )}
 
-        {state?.is_outdated && <p className="m-0 mb-3 text-[13px] text-warn">{t("intentCard.outdated")}</p>}
+        {state?.is_outdated && (
+          <div className="mb-3">
+            <Alert variant="warning">{t("intentCard.outdated")}</Alert>
+          </div>
+        )}
 
         {!state && !isError && (
           <div className="flex flex-col gap-2.5">

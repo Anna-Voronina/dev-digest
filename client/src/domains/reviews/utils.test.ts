@@ -1,6 +1,8 @@
 import { describe, it, expect } from "vitest";
 import type { FindingRecord, PrFile, ReviewRecord, SmartDiffGroup, SmartDiffRole } from "@devdigest/shared";
 import {
+  countBlockers,
+  findNewestReview,
   getDiffFindings,
   getPathsWithActiveFindings,
   groupFilesByRole,
@@ -126,5 +128,28 @@ describe("which findings still count", () => {
     expect(hasCompletedReview([])).toBe(false);
     expect(hasCompletedReview([createReview(false, [open])])).toBe(false);
     expect(hasCompletedReview([createReview(false, []), createReview(true, [])])).toBe(true);
+  });
+});
+
+describe("findNewestReview and countBlockers", () => {
+  it("takes the first review of any agent and skips summaries; the API returns the newest first", () => {
+    const summary: ReviewRecord = { ...createReview(true, []), id: "summary", kind: "summary" };
+    const newest: ReviewRecord = { ...createReview(true, []), id: "newest", agent_id: "other-agent" };
+    const older: ReviewRecord = { ...createReview(true, []), id: "older" };
+
+    expect(findNewestReview([summary, newest, older])).toBe(newest);
+    expect(findNewestReview([summary])).toBeNull();
+    expect(findNewestReview([])).toBeNull();
+  });
+
+  it("counts critical findings that weren't dismissed as blockers", () => {
+    const findings = [
+      createFinding("open", { severity: "CRITICAL" }),
+      createFinding("accepted", { severity: "CRITICAL", accepted_at: "2026-12-02T00:00:00Z" }),
+      createFinding("dismissed", { severity: "CRITICAL", dismissed_at: "2026-12-02T00:00:00Z" }),
+      createFinding("warning"),
+    ];
+
+    expect(countBlockers(findings)).toBe(2);
   });
 });

@@ -34,6 +34,8 @@ import { FeatureModelRepository } from '../modules/settings/repository.js';
 import { PullRepository } from '../modules/pulls/repository.js';
 import { IntentRepository } from '../modules/intent/repository.js';
 import { IntentService } from '../modules/intent/service.js';
+import { BlastRepository } from '../modules/blast/repository.js';
+import { BlastService } from '../modules/blast/service.js';
 import { readContainedFile } from './contained-read.js';
 import { FileSystemDocumentReader } from '../adapters/local-documents/index.js';
 import { MAX_DOCUMENT_BYTES } from '../modules/project-context/constants.js';
@@ -97,6 +99,7 @@ export class Container {
   private _pullRepo?: PullRepository;
   private _featureModels?: FeatureModelRepository;
   private _prIntent?: IntentService;
+  private _blast?: BlastService;
   private _repoIntel?: RepoIntel;
   private _depgraph?: DepGraph;
   private _tokenizer?: Tokenizer;
@@ -161,6 +164,19 @@ export class Container {
     return this._prIntent;
   }
 
+  /** The blast radius of a PR, for its card and for the PR brief. */
+  get blast(): BlastService {
+    this._blast ??= new BlastService({
+      prStore: new BlastRepository(this.db),
+      indexReader: this.repoIntel,
+      getGitHub: () => {
+        return this.github();
+      },
+    });
+
+    return this._blast;
+  }
+
   get codeIndex(): CodeIndex {
     if (this.overrides.codeIndex) return this.overrides.codeIndex;
     this._codeIndex ??= new RipgrepCodeIndex(this.git);
@@ -190,7 +206,7 @@ export class Container {
     return this._documentReader;
   }
 
-  /** The attached documents of an agent, as a review run reads them. */
+  /** The attached documents of one agent, for a review run, or of all enabled agents, for the PR brief. */
   get runDocuments(): RunDocumentsService {
     this._runDocuments ??= new RunDocumentsService({
       store: new ProjectContextRepository(this.db),

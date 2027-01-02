@@ -28,8 +28,8 @@
     "requestChanges": "Request changes",
     "approve": "Approve",
     "comment": "Comment",
-    "findingsCount": "{count} findings",
-    "blockers": " · {count} blockers",
+    "findingsCount": "{count, plural, one {# finding} other {# findings}}",
+    "blockers": " · {count, plural, one {# blocker} other {# blockers}}",
     "prScore": "PR SCORE",
     "cost": "RUN COST"
   },
@@ -56,7 +56,7 @@
     "cancelled": "cancelled",
     "running": "running",
     "findings": "{count} finding(s)",
-    "blockers": " · {count} blockers"
+    "blockers": " · {count, plural, one {# blocker} other {# blockers}}"
   },
   "smartDiff": {
     "coreLabel": "Core logic",

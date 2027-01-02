@@ -10,13 +10,10 @@ export const MODEL_TOTAL_TIMEOUT_MS = 90_000;
 export const MODEL_MAX_RETRIES = 1;
 export const MODEL_MAX_TOKENS = 8_000;
 
-export const MAX_READ_REFERENCES = 5;
-export const MAX_LISTED_REFERENCES = 20;
 export const MAX_SOURCE_CHARS = 8_000;
 export const MAX_DESCRIPTION_CHARS = 8_000;
 export const MAX_FILE_LIST_CHARS = 12_000;
 export const MAX_HUNK_CODE_CHARS = 80;
-export const MAX_LABEL_CHARS = 200;
 
 export const MAX_SUMMARY_CHARS = 300;
 export const MAX_SCOPE_ITEMS = 8;

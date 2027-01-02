@@ -240,7 +240,7 @@ sequenceDiagram
 
 - **Cost:** no extra model call, a warning when the total is high, and a size limit per document. The total itself has no limit - AC-13, AC-42, AC-53
 - **Security:** documents and their paths stay untrusted, and are read only inside the local copy. Symlinks are never documents - AC-5, AC-48, AC-49, AC-84
-- **Privacy:** the text of attached documents goes to the provider of the agent's model, and stays in the run's trace until the run is deleted - AC-48, AC-56
+- **Privacy:** the text of attached documents goes to the provider of the agent's model, and stays in the run's trace until the run is deleted - AC-48, AC-56. When the user generates a [PR Brief](2026-12-30-pr-brief.md#what-the-model-gets), the text of the documents attached to all enabled agents and to their active skills also goes to the provider of the "Risk Brief" model, by AC-32 there. It isn't kept in a trace, because a brief has no run
 - **Accessibility:** reordering works with the keyboard. Types, the marks of unusable documents, the token warning and the marks of invisible characters are written as text, not only as a color. The reason in a tooltip can also be read without a mouse - AC-3, AC-13, AC-34, AC-40, AC-80, AC-82
 
 ## Inputs and provenance
@@ -267,7 +267,7 @@ sequenceDiagram
   - **Context tabs and preview:** rows, order, counts, the agent's token total, "over 4K soft cap" and the sentence about agents that inherit a skill's documents. Different on purpose:
     - **Title:** "Project context" on both tabs. The design has "Project context to use" for the skill.
     - **Added:** tokens in every row, a total for a skill, Save and Discard, the documents of an agent's skills in the same list, with a text that names the skill, marks for unusable documents, and separate states for "no documents" and "no match".
-    - **Left out:** the "Serializes as" box, because it groups paths by type and a review uses the order of the list. "Injected … into every run" too, because documents go only into reviews of their own repository.
+    - **Left out:** the "Serializes as" box, because it groups paths by type and a review uses the order of the list. "Injected … into every run" too, because documents go only into reviews and PR Briefs of their own repository.
     - **Dragging:** only attached rows, as on the Skills tab.
     - **Preview button:** only an icon on both tabs. The design has the word "Preview" on the agent's tab.
     - **Counter:** "N of M attached" on both tabs. The design has "N attached" on the skill's tab.
@@ -317,3 +317,4 @@ The spec was first approved on 2026-12-29. The changes of that day came from the
 - 2026-12-30 - changed AC-82 - "Raw" shows one mark with a count for a repeated invisible character, and `</untrusted` as it is in the file - the old text asked for one mark each, and for exactly what a review sends
 - 2026-12-30 - changed AC-41 - a skill's document that a review can't use is dimmed, unless it is attached to the agent itself - the verification compared the spec with the built code, and AC-41 had no exception
 - 2026-12-30 - changed AC-43, AC-84, AC-88, AC-89, added five known limits - the rare cases in which these criteria don't hold are named - the verification compared the spec with the built code, and the user accepted these cases
+- 2026-12-31 - changed "Privacy" and "Design sources", no criterion - attached documents also go to the "Risk Brief" model when the user generates a brief - the [PR Brief](2026-12-30-pr-brief.md) uses them, and the old texts named only reviews

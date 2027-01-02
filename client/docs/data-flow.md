@@ -32,6 +32,7 @@ Requests with a new query key use `src/domains/<domain>/` instead of `src/lib/ho
 | `["agent-skills", agentId]` | an agent's skills, in prompt order | no |
 | `["conventions", repoId]` | convention candidates and the last scan | no |
 | `["pr-intent", prId]` | the PR's intent, and whether it is outdated or being prepared | every 4 seconds while `is_generating` is true |
+| `["pr-brief", prId]` | the PR's brief, and whether it is outdated or being generated | every 4 seconds while `is_generating` is true, when the browser tab becomes visible again, and when the title, description or newest commit on the page changes. Always stale, so it also reloads when the Overview tab opens. It is read without a network too |
 | `["project-context", repoId, "documents"]` | the repository's documents with their tokens and agent counts, the commit of the local copy and the search pattern | every 5 seconds while `is_cloned` is false and the page or an open Context tab shows it. Also stale at once, so it reloads when a component that reads it mounts |
 | `["project-context", repoId, "text", path]` | one document's text | no, stale at once |
 | `["project-context", repoId, "attachments"]` | the documents of every agent and skill in this repository | no, stale at once |
@@ -43,6 +44,7 @@ Requests with a new query key use `src/domains/<domain>/` instead of `src/lib/ho
 | Start a review | `pr-active-runs`, `reviews`, `pr-intent` |
 | All active runs end | `pr-active-runs`, `pr-runs`, `reviews`, `pr-intent`, and `pull`, because the review also refreshes the PR. A new commit comes with `pull`, and with it new groups |
 | Generate the intent | `pr-intent` (set from the response; reloaded when it fails), `pull` when it succeeds, because the server also refreshes the PR |
+| Generate the brief | `pr-brief` (set from the response; reloaded when it fails), then `pull` and, once that reload has ended, also when it failed, `pr-intent`. Both after a success and after a failure, because the server refreshes the PR at the start of a generation, so also before one that fails, but not when it refused the request or never got it; the intent is compared with the saved PR, which the reload of `pull` updates. After a failure these two reloads show no toast, and the button doesn't wait for them. The PR page owns the generation, so its error stays on every tab until a new one starts or the page shows a brief that was generated after the failed request started (the server saves it also when the connection broke); after the user leaves the page, it is kept for 5 minutes |
 | Accept or dismiss a finding | `reviews` |
 | Delete a run | `pr-runs`, `reviews` |
 | Delete a review | `reviews` |
@@ -90,8 +92,8 @@ A repository opened by its address (`/repos/:repoId/...`) becomes the active one
 
 ## Errors
 
-- A failed action shows a toast, unless its page shows the error itself: such a mutation sets `meta.showsOwnError` (`src/lib/mutation-errors.ts`). Today the conventions scan, the intent card, the index rebuild, the re-sync and the saves of attached documents do.
-- A failed load shows a toast only if the API can't be reached or returns a 5xx error. Other errors, such as 404, are left to the component. A query whose component shows every error itself sets `meta.showsOwnError` too and never shows a toast. Today the prior PRs and the three project context queries do. A single reload can be silent too: pass `SILENT_RELOAD_OPTIONS` to it, as the reload of `repos` after a failed rebuild and the reload of the maps after the time limit do.
+- A failed action shows a toast, unless its page shows the error itself: such a mutation sets `meta.showsOwnError` (`src/lib/mutation-errors.ts`). Today the conventions scan, the intent card, the brief generation, the index rebuild, the re-sync and the saves of attached documents do.
+- A failed load shows a toast only if the API can't be reached or returns a 5xx error. Other errors, such as 404, are left to the component. A query whose component shows every error itself sets `meta.showsOwnError` too and never shows a toast. Today the prior PRs, the brief and the three project context queries do. A single reload can be silent too: pass `SILENT_RELOAD_OPTIONS` to it, as the reload of `repos` after a failed rebuild and the reload of the maps after the time limit do.
 - Errors inside a review run arrive through the live log and also show a toast.
 
 ## State in the URL

@@ -1,3 +1,7 @@
+import type { SmartDiffRole } from '@devdigest/shared';
+import { AppError } from '../../platform/errors.js';
+import { CLASSIFICATION_RULES } from './constants.js';
+
 /** One `kind='review'` review row, as the PR-list FINDINGS rollup consumes it. */
 export interface ReviewRoundRow {
   id: string;
@@ -40,4 +44,74 @@ export function findLatestRoundReviewIds(
   });
 
   return new Set(pickLatestRoundReviewIds(agentReviews));
+}
+
+// ---------- Text ----------
+
+/** Cut by whole characters: half an emoji can't be saved. */
+export function cutText(text: string, maxChars: number): string {
+  if (text.length <= maxChars) {
+    return text;
+  }
+
+  return Array.from(text.slice(0, maxChars * 2))
+    .slice(0, maxChars)
+    .join('');
+}
+
+/**
+ * Cut a text that is too long after a whole word and mark the cut with "…", which
+ * counts towards the limit. A very long word is cut in the middle.
+ */
+export function cutAtWord(text: string, maxChars: number): string {
+  if (cutText(text, maxChars) === text) {
+    return text;
+  }
+
+  const short = cutText(text, maxChars - 1);
+  const lastSpace = short.lastIndexOf(' ');
+  const isInsideWord = text[short.length] !== ' ';
+  const end = isInsideWord && lastSpace >= short.length / 2 ? lastSpace : short.length;
+
+  return `${short.slice(0, end).replace(/[\s,;:]+$/, '')}…`;
+}
+
+/** Plain one-line text that the database accepts. */
+export function cleanText(text: string, maxChars: number): string {
+  const plain = text
+    .replace(/[\p{Cc}\p{Cs}]/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  return cutAtWord(plain, maxChars);
+}
+
+// ---------- Errors ----------
+
+/**
+ * An error as it may appear in a log or an answer: our own message, or else only
+ * the name and status, because a provider's message can quote a key or the input.
+ */
+export function describeError(error: unknown): string {
+  if (error instanceof AppError) {
+    return error.message;
+  }
+
+  const name = error instanceof Error ? error.name : 'unknown error';
+  const status = (error as { status?: unknown } | null)?.status;
+
+  return typeof status === 'number' ? `${name}, status ${status}` : name;
+}
+
+// ---------- Files ----------
+
+/** The role of a changed file, decided by its path alone. */
+export function classifyFile(path: string): SmartDiffRole {
+  const matchingRule = CLASSIFICATION_RULES.find((rule) => {
+    return rule.patterns.some((pattern) => {
+      return pattern.test(path);
+    });
+  });
+
+  return matchingRule?.role ?? 'core';
 }

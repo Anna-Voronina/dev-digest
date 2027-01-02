@@ -13,6 +13,7 @@ import { usePrComments, useCreatePrComment, usePrReviews, useFindingAction } fro
 import { notify } from "@/lib/toast";
 import { SEVERITY_MARK_KEYS } from "@/domains/reviews/constants";
 import { useDiffOrder } from "@/domains/reviews/hooks/useDiffOrder";
+import type { IDiffJump } from "@/domains/reviews/types";
 import {
   getDiffFindings,
   getPathsWithActiveFindings,
@@ -39,6 +40,9 @@ interface DiffTabProps {
   canComment?: boolean;
   /** How far from the top a group's header stays while scrolling: the PR header's height. */
   stickyTop: number;
+  /** A file to open and scroll to, from another tab. */
+  jump?: IDiffJump | null;
+  onJumpDone?: () => void;
 }
 
 export function DiffTab({
@@ -51,6 +55,8 @@ export function DiffTab({
   files,
   canComment,
   stickyTop,
+  jump,
+  onJumpDone,
 }: DiffTabProps) {
   const t = useTranslations("prReview");
   const { order, setOrder } = useDiffOrder();
@@ -172,9 +178,11 @@ export function DiffTab({
           notes={notes}
           pathsWithFindings={pathsWithFindings}
           stickyTop={stickyTop}
+          jump={jump}
+          onJumpDone={onJumpDone}
         />
       ) : (
-        <DiffViewer files={files} commenting={commenting} notes={notes} />
+        <DiffViewer files={files} commenting={commenting} notes={notes} jump={jump} onJumpDone={onJumpDone} />
       )}
     </section>
   );

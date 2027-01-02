@@ -2,6 +2,7 @@
    pass the result in to control the files from outside, such as with a "collapse all". */
 import React from "react";
 import type { PrFile } from "@/lib/types";
+import type { IDiffJump } from "@/domains/reviews/types";
 import { AUTO_EXPAND_MAX_LINES } from "./constants";
 
 export interface IOpenFiles {
@@ -11,9 +12,19 @@ export interface IOpenFiles {
   setFilesOpen: (files: PrFile[], isOpen: boolean) => void;
 }
 
-export function useOpenFiles(isExpandedByDefault = false): IOpenFiles {
+/** A new `jump` opens its file, also a long one or one the user closed. */
+export function useOpenFiles(isExpandedByDefault = false, jump: IDiffJump | null = null): IOpenFiles {
   // Only the files the user opened or closed; the rest follow the default.
   const [choicesByPath, setChoicesByPath] = React.useState<ReadonlyMap<string, boolean>>(() => new Map());
+  const [handledJump, setHandledJump] = React.useState<IDiffJump | null>(null);
+
+  // Set while rendering, so the file is already open when its card mounts.
+  if (jump && jump !== handledJump) {
+    setHandledJump(jump);
+    setChoicesByPath((previousChoices) => {
+      return new Map(previousChoices).set(jump.path, true);
+    });
+  }
 
   const isFileOpen = (file: PrFile) => {
     const isOpenByDefault = isExpandedByDefault || file.additions + file.deletions <= AUTO_EXPAND_MAX_LINES;

@@ -1,8 +1,9 @@
 {
   "block": {
+    "brief": "PR Brief",
     "intent": "Intent",
     "blast": "Blast radius",
-    "risks": "Risks",
+    "risks": "Risk areas",
     "history": "PR history"
   },
   "intentCard": {
@@ -56,5 +57,115 @@
     "blame": "blame",
     "noHistory": "No history available for this line.",
     "noCommits": "No commits found for this line."
+  },
+  "card": {
+    "emptyTitle": "No brief yet",
+    "emptyBody": "Generate a Why+Risk brief for this PR.",
+    "generate": "Generate brief",
+    "intentHint": "Generate the intent first for a better brief.",
+    "refresh": "Refresh brief",
+    "generating": "Generating the brief…",
+    "updating": "Updating the brief…",
+    "takesLong": "This can take a minute or two.",
+    "loadError": "Couldn't load the brief.",
+    "tryAgain": "Try again",
+    "generationFailed": "Couldn't generate the brief: {message}",
+    "outdated": "The PR has changed since this brief was generated.",
+    "cost": "BRIEF COST"
+  },
+  "risks": {
+    "noneValid": "{count, plural, one {The model named # risk, but none pointed to a file of this PR or its Blast Radius map. Try again.} other {The model named # risks, but none pointed to a file of this PR or its Blast Radius map. Try again.}}",
+    "kind": {
+      "security": "Security",
+      "db_migration": "Database migration",
+      "breaking_api": "Breaking API change",
+      "perf": "Performance",
+      "deps": "Dependencies",
+      "other": "Other risk"
+    },
+    "severity": {
+      "high": "High",
+      "medium": "Medium",
+      "low": "Low"
+    },
+    "moreFiles": "+{count, plural, one {# file} other {# files}}"
+  },
+  "focus": {
+    "title": "Review focus — read these first",
+    "none": "No starting point named.",
+    "noneValid": "{count, plural, one {The model named # item, but none pointed to a file or line of this PR or its Blast Radius map. Try again.} other {The model named # items, but none pointed to a file or line of this PR or its Blast Radius map. Try again.}}"
+  },
+  "notInDiff": {
+    "text": "File not in this PR's diff",
+    "announcement": "File not in this PR's diff: {path}",
+    "openOnGitHub": "Open on GitHub"
+  },
+  "gaps": {
+    "summary": "Missing or incomplete: {inputs}",
+    "title": "When this brief was generated:",
+    "group": {
+      "inputs": "Inputs",
+      "documents": "Documents"
+    },
+    "name": {
+      "intent": "intent",
+      "blast": "Blast Radius map",
+      "description": "description",
+      "issue": "linked issue",
+      "files": "files",
+      "lineRanges": "line ranges",
+      "callers": "caller files",
+      "documents": "{count, plural, =0 {documents} one {# document} other {# documents}}"
+    },
+    "entry": {
+      "intent": "Intent",
+      "blast": "Blast Radius map",
+      "description": "Description",
+      "issue": "Linked issue {label}",
+      "files": "Changed files",
+      "lineRanges": "Line ranges",
+      "callers": "Caller files",
+      "documents": "Attached documents"
+    },
+    "intent": {
+      "missing": "not generated yet",
+      "outdated": "outdated"
+    },
+    "blast": {
+      "missing": "not available",
+      "incomplete": "incomplete"
+    },
+    "description": {
+      "missing": "empty",
+      "shortened": "shortened",
+      "leftOut": "left out"
+    },
+    "issue": {
+      "missing": "couldn't be loaded",
+      "shortened": "shortened",
+      "leftOut": "left out"
+    },
+    "files": {
+      "missing": "none saved",
+      "shortened": "{included} of {total} files"
+    },
+    "lineRanges": {
+      "incomplete": "{included} of {total} files, GitHub sent no diff for the rest",
+      "shortened": "shortened, {included} of {total} files",
+      "leftOut": "left out"
+    },
+    "callers": {
+      "shortened": "shortened, {included} of {total} files",
+      "leftOut": "left out"
+    },
+    "document": {
+      "unreadable": "couldn't be read",
+      "missing": "not found",
+      "tooLarge": "too large",
+      "empty": "empty",
+      "shortened": "shortened",
+      "leftOut": "left out"
+    },
+    "other": "incomplete"
   }
 }

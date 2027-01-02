@@ -36,6 +36,11 @@ Paths are relative to `client/src/`. `[number]/` means `app/repos/[repoId]/pulls
 - [ ] **A click on another page can be lost** (`domains/project-context/hooks/useSelectedDocument.ts`). The hook writes the first document into `?doc=` by itself. If the user clicks another link just before the documents arrive, Next.js drops that navigation. A fix changes AC-18 of `specs/2026-12-29-project-context.md`. Found by reading the code, not reproduced. Left for now, decided on 2026-12-30.
 - [ ] **The error of a failed save can be out of view in "Attach the document"** (`app/repos/[repoId]/context/_components/DocumentsView/_components/AttachDialog`). The alert is at the top of the scrolling content, so in a long dialog it can be out of view next to the Save button in the footer. Scroll it into view, or show it in the footer. Left for now, decided on 2026-12-30.
 - [ ] **"Discard" can show an outdated list after a refused save** (`domains/project-context/mutations.ts`, `useSaveAttachments`). The attachments are loaded again only after a save that worked. If another window changed the list and the save is refused, "Discard" on the Context tab returns to the list from before that change. Load them again after a failed save too, and check that the unsaved changes and the error stay. Left for now, decided on 2026-12-30.
+- [ ] Without a network, "Generate intent" stays on its loading state forever: the mutation in `domains/intent/mutations.ts` waits for the network, although the API runs on the same computer. Give it `networkMode: "always"`, like `useResyncRepoIntel` in `lib/hooks/repo-intel.ts`.
+- [ ] **The outdated note of the intent or the brief can be missing** (`pulls/[number]/page.tsx`, `[number]/IntentCard`, `domains/intent/`). Found by reading the code, not reproduced. Left for now, decided on 2026-12-31.
+  - The intent is compared with the saved PR, but it is often loaded before `GET /pulls/:id` has saved a new commit: when a review ends, after the intent is generated, when the user comes back to a cached page, and when the network returns. The Intent card then shows no note until the next reload. Reload the intent when the title, description or newest commit on the page changes, as `usePrBrief` does. The order in `onRequestEnded` in `page.tsx` is then no longer needed.
+  - After a failed intent generation, only the intent is reloaded, although the server may have saved a new commit. The PR and the note of the brief stay old. Reload `pull` too, silently.
+- [ ] **"File not in this PR's diff" can stay under an item whose file is there** (`[number]/PrOverview`). This happens when the user clicks the item after a new brief arrived, but before the new list of files did. A second click opens the file. Show the message only while the file isn't in the list. Found by reading the code, not reproduced. Left for now, decided on 2026-12-31.
 
 ## 2. Safety net
 
@@ -110,6 +115,7 @@ Then the rest:
 - [ ] `ReviewRunAccordion`: take the delete button out of the clickable header. Pressing Enter on it also toggles the accordion.
 - [ ] `Drawer`: close on Escape, keep focus inside, and give the dialog a name.
 - [ ] `Modal`: close on Escape in the form dialogs too, without losing typed text.
+- [ ] The refresh button of the PR Brief card gets disabled while a brief is generated, so it loses the keyboard focus (`[number]/PrOverview/_components/PrBriefCard`). Keep it focusable with `aria-disabled` and ignore the click. Left for now, decided on 2026-12-31.
 
 ## 6. Tailwind and the UI kit
 
@@ -122,6 +128,8 @@ Then the rest:
   - severity and category tokens and badges → `app/_components/` or `domains/shared/`
 - [ ] The kit's README describes a `/showcase` route that doesn't exist: add the route or correct the README.
 - [ ] Give the kit's `Tabs` tab roles (`role="tablist"`, `role="tab"` with `aria-selected`) and arrow-key movement: screen readers now hear plain buttons on the agent and skill editors, the PR detail header, the run trace drawer and the Conventions tabs.
+- [ ] **Yellow and green text is hard to read in the light theme:** on `--bg-elevated`, `--warn` has a contrast of 3.2 and `--ok` of 3.8, below the 4.5 that small text needs. Give both a darker text color for the light theme, as `--accent-text` has, and use it where they color text, such as `IntentContent`, `FileNotInDiff` and `BriefGaps`.
+- [ ] `[number]/CollapsibleBlock` is shared by the Blast Radius and PR Brief cards, but takes its header classes from `BLAST_HEADER_CLASSES` in `domains/blast/constants.ts`, which `BlastSymbolRow` uses too. Give the constant a neutral name and place. Left for now, decided on 2026-12-31.
 
 ## 7. Contracts, text and names
 

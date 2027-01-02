@@ -4,7 +4,7 @@
    and are re-exported alongside these from hooks/index.ts. */
 "use client";
 
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient, type InvalidateOptions } from "@tanstack/react-query";
 import { api } from "../api";
 import type {
   Settings,
@@ -127,7 +127,7 @@ export function usePullDetail(prId: string | number | null | undefined) {
 export function useInvalidatePullDetail(prId: string | null) {
   const queryClient = useQueryClient();
 
-  return () => {
-    return queryClient.invalidateQueries({ queryKey: getPullDetailQueryKey(prId) });
+  return (options?: InvalidateOptions) => {
+    return queryClient.invalidateQueries({ queryKey: getPullDetailQueryKey(prId) }, options);
   };
 }

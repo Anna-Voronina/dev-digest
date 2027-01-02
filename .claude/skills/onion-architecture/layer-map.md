@@ -41,8 +41,9 @@ These are classes, and one function, without a shared port. Declare what you nee
 - `container.featureModels`: the provider and model a workspace chose for a system feature
 - `container.pullRepo`: saves a PR refreshed from GitHub. Only this replaces a PR's files and commits
 - `container.prIntent`: the PR's intent, shared by the `intent` routes and the review runs. `container.ts` builds it from the module's service and repository, and must never import its `wiring.ts`
+- `container.blast`: the Blast Radius map of a PR, shared by the `blast` routes and the PR brief. `container.ts` builds it from the module's service and repository, and must never import its `wiring.ts`
 - `container.readCloneFile`: one file of a repo's clone, read safely (`platform/contained-read.ts`)
-- `container.runDocuments`: the documents attached to an agent and its active skills, as a review sends them. `container.ts` builds it from the service and repository of `project-context`, and must never import its `wiring.ts`
+- `container.runDocuments`: the documents attached to one agent and its active skills, for a review, or to all enabled agents and their active skills, for the PR brief. `container.ts` builds it from the service and repository of `project-context`, and must never import its `wiring.ts`
 
 ## Known exceptions
 
