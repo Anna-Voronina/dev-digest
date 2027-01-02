@@ -52,11 +52,13 @@ export const cases: WorkflowCase[] = [
   {
     kind: "trace",
     // The prompt must not name the file, or the case no longer tests the routing. It describes a real
-    // entry of that file: with a vague problem, the model only lists the places to look.
+    // entry of that file: with a vague problem, the model only lists the places to look. The second
+    // question needs the whole file: a search alone finds the entry, and only Read calls count.
     name: "an unexpected-behavior question leads to the reviewer-core INSIGHTS",
     prompt:
       "In reviewer-core, a file name with a quote in it broke out of the tag that wrapUntrusted builds. " +
-      "Is this problem already documented in this repo? Check that before you look at the code.",
+      "Is this problem already documented in this repo, and which other known problems are listed in the same " +
+      "place? Check that before you look at the code.",
     expectFilesRead: ["reviewer-core/INSIGHTS.md"],
     maxTurns: 5,
   },
