@@ -1,6 +1,6 @@
 # Testing & CI strategy
 
-DevDigest is five independent packages (no workspace), so testing is organised
+DevDigest is six independent packages (no workspace), so testing is organised
 as **one suite per package**, each with its own CI workflow, runner, and path
 filter. A package's suite runs only when that package (or a package it depends
 on at type-check time) changes.
@@ -32,6 +32,7 @@ If a test wouldn't catch a class of regression we care about, we don't write it.
 | reviewer-core | `reviewer-core/` | unit (engine) | vitest | `reviewer-core.yml` | no |
 | mcp-server | `mcp-server/` | unit + stdio process (fake API) | vitest | `mcp-server.yml` | no |
 | e2e web | `e2e/` | browser e2e (deterministic) | agent-browser + `run.ts` | `e2e-web.yml` | yes (stack) |
+| evals | `evals/` | evals of skills, agents and guides (**paid model calls**) + unit tests of the package | vitest | `evals.yml` | no |
 
 ## What each suite covers
 
@@ -60,6 +61,8 @@ and a `run` with a stubbed model → grounded findings. No DB / GitHub / FS.
 main journeys (boot → PR list → PR detail; agents) against a real seeded stack.
 No `chat`, no model key.
 
+**evals** — check the Claude Code setup, not the app: does a skill improve the result, does an agent follow its rules, does a session read the right guide. Model answers vary, so a case has a pass threshold. In CI, `evals.yml` runs the free checks first, then only the evals of changed skills and agents. Those fail the PR check. The workflow evals only report. CI needs the `OPENROUTER_API_KEY` secret and skips PRs from forks. Locally the evals use the Claude Code subscription. See `evals/README.md`.
+
 ## Running locally
 
 ```sh
@@ -67,6 +70,7 @@ No `chat`, no model key.
 cd client        && pnpm test           # + pnpm typecheck
 cd reviewer-core && npm test
 cd mcp-server && npm test            # + npm run typecheck
+cd evals && pnpm typecheck && pnpm exec vitest run src/ && pnpm eval:quality   # free checks, no model
 
 # server — the unit/integration split (see note below)
 cd server && pnpm exec vitest run --exclude '**/*.it.test.ts'   # unit, no Docker
