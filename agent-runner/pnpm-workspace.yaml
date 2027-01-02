@@ -1,2 +1,3 @@
 allowBuilds:
-  esbuild: set this to true or false
+  # esbuild: used by vitest, let it verify its binary.
+  esbuild: true
