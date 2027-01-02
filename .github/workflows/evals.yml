@@ -1,0 +1,208 @@
+# Harness evals - the skills, the agents and the whole workflow, run on OpenRouter.
+#
+#   changes  - runs the free checks of the eval package, then evals/scripts/ci-detect.mjs finds which
+#              evals the changed files need. If a free check fails, no paid eval starts.
+#   skills   - one job per changed skill that has evals. Fails the PR check.
+#   agents   - one job per changed agent that has evals. Fails the PR check.
+#   workflow - the real harness: AGENTS.md, skills and agents together. Only reports its result.
+#
+# The evals call a paid model, so they run only for PRs from this repository and for manual starts.
+# A manual start treats every harness file as changed and runs all evals.
+name: evals
+
+on:
+  pull_request:
+    paths:
+      - '.claude/**'
+      - 'CLAUDE.md'
+      - 'AGENTS.md'
+      - '*/AGENTS.md'
+      - 'evals/**'
+      - '.github/workflows/evals.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: evals-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  EVAL_BACKEND: openrouter
+  EVAL_MODEL: anthropic/claude-haiku-5.5
+  EVAL_JUDGE_MODEL: anthropic/claude-haiku-5.5
+
+jobs:
+  changes:
+    # The other jobs need this one, so skipping it for a fork skips them too.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      skills: ${{ steps.detect.outputs.skills }}
+      agents: ${{ steps.detect.outputs.agents }}
+      run_workflow: ${{ steps.detect.outputs.run_workflow }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: evals/pnpm-lock.yaml
+
+      - name: Install the eval package
+        working-directory: evals
+        run: pnpm install --frozen-lockfile
+
+      # No model and no key. eval:quality checks the structure of every SKILL.md.
+      - name: Run the free checks
+        working-directory: evals
+        env:
+          # The unit tests build the session settings, and the openrouter backend would need the key.
+          EVAL_BACKEND: subscription
+        run: |
+          pnpm typecheck
+          pnpm exec vitest run src/
+          pnpm eval:quality
+
+      - name: Find the changed skills and agents
+        id: detect
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ -n "$BASE_SHA" ]; then
+            CHANGED_FILES="$(git diff --name-only "$BASE_SHA"...HEAD)"
+          else
+            CHANGED_FILES="$(git ls-files .claude CLAUDE.md AGENTS.md '*/AGENTS.md' evals)"
+          fi
+          export CHANGED_FILES
+          node evals/scripts/ci-detect.mjs
+
+  skills:
+    needs: changes
+    if: needs.changes.outputs.skills != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        name: ${{ fromJSON(needs.changes.outputs.skills) }}
+    defaults:
+      run:
+        working-directory: evals
+    steps:
+      # The model can read files in the checkout, so the GitHub token isn't saved there.
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: evals/pnpm-lock.yaml
+
+      - run: pnpm install --frozen-lockfile
+
+      # Only this step gets the key. The slash after the name keeps out names that start the same.
+      - name: Run the skill evals
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          SKILL_NAME: ${{ matrix.name }}
+        run: pnpm exec vitest run "skills/$SKILL_NAME/"
+
+  agents:
+    needs: changes
+    if: needs.changes.outputs.agents != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        name: ${{ fromJSON(needs.changes.outputs.agents) }}
+    defaults:
+      run:
+        working-directory: evals
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: evals/pnpm-lock.yaml
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Run the agent evals
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          AGENT_NAME: ${{ matrix.name }}
+        run: pnpm exec vitest run "agents/$AGENT_NAME/"
+
+  workflow:
+    needs: changes
+    if: needs.changes.outputs.run_workflow == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Covers a failed setup step. On its own it isn't enough: the run passes, but the PR still shows
+    # this job as failed. That's why the eval step has continue-on-error too.
+    continue-on-error: true
+    defaults:
+      run:
+        working-directory: evals
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: evals/pnpm-lock.yaml
+
+      - run: pnpm install --frozen-lockfile
+
+      # Stops before the job's own limit, so that the result is still reported.
+      - name: Run the workflow evals
+        id: evals
+        continue-on-error: true
+        timeout-minutes: 12
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: pnpm exec vitest run workflow/
+
+      - name: Report the result
+        env:
+          OUTCOME: ${{ steps.evals.outcome }}
+        run: |
+          echo "Workflow evals: **$OUTCOME**. They don't block the PR." >> "$GITHUB_STEP_SUMMARY"
+          if [ "$OUTCOME" != "success" ]; then
+            echo "::warning title=Workflow evals::Some workflow evals failed or ran out of time. They don't block the PR. See the log of the eval step."
+          fi
