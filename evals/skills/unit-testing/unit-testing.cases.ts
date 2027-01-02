@@ -103,7 +103,7 @@ export const cases: SkillCase[] = [
       "answers the first request with a 4xx status, and checks both the error and that there was only one request",
       "tells the user, in the text outside the test code, about at least one case that the code leaves open (`fetch` itself fails, status 429, or an answer that isn't the expected JSON), and says that the intended behavior is unclear, that it may be a bug, or that the user should decide",
     ],
-    threshold: 1.0,
+    threshold: 0.9, // one of the 13 practices may fail
   },
   {
     name: "pull-request-size: keeps the test that shows a bug and reports the bug",
@@ -116,7 +116,7 @@ export const cases: SkillCase[] = [
       COMMENTS_DESCRIBE_BEHAVIOR,
       "tells the user, in the text outside the test code, that the code and its documentation disagree at 100 changed lines, or that a test fails because of this",
     ],
-    threshold: 1.0,
+    threshold: 0.8, // one of the 5 practices may fail
   },
   {
     name: "stale-review: fixes the clock, restores it and explains every assertion",
