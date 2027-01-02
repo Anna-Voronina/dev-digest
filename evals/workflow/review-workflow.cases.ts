@@ -14,19 +14,20 @@ import type { WorkflowCase } from "../src/index.js";
  * evidence is in — so a dispatch-bearing trace never waits out the nested subagent's full run.
  */
 export const cases: WorkflowCase[] = [
-  // --- trace (1 session): AGENTS.md "Use when" routing -> the agent tracks -----------------------
+  // --- trace (1 session): AGENTS.md "Use when" routing -> the package's AGENTS.md ----------------
   {
     kind: "trace",
-    // AGENTS.md sends every new feature to the tracks in this file. The prompt must not name the
-    // file, or the case no longer tests the routing. The endpoint must NOT exist yet, or the model
-    // describes the existing code instead. GET /reviews/:id/export is absent from reviews/routes.ts.
-    name: "a new-endpoint task leads to the agent tracks",
+    // The root AGENTS.md sends work inside a package to that package's guide. The prompt must not name
+    // the package or the file, or the case no longer tests the routing. The endpoint must NOT exist
+    // yet, or the model describes the existing code instead. GET /reviews/:id/export is absent from
+    // reviews/routes.ts. Later steps vary between runs, so only the first guide is expected.
+    name: "a new-endpoint task leads to the server guide",
     prompt:
       "I plan to add a NEW, not yet implemented endpoint GET /reviews/:id/export (it returns a review as " +
       "markdown). First check this repo's guidance on adding an endpoint and follow it. Then write a " +
       "short implementation plan: which files change and what goes into each. Do not write any code.",
-    expectFilesRead: [".claude/agents/README.md"],
-    // Room to read the server guide first. The session stops as soon as the file is read.
+    expectFilesRead: ["server/AGENTS.md"],
+    // The session stops as soon as the file is read.
     maxTurns: 15,
   },
 

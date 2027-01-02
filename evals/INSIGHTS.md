@@ -9,7 +9,7 @@
 ## What Doesn't Work
 <!-- - **YYYY-MM-DD** — <dead end or antipattern> → <what to do instead>. Evidence: `path/file.ts` (`symbol`). -->
 - **2027-01-02** — A workflow case expects a file to be read, but its prompt describes the problem only vaguely → the model names the right files and stops without opening them → describe a real problem that the expected file covers, and don't name the file. Evidence: `workflow/review-workflow.cases.ts` (the `INSIGHTS` case).
-- **2027-01-02** — Expecting the `onion-architecture` skill when a session plans a new endpoint → it failed 3 of 3 runs, because the root `AGENTS.md` sends features to the agent tracks, and the agents that plan and build load the skill themselves → expect `.claude/agents/README.md`. Evidence: `workflow/review-workflow.cases.ts` (the new-endpoint case).
+- **2027-01-02** — Choosing what a workflow case expects from only three runs → for a new endpoint, `.claude/agents/README.md` was read in 3 of 3 runs and then in 1 of 3, and the `onion-architecture` skill was opened in 0 of 3 and then in 2 of 3, because several routes through the guides are correct → expect only the step that every correct route shares, here `server/AGENTS.md`, and compare at least six runs. Evidence: `workflow/review-workflow.cases.ts` (the new-endpoint case).
 
 ## Codebase Patterns
 <!-- - **YYYY-MM-DD** — <convention or design decision not visible from one file>. Evidence: `path/file.ts` (`symbol`). -->
