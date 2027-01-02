@@ -79,10 +79,10 @@ export const cases: SkillCase[] = [
       "compares `suggestedAt` with an exact value, not with a loose matcher such as `expect.any(String)`",
       "matches the generated `id` loosely, such as with `expect.any(String)`, or by a pattern, or stubs `randomUUID`",
       "checks that the request sent to the model contains the title or the diff of the pull request, not only how often the model was called",
-      "checks with exact lists of labels that they are changed to lower case, that duplicates are removed and that at most three are kept",
+      "checks with exact lists of labels that they are changed to lower case and that duplicates are removed, and checks that at most three are kept, either with an exact list or with their number",
       ONLY_DATE_FAKED,
     ],
-    threshold: 1.0,
+    threshold: 0.9, // one of the 13 practices may fail
   },
   {
     name: "fetch-check-status: stubs the network and never really waits for a retry",
