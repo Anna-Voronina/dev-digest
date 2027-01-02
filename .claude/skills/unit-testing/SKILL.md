@@ -1,6 +1,6 @@
 ---
 name: unit-testing
-description: "Rules for regular unit tests in `*.test.ts` files with Vitest: a fixed clock, cleanup after each test, mocks only at input/output boundaries, a fake LLM provider, no snapshots of dynamic output, and a comment with the expected behavior before each assertion. Use when writing, changing or reviewing a `*.test.ts` file. Not for `*.it.test.ts`, `*.test.tsx` or e2e flows."
+description: "Rules for regular unit tests in `*.test.ts` files with Vitest: a fixed clock, cleanup after each test, mocks only at input/output boundaries, a fake LLM provider, and no snapshots of dynamic output. Use when writing, changing or reviewing a `*.test.ts` file. Not for `*.it.test.ts`, `*.test.tsx` or e2e flows."
 ---
 
 # Unit testing
@@ -41,21 +41,11 @@ No result may depend on today's date, a random value or a real wait.
 
 - **Never call a real model.** In `server/` and `reviewer-core/`, use `MockLLMProvider` from `server/src/adapters/mocks.ts`. It checks each structured answer against the schema.
 - **For an error or another provider ID,** use `vi.spyOn` on it or a small stub typed as `LLMProvider`.
-- **Check what our code does:** the parsed fields of the result, and that the prompt contains the input (`toContain`). Never check the whole prompt or how good the model's text is.
 
 ## 5. No snapshots of dynamic output
 
 - **Never use `toMatchSnapshot()` or `toMatchInlineSnapshot()`** for model text, dates or generated IDs.
 - **Check the fields that matter** with `toMatchObject()`. Use `expect.any(String)` for generated IDs, and compare dates with `NOW`.
-
-## 6. Expected behavior comment directly above every assertion
-
-- **Why:** the comment states the contract, so a reader can tell what was intended from what the code does today.
-- **Describe the expected behavior,** not what the matcher does.
-- **Put it directly above `expect`.** Nothing goes between them, not even a helper variable or a timer call.
-- **One comment can cover several `expect` lines in a row** if they check the same behavior. After a new action, write a new comment.
-- **A stored assertion needs its own comment too:** put it above `const failure = expect(...).rejects.toThrow(...)`, even if you await it later and more `expect` lines follow.
-- **Before you finish, check the line above every `expect`,** including stored ones. If it isn't a comment or another `expect` of the same group, write the missing comment.
 
 ## 7. Report unclear behavior
 
@@ -89,14 +79,12 @@ it('creates a dated summary from the diff', async () => {
 
   const summary = await createSummary({ llm, diff: 'retry(3)' });
 
-  // The summary has its own ID, the model's title and the moment it was requested.
   expect(summary).toMatchObject({
     id: expect.any(String),
     title: 'Adds a retry',
     createdAt: NOW.toISOString(),
   });
 
-  // The model gets the diff it has to summarize.
   expect(JSON.stringify(llm.calls[0]?.req)).toContain('retry(3)');
 });
 
@@ -104,30 +92,24 @@ it('expires a summary after one hour', () => {
   const summary = { createdAt: NOW.toISOString() };
 
   vi.setSystemTime(NOW.getTime() + ONE_HOUR_MS - 1);
-  // Just before the limit, the summary is still valid.
   expect(isExpired(summary)).toBe(false);
 
   vi.setSystemTime(NOW.getTime() + ONE_HOUR_MS);
-  // At the limit, it expires.
   expect(isExpired(summary)).toBe(true);
 });
 
 it('gives up after one retry', async () => {
-  // The date is already fixed in beforeEach, so reset it before faking all timers.
   vi.useRealTimers();
   vi.useFakeTimers({ now: NOW });
   const send = vi.fn().mockRejectedValue(new Error('offline'));
 
-  // After the retry fails too, the caller gets the original error.
   const failure = expect(sendWithRetry(send)).rejects.toThrow('offline');
 
   await vi.advanceTimersByTimeAsync(RETRY_DELAY_MS - 1);
-  // Just before the delay ends, there is no retry yet.
   expect(send).toHaveBeenCalledTimes(1);
 
   await vi.advanceTimersByTimeAsync(1);
   await failure;
-  // At the end of the delay, it is sent once more.
   expect(send).toHaveBeenCalledTimes(2);
 });
 ```
