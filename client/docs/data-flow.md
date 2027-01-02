@@ -32,7 +32,7 @@ Requests with a new query key use `src/domains/<domain>/` instead of `src/lib/ho
 | `["agent-skills", agentId]` | an agent's skills, in prompt order | no |
 | `["conventions", repoId]` | convention candidates and the last scan | no |
 | `["pr-intent", prId]` | the PR's intent, and whether it is outdated or being prepared | every 4 seconds while `is_generating` is true |
-| `["pr-brief", prId]` | the PR's brief, and whether it is outdated or being generated | every 4 seconds while `is_generating` is true, when the window gets focus, and when the title, description or newest commit on the page changes. Always stale, so it also reloads when the Overview tab opens. It is read without a network too |
+| `["pr-brief", prId]` | the PR's brief, and whether it is outdated or being generated | every 4 seconds while `is_generating` is true, when the browser tab becomes visible again, and when the title, description or newest commit on the page changes. Always stale, so it also reloads when the Overview tab opens. It is read without a network too |
 | `["project-context", repoId, "documents"]` | the repository's documents with their tokens and agent counts, the commit of the local copy and the search pattern | every 5 seconds while `is_cloned` is false and the page or an open Context tab shows it. Also stale at once, so it reloads when a component that reads it mounts |
 | `["project-context", repoId, "text", path]` | one document's text | no, stale at once |
 | `["project-context", repoId, "attachments"]` | the documents of every agent and skill in this repository | no, stale at once |
