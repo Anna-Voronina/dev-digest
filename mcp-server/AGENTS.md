@@ -34,7 +34,7 @@ npm run inspect      # MCP Inspector in the browser, config in inspector.json; a
 ## Rules
 
 - stdout is only for MCP. Log with `console.error`, never `console.log`.
-- zod 4 only here, and no import from `@devdigest/shared`.
+- zod 4, unlike `server/` and `client/`, and no import from `@devdigest/shared`.
 - No raw errors to the model: no API error text, exception message or stack trace. A tool runs its work inside `runTool`.
 - `run_agent_on_pr` never sets `readOnlyHint` or `idempotentHint` to `true`.
 - Never call `run_agent_on_pr` on a real API in a check, because it costs money.

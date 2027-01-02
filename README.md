@@ -16,6 +16,7 @@ aliases, not published modules):
 | `reviewer-core/` | `@devdigest/reviewer-core`  | Pure review engine: diff → prompt → LLM → findings    | —    |
 | `e2e/`           | `@devdigest/e2e`            | Deterministic browser e2e (agent-browser)             | —    |
 | `mcp-server/` | `@devdigest/mcp`            | Local stdio MCP server over the API (see [its README](mcp-server/README.md)) | —    |
+| `evals/` | `@devdigest/evals` | Evals for the Claude Code skills, agents and guides (see [its README](evals/README.md)) | —    |
 | `server/src/vendor/shared` | `@devdigest/shared` | Zod contracts shared across every package             | —    |
 
 `repo-intel` (the codebase indexer that powers the **Indexed** badge and feeds

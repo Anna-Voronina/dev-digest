@@ -39,6 +39,9 @@ test-results/
 
 docs/plans/*.decisions.md
 
+# Results of Skill Creator runs. The test cases in <skill>/evals/ are committed.
+.claude/skills/*-workspace/
+
 # ----- Editor, system and local tools -----
 
 .DS_Store

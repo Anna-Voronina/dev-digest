@@ -16,7 +16,7 @@
 - `./scripts/dev.sh` — Postgres + migrate + seed + API :3001 + web :3000 (`--db-only`, `--no-seed`, `--no-client`)
 - `./scripts/e2e.sh` — hermetic e2e on isolated ports
 - Package managers — run commands inside the package:
-  - **pnpm**: `server/`, `client/`
+  - **pnpm**: `server/`, `client/`, `evals/`
   - **npm**: `reviewer-core/`, `e2e/`, `mcp-server/`
 - After a change, typecheck + test every package you touched.
 
@@ -28,7 +28,7 @@
   - `server/src/vendor/shared` (used by server + reviewer-core)
   - `client/src/vendor/shared` (a copy that has already drifted)
 - Where a skill differs from an `AGENTS.md`, the `AGENTS.md` wins. `server/AGENTS.md` and `client/AGENTS.md` list more differences:
-  - `zod`: version 3 is installed, so v4-only features don't work. Only `mcp-server/` has version 4
+  - `zod`: version 3 is installed, so v4-only features don't work. Only `mcp-server/` and `evals/` have version 4
   - `security`: written for Express, MongoDB and JWT, so apply only what fits this stack
 - Package knowledge lives in two folders:
   - `docs/`: how something works now
@@ -47,7 +47,9 @@
 
 - Stack, architecture, review flow, how to run → read `README.md`
 - Adding/moving tests or editing CI workflows → read `TESTING.md`
+- Writing or changing a regular `*.test.ts` file → use the `unit-testing` skill
 - Building a feature or fixing a bug with the agents → pick a track in `.claude/agents/README.md`, and stop for the user after every step
+- Testing a skill, an agent or these guides with evals, or changing their cases, models or thresholds → read `evals/README.md`
 - Writing or changing a spec → read `specs/README.md`
 - Before opening a PR → ask the user to run `/pr-self-review`
 - Editing an agent's system prompt or default model → read `docs/agent-prompts/`

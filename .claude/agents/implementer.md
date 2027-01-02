@@ -56,7 +56,7 @@ Choose by the files you change:
 - **Backend** (`server/`): `onion-architecture`, `fastify-best-practices`, `drizzle-orm-patterns`, `postgresql-table-design`, `zod`
 - **Review engine** (`reviewer-core/`): `onion-architecture`, `zod`
 - **UI** (`client/`): `frontend-architecture`, `react-best-practices`, `next-best-practices`, `zod`
-- **MCP server** (`mcp-server/`): `zod`. Only this package uses version 4
+- **MCP server** (`mcp-server/`): `zod`, version 4. `server/`, `client/` and `reviewer-core/` use version 3
 
 ### How to use them
 

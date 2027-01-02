@@ -12,6 +12,11 @@ export const SKILL_RULES = [
     skills: ['react-testing-library'],
   },
   {
+    group: 'Unit tests',
+    files: /^(?!.*\.it\.test\.ts$).*\.test\.ts$/,
+    skills: ['unit-testing'],
+  },
+  {
     group: 'Next.js config',
     files: /^client\/next\.config\.\w+$/,
     skills: ['next-best-practices'],
